@@ -123,20 +123,24 @@ public static partial class Updater
         System.Windows.Application.Current.Shutdown();
     }
 
-    /// <summary>Removes the previous exe left by an update. Call at startup.</summary>
+    /// <summary>
+    /// Removes the previous exe left by an update. Call at startup. Runs in the background and keeps trying
+    /// for up to a minute, because the old instance (a self-extracting single-file exe) can take a while to exit.
+    /// </summary>
     public static void CleanUpOldExe()
     {
-        try
+        var exe = Environment.ProcessPath;
+        if (exe is null) return;
+        var old = exe + ".old";
+        if (!File.Exists(old)) return;
+        Task.Run(async () =>
         {
-            var exe = Environment.ProcessPath;
-            if (exe is null) return;
-            var old = exe + ".old";
-            for (var i = 0; i < 10 && File.Exists(old); i++)
+            for (var i = 0; i < 120 && File.Exists(old); i++)
             {
                 try { File.Delete(old); }
-                catch (IOException) { Thread.Sleep(300); } // previous instance still closing
+                catch (IOException) { await Task.Delay(500); }        // previous instance still closing
+                catch (UnauthorizedAccessException) { await Task.Delay(500); }
             }
-        }
-        catch { /* not important */ }
+        });
     }
 }
