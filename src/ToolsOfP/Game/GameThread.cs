@@ -32,7 +32,7 @@ public sealed class GameThread
 
     private readonly ProcessMemory _m;
     private readonly Unreal _ue;
-    private ulong _engine, _block;
+    private ulong _engine, _block, _processEvent;
     private readonly Dictionary<string, ulong> _functions = new();
 
     public bool IsInstalled => _block != 0;
@@ -59,6 +59,7 @@ public sealed class GameThread
             if (_ue.P(oldBlock + DataOff + D_OriginalVTable) is var orig and not 0 && InModule(orig))
             {
                 _block = oldBlock;
+                _processEvent = _ue.ObjectArray - ProcessEventFromObjectArray;
                 Info = "Reusing the game-thread hook from an earlier run.";
                 return true;
             }
@@ -103,6 +104,7 @@ public sealed class GameThread
 
         _m.TryWrite(_engine, block + VTableOff + 8); // swap the engine's vtable pointer (one 8-byte write)
         _block = block;
+        _processEvent = processEvent;
         Info = $"Game-thread hook on (Tick #{tickIndex}, ProcessEvent #{peIndex}, engine class {_ue.ObjName(_ue.ClassOf(_engine))}).";
         return true;
     }
@@ -162,11 +164,27 @@ public sealed class GameThread
         Param Get(string n) => ps.FirstOrDefault(p => p.Name == n) ?? throw new InvalidOperationException($"No parameter '{n}'.");
         fill?.Invoke(buf, Get);
 
+        return Run(_processEvent, obj, function, buf);
+    }
+
+    /// <summary>Calls a native function target(rcx, rdx = function, r8 = &amp;params) on the game thread.
+    /// For a two-argument function (this, params*) pass the params pointer as <paramref name="rdx"/> with
+    /// <paramref name="rdxIsParams"/>.</summary>
+    public byte[]? RawCall(ulong target, ulong rcx, byte[] parameters, bool rdxIsParams)
+    {
+        if (_block == 0) { LastError = "hook not installed"; return null; }
+        return Run(target, rcx, rdxIsParams ? _block + ParamsOff : 0, parameters);
+    }
+
+    private byte[]? Run(ulong target, ulong rcx, ulong rdx, byte[] buf)
+    {
+        if (buf.Length > ParamsMax) { LastError = "parameters too big"; return null; }
         var data = _block + DataOff;
         if (!WaitIdle(data)) { LastError = "an earlier call is still waiting (is the game running frames?)"; return null; }
         _m.Write(_block + ParamsOff, buf);
-        _m.TryWrite(data + D_Object, obj);
-        _m.TryWrite(data + D_Function, function);
+        _m.TryWrite(data + D_ProcessEvent, target);
+        _m.TryWrite(data + D_Object, rcx);
+        _m.TryWrite(data + D_Function, rdx);
         _m.TryWrite(data + D_Params, _block + ParamsOff);
         _m.TryWrite(data + D_Pending, 1UL);
         if (!WaitIdle(data)) { LastError = $"the game didn't run the call within 2 s (frame counter {FrameCounter})"; return null; }

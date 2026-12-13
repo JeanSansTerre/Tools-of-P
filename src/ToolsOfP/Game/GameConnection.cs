@@ -28,6 +28,10 @@ public sealed class GameConnection : IDisposable
     private ulong _player;
     private GameThread? _gt;
     private bool _gtTried;
+    private DamagePatch? _patch;
+    private bool _patchTried;
+    private ulong _broadcast; // the game's multicast-delegate Broadcast, found next to its ergo code
+    private bool _broadcastTried;
     private List<ulong> _bosses = new();
     private DateTime _nextPlayerSearch, _nextBossSearch, _nextSnapshot;
     private string _status = "Looking for Lies of P...", _detail = "";
@@ -115,7 +119,11 @@ public sealed class GameConnection : IDisposable
 
     private void Detach()
     {
-        try { if (_memory is { HasExited: false }) _gt?.Uninstall(); } catch { }
+        try { if (_memory is { HasExited: false }) { _gt?.Uninstall(); _patch?.Uninstall(); } } catch { }
+        _patch = null;
+        _patchTried = false;
+        _broadcast = 0;
+        _broadcastTried = false;
         _memory?.Dispose();
         _gt = null;
         _gtTried = false;
@@ -157,9 +165,19 @@ public sealed class GameConnection : IDisposable
 
         if (_player != 0)
         {
-            ApplyHpMode(_player, NoDamage ? HpMode.NoDamage : NoDeath ? HpMode.NoDeath : HpMode.Normal);
+            // No Death: the code patch when it's available (the HP bar follows), else the cheat-flag fallback.
+            var patch = (NoDeath || BossesCantDie) ? Patch() : _patch;
+            var floor = patch is not null ? HpMode.Normal : HpMode.NoDeath;
+            ApplyHpMode(_player, NoDamage ? HpMode.NoDamage : NoDeath ? floor : HpMode.Normal);
             foreach (var b in _bosses)
-                ApplyHpMode(b, BossesNoDamage ? HpMode.NoDamage : BossesCantDie ? HpMode.NoDeath : HpMode.Normal);
+                ApplyHpMode(b, BossesNoDamage ? HpMode.NoDamage : BossesCantDie ? floor : HpMode.Normal);
+            if (patch is not null)
+            {
+                var list = new List<ulong>();
+                if (NoDeath && !NoDamage) list.Add(StatEntry(_player, Stat.Hp));
+                if (BossesCantDie && !BossesNoDamage) list.AddRange(_bosses.Select(b => StatEntry(b, Stat.Hp)));
+                patch.SetProtected(list);
+            }
             if (GodMode)
             {
                 var (hp, max) = (StatAddress(_player, Stat.Hp), StatValue(_player, Stat.HpMax));
@@ -238,6 +256,57 @@ public sealed class GameConnection : IDisposable
 
     private string _gameThreadInfo = "";
 
+    private DamagePatch? Patch()
+    {
+        if (_patch is not null || _patchTried) return _patch;
+        _patchTried = true;
+        var p = new DamagePatch(_memory!);
+        var ok = p.Install(_ue!.ModuleBase, (ulong)_memory!.Process.MainModule!.ModuleMemorySize);
+        Message?.Invoke(p.Info);
+        return _patch = ok ? p : null;
+    }
+
+    /// <summary>
+    /// The game's multicast-delegate broadcast, called right after its own "add ergo" code
+    /// (community CE table, "add 5,000,000 Ergo"): mov [r8],eax / mov rax,[r9+1008] / ... /
+    /// lea rcx,[rax+478] / call Broadcast.
+    /// </summary>
+    private ulong Broadcast()
+    {
+        if (_broadcast != 0 || _broadcastTried) return _broadcast;
+        _broadcastTried = true;
+        var code = _memory!.EnumerateRegions(_ue!.ModuleBase, _ue.ModuleBase + (ulong)_memory.Process.MainModule!.ModuleMemorySize).Where(r => r.IsExecutable);
+        var hits = AobScanner.Scan(_memory, new AobPattern("41 89 00 49 8B 81 08 10 00 00 8B 98 A4 00 00 00 E8 ?? ?? ?? ?? 48 8D 54 24 ?? 89 5C 24 ?? 48 8D 88 78 04 00 00 E8"), code, maxHits: 2);
+        if (hits.Count != 1) return 0;
+        var call = hits[0] + 0x25;
+        if (!_memory.TryRead(call + 1, out int rel)) return 0;
+        return _broadcast = (ulong)((long)call + 5 + rel);
+    }
+
+    /// <summary>Makes the HUD redraw the ergo counter (broadcasts UIUpdateCurrentSoul like the game does).</summary>
+    private bool RedrawErgo(int ergo)
+    {
+        var gt = Gt();
+        var bc = Broadcast();
+        var dispatcher = _ue!.FindInstances("LEventDispatcherSystem").FirstOrDefault();
+        if (gt is null || bc == 0 || dispatcher == 0) return false;
+        return gt.RawCall(bc, dispatcher + Offsets.EventDispatcher_UIUpdateCurrentSoul, BitConverter.GetBytes(ergo), rdxIsParams: true) is not null;
+    }
+
+    /// <summary>Makes the HUD redraw a character's HP bar (broadcasts its DelegateUI_SetHP).</summary>
+    private bool RedrawHpBar(ulong character)
+    {
+        var gt = Gt();
+        var bc = Broadcast();
+        var hp = StatValue(character, Stat.Hp);
+        var max = StatValue(character, Stat.HpMax);
+        if (gt is null || bc == 0 || max <= 0) return false;
+        var p = new byte[8];
+        BitConverter.TryWriteBytes(p.AsSpan(0), Math.Clamp((float)hp / max, 0f, 1f));
+        p[4] = 1; // ShowFlag
+        return gt.RawCall(bc, character + Offsets.Character_DelegateUI_SetHP, p, rdxIsParams: true) is not null;
+    }
+
     private enum HpMode { Normal, NoDamage, NoDeath }
     private readonly Dictionary<ulong, HpMode> _hpModes = new();
 
@@ -274,7 +343,7 @@ public sealed class GameConnection : IDisposable
                 var changed = ue.R<int>(cheat) != v;
                 if (changed) ue.W(cheat, v);
                 if (ue.R<byte>(flag) == 0) ue.W(flag, (byte)1);
-                if (changed && character == _player) RedrawHp(character);
+                if (changed && character == _player) RedrawHpBar(character);
                 break;
             default:
                 ue.W(flag, (byte)0);
@@ -282,17 +351,6 @@ public sealed class GameConnection : IDisposable
                 break;
         }
         _hpModes[character] = mode;
-    }
-
-    /// <summary>Asks the game to recover 0 HP, which should make the HP bar redraw at the current value.</summary>
-    private void RedrawHp(ulong character)
-    {
-        if (_gt is null && _gtTried) return;
-        var gt = Gt();
-        var fn = gt?.Function("LStatComponent", "RecoveryStat") ?? 0;
-        var comp = _ue!.P(character + Offsets.Character_StatComponent);
-        if (gt is null || fn == 0 || comp == 0) return;
-        gt.Call(comp, fn, (buf, p) => buf[p("StatType").Offset] = (byte)Stat.Hp); // Amount stays 0
     }
 
     /// <summary>Refills HP through the game (the HP bar updates too); falls back to writing the value.</summary>
@@ -304,11 +362,13 @@ public sealed class GameConnection : IDisposable
         var fn = gt?.Function("LStatComponent", "RecoveryMaxStat") ?? 0;
         if (gt is not null && fn != 0 && gt.Call(comp, fn, (buf, p) => buf[p("StatType").Offset] = (byte)Stat.Hp) is not null)
         {
+            RedrawHpBar(_player);
             Message?.Invoke("HP refilled.");
             return;
         }
         var a = StatAddress(_player, Stat.Hp);
         _ue.W(a, StatValue(_player, Stat.HpMax));
+        if (RedrawHpBar(_player)) { Message?.Invoke("HP refilled."); return; }
         var why = gt is null ? _gameThreadInfo : fn == 0 ? "RecoveryMaxStat not found" : gt.LastError;
         Message?.Invoke($"HP refilled (the HP bar updates on your next hit or heal). Game function failed: {why}");
     });
@@ -342,7 +402,7 @@ public sealed class GameConnection : IDisposable
         if (a == 0) { Message?.Invoke("Load a save first."); return; }
         var v = (int)Math.Clamp((long)_ue!.R<int>(a) + amount, 0, 999_999_999);
         _ue.W(a, v);
-        Message?.Invoke($"Ergo set to {v:N0}. The on-screen counter updates the next time ergo changes.");
+        Message?.Invoke(RedrawErgo(v) ? $"Ergo set to {v:N0}." : $"Ergo set to {v:N0}. The on-screen counter updates the next time ergo changes.");
     });
 
     public void SetPlayerHpPercent(int percent) => Enqueue(() =>
