@@ -73,7 +73,7 @@
                         <CheckBox Content="No Damage (your HP bar never moves)" IsChecked="{Binding NoDamage}" Margin="0,0,0,4"
                                   ToolTip="Uses a cheat switch the developers left in the HP stat."/>
                         <CheckBox Content="No Death (HP goes down but stops at 1)" IsChecked="{Binding NoDeath}" Margin="0,0,0,4"
-                                  ToolTip="Puts your character in the game's own 'Zombie' state. Experimental: tell Claude how it behaves."/>
+                                  ToolTip="Experimental: uses the HP cheat switch but lets the real HP keep dropping, floored at 1."/>
                         <CheckBox Content="Keep HP full" IsChecked="{Binding GodMode}" Margin="0,0,0,4"
                                   ToolTip="Refills your HP every few milliseconds. A single hit bigger than your whole HP bar can still kill you."/>
                         <WrapPanel Margin="0,0,0,10">

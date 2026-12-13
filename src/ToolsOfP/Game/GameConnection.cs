@@ -9,7 +9,7 @@ public sealed record BossSnapshot(ulong Address, string Name, int Hp, int HpMax)
 
 public sealed record GameSnapshot(
     bool Attached, string Status, string Detail,
-    bool InGame, int Hp, int HpMax, int Stamina, int StaminaMax, int Ergo,
+    bool InGame, int Hp, int HpMax, int Stamina, int StaminaMax, int Ergo, int HpCheatValue, bool HpCheatFlag,
     IReadOnlyList<BossSnapshot> Bosses);
 
 /// <summary>
@@ -28,13 +28,11 @@ public sealed class GameConnection : IDisposable
     private ulong _player;
     private GameThread? _gt;
     private bool _gtTried;
-    private ulong _noDeathOn;          // player the No Death state was added to
-    private byte[]? _zombieState;      // FName of the "Zombie" action state
     private List<ulong> _bosses = new();
     private DateTime _nextPlayerSearch, _nextBossSearch, _nextSnapshot;
     private string _status = "Looking for Lies of P...", _detail = "";
 
-    public volatile GameSnapshot Snapshot = new(false, "Looking for Lies of P...", "", false, 0, 0, 0, 0, 0, Array.Empty<BossSnapshot>());
+    public volatile GameSnapshot Snapshot = new(false, "Looking for Lies of P...", "", false, 0, 0, 0, 0, 0, 0, false, Array.Empty<BossSnapshot>());
 
     // Cheats (set from the UI, applied by the worker every few ms)
     public volatile bool GodMode;           // keep the player's HP at max
@@ -42,7 +40,7 @@ public sealed class GameConnection : IDisposable
     public volatile int BossRefillPercent = 10;
     public volatile bool NoDamage;          // the game's own per-stat cheat flag on the player's HP
     public volatile bool BossesNoDamage;    // same flag on the bosses' HP
-    public volatile bool NoDeath;           // the game's "Zombie" action state: HP stops at 1
+    public volatile bool NoDeath;           // HP goes down but stops at 1 (experimental, see ApplyNoDeath)
 
     public volatile int ProcessId;          // 0 when not attached
 
@@ -122,8 +120,7 @@ public sealed class GameConnection : IDisposable
         _memory?.Dispose();
         _gt = null;
         _gtTried = false;
-        _noDeathOn = 0;
-        _zombieState = null;
+        _noDeathFlagSet = false;
         _memory = null;
         _ue = null;
         ProcessId = 0;
@@ -193,9 +190,10 @@ public sealed class GameConnection : IDisposable
         var ue = _ue;
         if (ue is null || _player == 0)
         {
-            Snapshot = new GameSnapshot(ue is not null, _status, _detail, false, 0, 0, 0, 0, 0, Array.Empty<BossSnapshot>());
+            Snapshot = new GameSnapshot(ue is not null, _status, _detail, false, 0, 0, 0, 0, 0, 0, false, Array.Empty<BossSnapshot>());
             return;
         }
+        var he = StatEntry(_player, Stat.Hp);
         var bosses = _bosses
             .Select(b => new BossSnapshot(b, BossName(b), StatValue(b, Stat.Hp), StatValue(b, Stat.HpMax)))
             .Where(b => b.HpMax > 0)
@@ -203,7 +201,10 @@ public sealed class GameConnection : IDisposable
         Snapshot = new GameSnapshot(true, _status, _detail, true,
             StatValue(_player, Stat.Hp), StatValue(_player, Stat.HpMax),
             StatValue(_player, Stat.Stamina), StatValue(_player, Stat.StaminaMax),
-            ue.R<int>(ErgoAddress()), bosses);
+            ue.R<int>(ErgoAddress()),
+            he != 0 ? ue.R<int>(he + Offsets.StatData_ValueForCheat) : 0,
+            he != 0 && ue.R<byte>(he + Offsets.StatData_AppliedCheat) != 0,
+            bosses);
     }
 
     // ---------- Game data helpers (worker thread only) ----------
@@ -270,46 +271,32 @@ public sealed class GameConnection : IDisposable
         _noDamageState[character] = on;
     }
 
-    private DateTime _nextNoDeathTry;
+    private bool _noDeathFlagSet;
 
+    /// <summary>
+    /// No Death, attempt 2: keep the game's HP cheat flag on, but copy the real HP (which we hope keeps
+    /// taking damage under the flag) into the cheat value, floored at 1.
+    /// </summary>
     private void ApplyNoDeath()
     {
-        var want = NoDeath ? _player : 0;
-        if (want == _noDeathOn) return;
-        if (want != 0 && DateTime.UtcNow < _nextNoDeathTry) return;
-        _nextNoDeathTry = DateTime.UtcNow.AddSeconds(2);
-        var gt = Gt();
-        if (gt is null) { if (NoDeath) { NoDeath = false; Message?.Invoke("No Death isn't available: " + _gameThreadInfo); } return; }
-
+        if (NoDamage) return; // No Damage owns the flag
+        var e = StatEntry(_player, Stat.Hp);
+        if (e == 0) return;
         var ue = _ue!;
-        if (_zombieState is null)
+        if (NoDeath)
         {
-            var fn = gt.Function("LActionState", "ActionState_Zombie");
-            var cdo = ue.FindInstancesIncludingDefaults("LActionState").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
-            var r = gt.Call(cdo, fn);
-            var ret = gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
-            if (r is null || ret is null) { NoDeath = false; Message?.Invoke("No Death: couldn't read the Zombie state name."); return; }
-            _zombieState = r.AsSpan(ret.Offset, 8).ToArray();
-            Message?.Invoke("No Death uses the game's state '" + ue.Name(BitConverter.ToInt32(_zombieState, 0)) + "'.");
+            var v = ue.R<int>(e + Offsets.StatData_Value);
+            if (v < 1) { ue.W(e + Offsets.StatData_Value, 1); v = 1; }
+            if (ue.R<int>(e + Offsets.StatData_ValueForCheat) != v) ue.W(e + Offsets.StatData_ValueForCheat, v);
+            if (ue.R<byte>(e + Offsets.StatData_AppliedCheat) == 0) ue.W(e + Offsets.StatData_AppliedCheat, (byte)1);
+            _noDeathFlagSet = true;
         }
-
-        // Remove from the old player (if it still exists), add to the new one.
-        if (_noDeathOn != 0) StateCall(gt, _noDeathOn, "RemoveActionState");
-        _noDeathOn = 0;
-        if (want != 0 && StateCall(gt, want, "AddActionState")) _noDeathOn = want;
-    }
-
-    private bool StateCall(GameThread gt, ulong character, string function)
-    {
-        var mgr = _ue!.P(character + Offsets.Character_ActMgrComponent);
-        var fn = gt.Function("LActMgrComponent", function);
-        if (mgr == 0 || fn == 0) return false;
-        var r = gt.Call(mgr, fn, (buf, p) =>
+        else if (_noDeathFlagSet)
         {
-            _zombieState!.CopyTo(buf, p("State").Offset);
-            BitConverter.TryWriteBytes(buf.AsSpan(p("Instigator").Offset), character);
-        });
-        return r is not null;
+            ue.W(e + Offsets.StatData_AppliedCheat, (byte)0);
+            ue.W(e + Offsets.StatData_ValueForCheat, 0);
+            _noDeathFlagSet = false;
+        }
     }
 
     /// <summary>Refills HP through the game (the HP bar updates too); falls back to writing the value.</summary>

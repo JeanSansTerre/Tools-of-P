@@ -149,7 +149,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             BossText = "No boss nearby";
             return;
         }
-        HpText = $"{s.Hp} / {s.HpMax}";
+        HpText = s.HpCheatFlag ? $"{s.Hp} / {s.HpMax}   (cheat flag on, cheat value {s.HpCheatValue})" : $"{s.Hp} / {s.HpMax}";
         StaminaText = $"{s.Stamina} / {s.StaminaMax}";
         ErgoText = s.Ergo.ToString("N0");
         BossText = s.Bosses.Count == 0 ? "No boss nearby"
