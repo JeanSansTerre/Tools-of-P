@@ -157,6 +157,11 @@
                         <CheckBox Content="Get test builds (newest build from every change)" IsChecked="{Binding TestBuilds}" Margin="0,0,0,4"/>
                         <TextBlock Text="{Binding UpdateStatus}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"/>
 
+                        <TextBlock Text="Troubleshooting" Foreground="{StaticResource Accent}" Margin="0,6,0,6"/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <Button Content="Test game functions" Command="{Binding DiagnoseCommand}"
+                                    ToolTip="Checks the tool's link to the game's own functions. The result appears at the bottom of the window (select it and Ctrl+C)."/>
+                        </WrapPanel>
                         <TextBlock Text="GitHub token (only while the repository is private)" Foreground="{StaticResource Accent}" Margin="0,6,0,6"/>
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="Save" Command="{Binding SaveTokenCommand}" Margin="6,0,0,0"/>

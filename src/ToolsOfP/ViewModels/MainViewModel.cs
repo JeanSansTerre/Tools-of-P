@@ -30,6 +30,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         CheckUpdatesCommand = new RelayCommand(() => _ = CheckUpdatesAsync(userAsked: true), () => !_updating);
         InstallUpdateCommand = new RelayCommand(() => _ = InstallUpdateAsync(), () => _update is not null && !_updating);
         SaveTokenCommand = new RelayCommand(SaveToken);
+        DiagnoseCommand = new RelayCommand(() => { LastAction = "Testing game functions..."; _game.DiagnoseGameFunctions(); }, () => IsAttached);
         AddErgoCommand = new RelayCommand(() => _game.AddErgo(Settings.ErgoAmount), () => InGame);
         PlayerHpCommand = new RelayCommand(() => _game.RefillHp(), () => InGame);
         BossHpCommand = new RelayCommand(p => _game.SetBossHpPercent(int.Parse((string)p!)), _ => InGame);
@@ -235,6 +236,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand CheckUpdatesCommand { get; }
     public RelayCommand InstallUpdateCommand { get; }
     public RelayCommand SaveTokenCommand { get; }
+    public RelayCommand DiagnoseCommand { get; }
 
     public string UpdateStatus { get => _updateStatus; private set => Set(ref _updateStatus, value); }
     public bool UpdateAvailable => _update is not null;

@@ -313,7 +313,29 @@ public sealed class GameConnection : IDisposable
         }
         var a = StatAddress(_player, Stat.Hp);
         _ue.W(a, StatValue(_player, Stat.HpMax));
-        Message?.Invoke("HP refilled (the HP bar updates on your next hit or heal).");
+        var why = gt is null ? _gameThreadInfo : fn == 0 ? "RecoveryMaxStat not found" : gt.LastError;
+        Message?.Invoke($"HP refilled (the HP bar updates on your next hit or heal). Game function failed: {why}");
+    });
+
+    /// <summary>Step-by-step check of the game-function hook, for bug reports.</summary>
+    public void DiagnoseGameFunctions() => Enqueue(() =>
+    {
+        var sb = new System.Text.StringBuilder();
+        var gt = Gt();
+        sb.Append("Hook: ").Append(_gameThreadInfo).Append(". ");
+        if (gt is null) { Message?.Invoke(sb.ToString()); return; }
+        var c0 = gt.FrameCounter; Thread.Sleep(300); var c1 = gt.FrameCounter;
+        sb.Append($"Frames in 0.3 s: {c1 - c0}. ");
+        var fn = gt.Function("LStatComponent", "RecoveryMaxStat");
+        sb.Append(fn == 0 ? "RecoveryMaxStat: not found. " : $"RecoveryMaxStat: found, ");
+        if (fn != 0)
+        {
+            var (size, ps) = gt.Parameters(fn);
+            sb.Append($"params size {size} [{string.Join(", ", ps.Select(p => $"{p.Name}@{p.Offset}:{p.Size}"))}]. ");
+        }
+        var comp = _player == 0 ? 0 : _ue!.P(_player + Offsets.Character_StatComponent);
+        sb.Append(comp == 0 ? "No stat component (load a save). " : $"Stat component: {_ue!.ObjName(comp)}. ");
+        Message?.Invoke(sb.ToString());
     });
 
     // ---------- Commands (queue with Enqueue) ----------

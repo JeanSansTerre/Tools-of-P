@@ -36,6 +36,8 @@ public sealed class GameThread
     private readonly Dictionary<string, ulong> _functions = new();
 
     public bool IsInstalled => _block != 0;
+    /// <summary>Why the last <see cref="Call"/> returned null.</summary>
+    public string LastError { get; private set; } = "";
     public string Info { get; private set; } = "";
 
     public GameThread(ProcessMemory m, Unreal ue) { _m = m; _ue = ue; }
@@ -143,21 +145,24 @@ public sealed class GameThread
     /// </summary>
     public byte[]? Call(ulong obj, ulong function, Action<byte[], Func<string, Param>>? fill = null)
     {
-        if (_block == 0 || obj == 0 || function == 0) return null;
+        if (_block == 0) { LastError = "hook not installed"; return null; }
+        if (obj == 0) { LastError = "target object is null"; return null; }
+        if (function == 0) { LastError = "function not found"; return null; }
         var (size, ps) = Parameters(function);
-        if (size < 0 || size > ParamsMax) return null;
+        if (size < 0 || size > ParamsMax) { LastError = $"odd parameter size {size}"; return null; }
         var buf = new byte[Math.Max(size, 8)];
         Param Get(string n) => ps.FirstOrDefault(p => p.Name == n) ?? throw new InvalidOperationException($"No parameter '{n}'.");
         fill?.Invoke(buf, Get);
 
         var data = _block + DataOff;
-        if (!WaitIdle(data)) return null;
+        if (!WaitIdle(data)) { LastError = "an earlier call is still waiting (is the game running frames?)"; return null; }
         _m.Write(_block + ParamsOff, buf);
         _m.TryWrite(data + D_Object, obj);
         _m.TryWrite(data + D_Function, function);
         _m.TryWrite(data + D_Params, _block + ParamsOff);
         _m.TryWrite(data + D_Pending, 1UL);
-        if (!WaitIdle(data)) return null;
+        if (!WaitIdle(data)) { LastError = $"the game didn't run the call within 2 s (frame counter {FrameCounter})"; return null; }
+        LastError = "";
         _m.Read(_block + ParamsOff, buf);
         return buf;
     }
