@@ -144,7 +144,9 @@ public sealed class Unreal
     }
 
     /// <summary>Live instances of a class or its subclasses, without the Default__ objects.</summary>
-    public List<ulong> FindInstances(string className)
+    public List<ulong> FindInstances(string className) => FindInstancesIncludingDefaults(className).Where(o => !ObjName(o).StartsWith("Default__")).ToList();
+
+    public List<ulong> FindInstancesIncludingDefaults(string className)
     {
         var classCache = new Dictionary<ulong, bool>();
         var result = new List<ulong>();
@@ -154,7 +156,7 @@ public sealed class Unreal
             if (cls == 0) continue;
             if (!classCache.TryGetValue(cls, out var match))
                 classCache[cls] = match = IsA(cls, className);
-            if (match && !ObjName(obj).StartsWith("Default__")) result.Add(obj);
+            if (match) result.Add(obj);
         }
         return result;
     }

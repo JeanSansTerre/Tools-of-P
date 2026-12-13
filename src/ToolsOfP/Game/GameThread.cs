@@ -1,0 +1,174 @@
+using ToolsOfP.Memory;
+
+namespace ToolsOfP.Game;
+
+/// <summary>
+/// Runs UObject::ProcessEvent calls on the game thread, so the tool can use the game's own functions
+/// (add an action state, refill a stat with the HUD updating...).
+///
+/// How: the UGameEngine object gets a copy of its vtable in which Tick points to a small stub
+/// (GameThreadStub.asm). Every frame the stub runs one pending call, then jumps to the real Tick.
+/// No game code is patched; uninstalling puts the original vtable pointer back.
+/// </summary>
+public sealed class GameThread
+{
+    // Steam build (Dec 2026): distances from GUObjectArray, measured with UE4SS in the same session.
+    private const ulong ProcessEventFromObjectArray = 0x7ff61b0fa160 - 0x7ff616a7bb50;
+    private const ulong EngineTickFromObjectArray = 0x7ff61b0fa160 - 0x7ff6183acfe0;
+    private const int VTableEntries = 0x200;
+
+    // Block layout
+    private const int DataOff = 0x100, ParamsOff = 0x200, ParamsMax = 0x600, VTableOff = 0x1000, BlockSize = 0x2000;
+    private const int D_Pending = 0x00, D_Object = 0x08, D_Function = 0x10, D_Params = 0x18, D_ProcessEvent = 0x20,
+                      D_OriginalTick = 0x28, D_Counter = 0x30, D_OriginalVTable = 0x38;
+
+    private static readonly byte[] Stub =
+    {
+        0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x48, 0x83, 0xEC, 0x38, 0xF3, 0x0F, 0x7F, 0x4C, 0x24, 0x20, 0x48, 0xFF, 0x05, 0x19, 0x01, 0x00, 0x00,
+        0x48, 0x83, 0x3D, 0xE1, 0x00, 0x00, 0x00, 0x00, 0x74, 0x26, 0x48, 0x8B, 0x0D, 0xE0, 0x00, 0x00, 0x00, 0x48, 0x8B, 0x15, 0xE1, 0x00, 0x00,
+        0x00, 0x4C, 0x8B, 0x05, 0xE2, 0x00, 0x00, 0x00, 0xFF, 0x15, 0xE4, 0x00, 0x00, 0x00, 0x48, 0xC7, 0x05, 0xB9, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0xF3, 0x0F, 0x6F, 0x4C, 0x24, 0x20, 0x48, 0x83, 0xC4, 0x38, 0x41, 0x59, 0x41, 0x58, 0x5A, 0x59, 0xFF, 0x25, 0xCB, 0x00, 0x00, 0x00,
+    };
+
+    private readonly ProcessMemory _m;
+    private readonly Unreal _ue;
+    private ulong _engine, _block;
+    private readonly Dictionary<string, ulong> _functions = new();
+
+    public bool IsInstalled => _block != 0;
+    public string Info { get; private set; } = "";
+
+    public GameThread(ProcessMemory m, Unreal ue) { _m = m; _ue = ue; }
+
+    private ulong ModuleEnd => _ue.ModuleBase + 0x10000000; // the image is ~0xB000000 bytes
+    private bool InModule(ulong a) => a >= _ue.ModuleBase && a < ModuleEnd;
+
+    /// <summary>Installs the hook. Returns false (with <see cref="Info"/>) if this game build isn't recognised.</summary>
+    public bool Install()
+    {
+        _engine = _ue.FindInstances("GameEngine").FirstOrDefault();
+        if (_engine == 0) { Info = "GameEngine object not found."; return false; }
+
+        var vt = _ue.P(_engine);
+        if (!InModule(vt))
+        {
+            // Already hooked by an earlier run of the tool: reuse that block.
+            var oldBlock = vt - VTableOff - 8;
+            if (_ue.P(oldBlock + DataOff + D_OriginalVTable) is var orig and not 0 && InModule(orig))
+            {
+                _block = oldBlock;
+                Info = "Reusing the game-thread hook from an earlier run.";
+                return true;
+            }
+            Info = "GameEngine vtable is in an unexpected place.";
+            return false;
+        }
+
+        var processEvent = _ue.ObjectArray - ProcessEventFromObjectArray;
+        var tick = _ue.ObjectArray - EngineTickFromObjectArray;
+        var entries = new ulong[VTableEntries + 1];
+        for (var i = 0; i <= VTableEntries; i++) entries[i] = _ue.P(vt - 8 + (ulong)i * 8); // [0] = RTTI locator
+        var tickIndex = Array.IndexOf(entries, tick, 1) - 1;
+        var peIndex = Array.IndexOf(entries, processEvent, 1) - 1;
+        if (tickIndex < 0 || peIndex < 0)
+        {
+            Info = $"This game build isn't supported for game functions yet (Tick {tickIndex}, ProcessEvent {peIndex}).";
+            return false;
+        }
+
+        var block = _m.AllocExecutable(BlockSize);
+        if (block == 0) { Info = "Couldn't allocate memory in the game."; return false; }
+
+        var data = block + DataOff;
+        _m.Write(block, Stub);
+        _m.TryWrite(data + D_Pending, 0UL);
+        _m.TryWrite(data + D_ProcessEvent, processEvent);
+        _m.TryWrite(data + D_OriginalTick, tick);
+        _m.TryWrite(data + D_OriginalVTable, vt);
+        entries[1 + tickIndex] = block;
+        var bytes = new byte[entries.Length * 8];
+        Buffer.BlockCopy(entries, 0, bytes, 0, bytes.Length);
+        _m.Write(block + VTableOff, bytes);
+        _m.FlushCode(block, Stub.Length);
+
+        _m.TryWrite(_engine, block + VTableOff + 8); // swap the engine's vtable pointer (one 8-byte write)
+        _block = block;
+        Info = $"Game-thread hook on (Tick #{tickIndex}, ProcessEvent #{peIndex}).";
+        return true;
+    }
+
+    /// <summary>Puts the engine's original vtable back. The stub memory stays allocated (harmless).</summary>
+    public void Uninstall()
+    {
+        if (_block == 0 || _engine == 0) return;
+        var orig = _ue.P(_block + DataOff + D_OriginalVTable);
+        if (orig != 0 && _ue.P(_engine) == _block + VTableOff + 8) _m.TryWrite(_engine, orig);
+        _block = 0;
+    }
+
+    public ulong FrameCounter => _block == 0 ? 0 : _ue.P(_block + DataOff + D_Counter);
+
+    // ---------- Reflection ----------
+
+    /// <summary>Finds a UFunction by its owner class name (without prefix, e.g. "LActMgrComponent") and name.</summary>
+    public ulong Function(string owner, string name)
+    {
+        var key = owner + ":" + name;
+        if (_functions.TryGetValue(key, out var f)) return f;
+        foreach (var obj in _ue.Objects())
+        {
+            if (_ue.ObjName(obj) != name) continue;
+            if (_ue.ObjName(_ue.ClassOf(obj)) != "Function") continue;
+            if (_ue.ObjName(_ue.Outer(obj)) != owner) continue;
+            return _functions[key] = obj;
+        }
+        return 0;
+    }
+
+    public sealed record Param(string Name, int Offset, int Size);
+
+    public (int Size, List<Param> Params) Parameters(ulong function)
+    {
+        var list = new List<Param>();
+        var size = _ue.R<int>(function + 0x58);                     // UStruct::PropertiesSize
+        for (var p = _ue.P(function + 0x50); p != 0 && list.Count < 32; p = _ue.P(p + 0x20)) // ChildProperties, FField::Next
+            list.Add(new Param(_ue.FNameAt(p + 0x28), _ue.R<int>(p + 0x4C), _ue.R<int>(p + 0x3C)));
+        return (size, list);
+    }
+
+    /// <summary>
+    /// Calls object.function(params) on the game thread and waits for it (up to 2 s).
+    /// <paramref name="fill"/> writes the arguments into the parameter buffer, by parameter name.
+    /// Returns the parameter buffer after the call (holds out-params and the return value), or null on timeout.
+    /// </summary>
+    public byte[]? Call(ulong obj, ulong function, Action<byte[], Func<string, Param>>? fill = null)
+    {
+        if (_block == 0 || obj == 0 || function == 0) return null;
+        var (size, ps) = Parameters(function);
+        if (size < 0 || size > ParamsMax) return null;
+        var buf = new byte[Math.Max(size, 8)];
+        Param Get(string n) => ps.FirstOrDefault(p => p.Name == n) ?? throw new InvalidOperationException($"No parameter '{n}'.");
+        fill?.Invoke(buf, Get);
+
+        var data = _block + DataOff;
+        if (!WaitIdle(data)) return null;
+        _m.Write(_block + ParamsOff, buf);
+        _m.TryWrite(data + D_Object, obj);
+        _m.TryWrite(data + D_Function, function);
+        _m.TryWrite(data + D_Params, _block + ParamsOff);
+        _m.TryWrite(data + D_Pending, 1UL);
+        if (!WaitIdle(data)) return null;
+        _m.Read(_block + ParamsOff, buf);
+        return buf;
+    }
+
+    private bool WaitIdle(ulong data)
+    {
+        for (var i = 0; i < 400; i++)
+        {
+            if (_ue.P(data + D_Pending) == 0) return true;
+            Thread.Sleep(5);
+        }
+        return false;
+    }
+}

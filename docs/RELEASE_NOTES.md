@@ -1,8 +1,6 @@
-Step 3 test build: first cheats.
+Step 3 test build: No Damage, No Death, and the game's own functions.
 
-- God mode: keeps your HP full.
-- Bosses can't die: refills a boss to full when it drops below a threshold (10% by default).
-- Set boss HP: full, 75%, 50%, 25%, 1 HP.
-- Add ergo (amount of your choice).
-- Hotkeys for all of the above.
-- Experiment: the game's own cheat flag on HP.
+- No Damage for you and for bosses (the developers' own cheat switch on the HP stat).
+- No Death (experimental): your HP goes down but stops at 1, using the game's "Zombie" state.
+- Refill HP now goes through the game, so the HP bar updates.
+- The tool can now call the game's own functions on the game thread (needed for No Death and the HP refill).

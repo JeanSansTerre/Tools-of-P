@@ -21,7 +21,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private HotkeyActionViewModel? _recording;
     private string _status = "Looking for Lies of P...", _statusDetail = "", _lastAction = "", _updateStatus = "";
     private string _hp = "-", _stamina = "-", _ergo = "-", _tokenBox = "", _bossText = "No boss nearby";
-    private bool _isAttached, _inGame, _cheatFlagOnHp;
+    private bool _isAttached, _inGame;
 
     public AppSettings Settings { get; } = AppSettings.Load();
 
@@ -31,7 +31,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         InstallUpdateCommand = new RelayCommand(() => _ = InstallUpdateAsync(), () => _update is not null && !_updating);
         SaveTokenCommand = new RelayCommand(SaveToken);
         AddErgoCommand = new RelayCommand(() => _game.AddErgo(Settings.ErgoAmount), () => InGame);
-        PlayerHpCommand = new RelayCommand(p => _game.SetPlayerHpPercent(int.Parse((string)p!)), _ => InGame);
+        PlayerHpCommand = new RelayCommand(() => _game.RefillHp(), () => InGame);
         BossHpCommand = new RelayCommand(p => _game.SetBossHpPercent(int.Parse((string)p!)), _ => InGame);
         RecordHotkeyCommand = new RelayCommand(p => StartRecording(p as HotkeyActionViewModel));
         ClearHotkeyCommand = new RelayCommand(p => ClearHotkey(p as HotkeyActionViewModel));
@@ -41,10 +41,13 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         HotkeyActions = new List<HotkeyActionViewModel>
         {
-            new("Toggle.GodMode", "God mode (on / off)", () => GodMode = !GodMode),
+            new("Toggle.NoDamage", "No Damage (on / off)", () => NoDamage = !NoDamage),
+            new("Toggle.NoDeath", "No Death (on / off)", () => NoDeath = !NoDeath),
+            new("Toggle.GodMode", "Keep HP full (on / off)", () => GodMode = !GodMode),
+            new("Toggle.BossesNoDamage", "Bosses: No Damage (on / off)", () => BossesNoDamage = !BossesNoDamage),
             new("Toggle.BossesCantDie", "Bosses can't die (on / off)", () => BossesCantDie = !BossesCantDie),
             new("AddErgo", "Add ergo", () => _game.AddErgo(Settings.ErgoAmount)),
-            new("PlayerHp.100", "Refill your HP", () => _game.SetPlayerHpPercent(100)),
+            new("PlayerHp.100", "Refill your HP", () => _game.RefillHp()),
             new("BossHp.100", "Boss HP: full", () => _game.SetBossHpPercent(100)),
             new("BossHp.75", "Boss HP: 75%", () => _game.SetBossHpPercent(75)),
             new("BossHp.50", "Boss HP: 50%", () => _game.SetBossHpPercent(50)),
@@ -112,17 +115,29 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         set { Settings.ErgoAmount = Math.Clamp(value, 1, 99_999_999); Settings.Save(); OnPropertyChanged(); }
     }
 
-    /// <summary>Experiment: the game's own cheat override on the HP stat.</summary>
-    public bool CheatFlagOnHp
+    public bool NoDamage
     {
-        get => _cheatFlagOnHp;
-        set { if (Set(ref _cheatFlagOnHp, value)) _game.SetCheatFlagOnHp(value); }
+        get => _game.NoDamage;
+        set { _game.NoDamage = value; OnPropertyChanged(); LastAction = value ? "No Damage on." : "No Damage off."; }
+    }
+
+    public bool BossesNoDamage
+    {
+        get => _game.BossesNoDamage;
+        set { _game.BossesNoDamage = value; OnPropertyChanged(); LastAction = value ? "Bosses: No Damage on." : "Bosses: No Damage off."; }
+    }
+
+    public bool NoDeath
+    {
+        get => _game.NoDeath;
+        set { _game.NoDeath = value; OnPropertyChanged(); LastAction = value ? "No Death on." : "No Death off."; }
     }
 
     // ---------- Game loop ----------
 
     private void Tick()
     {
+        if (NoDeath != _game.NoDeath) OnPropertyChanged(nameof(NoDeath));
         var s = _game.Snapshot;
         IsAttached = s.Attached;
         StatusText = s.Status;
@@ -318,10 +333,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _timer.Stop();
         _cts.Cancel();
         _keyboard.Dispose();
-        _game.GodMode = _game.BossesCantDie = false;
-        if (_cheatFlagOnHp) _game.SetCheatFlagOnHp(false);
-        Thread.Sleep(50); // let the worker run the last command
-        _game.Dispose();
+        _game.Dispose(); // turns every cheat off in the game first
         Settings.Save();
     }
 }

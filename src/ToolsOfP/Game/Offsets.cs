@@ -11,6 +11,7 @@ public static class Offsets
 
     public const int Character_StatComponent = 0x08C0;      // ALCharacter::StatComponent (ULStatComponent*)
     public const int PC_PlayingGameData = 0x1008;           // ALPCCharacter::PlayingGameData (ULCharacterSaveGame*)
+    public const int Character_ActMgrComponent = 0x0900;    // ALCharacter::ActMgrComponent (ULActMgrComponent*)
     public const int Npc_NPCInfo = 0x0F40;                  // ALNPCCharacter::NPCInfo (FNPCInfoPtr -> FNPCInfo*)
 
     public const int StatComponent_StatDataList = 0x00E0;   // ULStatComponent::StatDataList (ULStatList*)
