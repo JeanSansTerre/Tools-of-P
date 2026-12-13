@@ -103,12 +103,17 @@ public sealed class Unreal
         return _names[index] = wide ? Encoding.Unicode.GetString(bytes) : Encoding.Latin1.GetString(bytes);
     }
 
-    public string ObjName(ulong obj)
+    public string ObjName(ulong obj) => FNameAt(obj + OffName);
+
+    /// <summary>Reads an FName (ComparisonIndex, Number) stored at an address.</summary>
+    public string FNameAt(ulong address)
     {
-        var n = Name(R<int>(obj + OffName));
-        var num = R<int>(obj + OffName + 4);
+        var n = Name(R<int>(address));
+        var num = R<int>(address + 4);
         return num > 0 ? $"{n}_{num - 1}" : n;
     }
+
+    public bool W<T>(ulong address, T value) where T : unmanaged => address != 0 && _m.TryWrite(address, value);
 
     public ulong ClassOf(ulong obj) => P(obj + OffClass);
     public ulong Outer(ulong obj) => P(obj + OffOuter);

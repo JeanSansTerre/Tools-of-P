@@ -1,7 +1,7 @@
 <Window x:Class="ToolsOfP.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Tools of P" Width="560" Height="520" MinWidth="420" MinHeight="360"
+        Title="Tools of P" Width="620" Height="600" MinWidth="420" MinHeight="360"
         Background="{StaticResource Bg}" Icon="pack://application:,,,/app.ico"
         Topmost="{Binding AlwaysOnTop}" BorderBrush="{StaticResource Line}" BorderThickness="1" StateChanged="Window_StateChanged">
     <WindowChrome.WindowChrome>
@@ -55,13 +55,12 @@
 
         <TabControl Style="{StaticResource SideTabs}">
 
-            <TabItem Header="Player">
+            <TabItem Header="Cheats">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="12,10">
-                        <TextBlock Text="Live values (read-only for now)" Foreground="{StaticResource Accent}" Margin="0,0,0,8"/>
-                        <Grid>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="90"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions><RowDefinition Height="26"/><RowDefinition Height="26"/><RowDefinition Height="26"/></Grid.RowDefinitions>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="80"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition Height="24"/><RowDefinition Height="24"/><RowDefinition Height="24"/></Grid.RowDefinitions>
                             <TextBlock Text="HP" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
                             <TextBlock Grid.Column="1" Text="{Binding HpText}" VerticalAlignment="Center"/>
                             <TextBlock Grid.Row="1" Text="Stamina" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
@@ -69,10 +68,83 @@
                             <TextBlock Grid.Row="2" Text="Ergo" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
                             <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ErgoText}" VerticalAlignment="Center"/>
                         </Grid>
-                        <TextBlock Text="Load a save to see your values. Hover the status line above for engine details."
-                                   Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+
+                        <TextBlock Text="Player" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
+                        <CheckBox Content="God mode (your HP is kept full)" IsChecked="{Binding GodMode}" Margin="0,0,0,4"
+                                  ToolTip="Refills your HP every few milliseconds. A single hit bigger than your whole HP bar can still kill you."/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <Button Content="Refill HP" Command="{Binding PlayerHpCommand}" CommandParameter="100" Margin="0,0,6,0"/>
+                        </WrapPanel>
+
+                        <TextBlock Text="Ergo" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <Button Content="Add ergo" Command="{Binding AddErgoCommand}" Margin="0,0,6,0"/>
+                            <TextBox Text="{Binding ErgoAmount, UpdateSourceTrigger=LostFocus}" Width="90" Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
+                                     BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"/>
+                        </WrapPanel>
+
+                        <TextBlock Text="Experiment" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
+                        <CheckBox Content="Game's own cheat flag on HP (tell Claude what it does)" IsChecked="{Binding CheatFlagOnHp}"
+                                  ToolTip="Turns on a cheat switch the developers left in the HP stat. We don't know yet what it does."/>
                     </StackPanel>
                 </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Bosses">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="12,10">
+                        <TextBlock Text="{Binding BossText}" Margin="0,0,0,10" TextWrapping="Wrap"/>
+                        <CheckBox Content="Bosses can't die" IsChecked="{Binding BossesCantDie}" Margin="0,0,0,4"
+                                  ToolTip="Refills the boss to full HP when it drops below the threshold, so it never reaches 0."/>
+                        <StackPanel Orientation="Horizontal" Margin="20,0,0,10">
+                            <TextBlock Text="Refill below" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox Text="{Binding BossRefillPercent, UpdateSourceTrigger=LostFocus}" Width="40" Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
+                                     BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"/>
+                            <TextBlock Text="% of its max HP" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                        </StackPanel>
+                        <TextBlock Text="Set boss HP" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
+                        <WrapPanel>
+                            <Button Content="Full" Command="{Binding BossHpCommand}" CommandParameter="100" Margin="0,0,6,4"/>
+                            <Button Content="75%" Command="{Binding BossHpCommand}" CommandParameter="75" Margin="0,0,6,4"/>
+                            <Button Content="50%" Command="{Binding BossHpCommand}" CommandParameter="50" Margin="0,0,6,4"/>
+                            <Button Content="25%" Command="{Binding BossHpCommand}" CommandParameter="25" Margin="0,0,6,4"/>
+                            <Button Content="1 HP" Command="{Binding BossHpCommand}" CommandParameter="1" Margin="0,0,6,4"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Hotkeys">
+                <DockPanel Margin="12,10">
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <CheckBox Content="Hotkeys enabled" IsChecked="{Binding HotkeysEnabled}"/>
+                        <CheckBox Content="Only while the game window is focused" IsChecked="{Binding HotkeysOnlyWhenGameFocused}"/>
+                        <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Text="Click Set, then press a key (Ctrl/Alt/Shift allowed). Esc cancels, Backspace clears. Keys still reach the game, so pick keys the game doesn't use."/>
+                    </StackPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding HotkeyActions}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,3">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/><ColumnDefinition Width="130"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Conflict}" Foreground="#E07A7A" FontSize="11" TextWrapping="Wrap" Visibility="{Binding HasConflict, Converter={StaticResource BoolToVis}}"/>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Text="{Binding BindingText}" VerticalAlignment="Center" Foreground="{StaticResource Accent}" TextTrimming="CharacterEllipsis"/>
+                                        <Button Grid.Column="2" Content="Set" Focusable="False"
+                                                Command="{Binding DataContext.RecordHotkeyCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                                        <Button Grid.Column="3" Content="Clear" Margin="0" Focusable="False"
+                                                Command="{Binding DataContext.ClearHotkeyCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
             </TabItem>
 
             <TabItem Header="Settings">

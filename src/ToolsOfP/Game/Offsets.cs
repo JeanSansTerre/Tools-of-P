@@ -1,23 +1,32 @@
 namespace ToolsOfP.Game;
 
 /// <summary>
-/// Field offsets from the UE4SS CXX header dump (ProjectP.hpp, Dec 2026 Steam build).
+/// Field offsets from the UE4SS CXX header dump (ProjectP.hpp / ProjectPContentInfo.hpp, Dec 2026 Steam build).
 /// Class and field names are in the comments so they can be re-checked against a new dump after a patch.
 /// </summary>
 public static class Offsets
 {
     public const string PlayerClass = "LPCCharacter";       // ALPCCharacter : ALCharacter
+    public const string NpcClass = "LNPCCharacter";         // ALNPCCharacter : ALCharacter
 
     public const int Character_StatComponent = 0x08C0;      // ALCharacter::StatComponent (ULStatComponent*)
     public const int PC_PlayingGameData = 0x1008;           // ALPCCharacter::PlayingGameData (ULCharacterSaveGame*)
+    public const int Npc_NPCInfo = 0x0F40;                  // ALNPCCharacter::NPCInfo (FNPCInfoPtr -> FNPCInfo*)
 
     public const int StatComponent_StatDataList = 0x00E0;   // ULStatComponent::StatDataList (ULStatList*)
     public const int StatList_StatList = 0x0028;            // ULStatList::StatList (TArray<FLStatData>)
     public const int StatData_Size = 0x30;                  // FLStatData
     public const int StatData_Type = 0x08;                  // FLStatSimpleData::StatType (ELSecondStat, byte)
     public const int StatData_Value = 0x0C;                 // FLStatSimpleData::Value (int)
+    public const int StatData_ValueForCheat = 0x10;         // FLStatSimpleData::Value_ForCheat (int)
+    public const int StatData_AppliedCheat = 0x14;          // FLStatSimpleData::bAppliedCheat (bool)
 
-    public const int SaveGame_Ergo = 0x60 + 0x44;           // ULCharacterSaveGame::CharacterSaveData.AcquisitionSoul
+    // ULCharacterSaveGame::CharacterSaveData.AcquisitionSoul. ULGameDataSystem::GetCurrentErgo reads the
+    // same save object, so this is the live ergo, not a copy.
+    public const int SaveGame_Ergo = 0x60 + 0x44;
+
+    public const int NpcInfo_CodeName = 0x0098;             // FNPCInfo::_code_name (FName)
+    public const int NpcInfo_Grade = 0x0128;                // FNPCInfo::_grade (ENPCGradeType, byte)
 }
 
 /// <summary>ELSecondStat values we use.</summary>
@@ -27,4 +36,10 @@ public enum Stat : byte
     Stamina = 2,
     HpMax = 71,
     StaminaMax = 72,
+}
+
+/// <summary>ENPCGradeType.</summary>
+public enum NpcGrade : byte
+{
+    None = 0, Normal = 1, Elite = 2, Named = 3, Seed = 4, Boss = 5,
 }

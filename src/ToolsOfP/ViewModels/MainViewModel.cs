@@ -1,6 +1,8 @@
 using System.Windows.Input;
 using System.Windows.Threading;
 using ToolsOfP.Game;
+using ToolsOfP.Hotkeys;
+using ToolsOfP.Native;
 using ToolsOfP.Settings;
 using ToolsOfP.Updates;
 
@@ -8,14 +10,18 @@ namespace ToolsOfP.ViewModels;
 
 public sealed class MainViewModel : ViewModelBase, IDisposable
 {
+    private const int EscapeKey = 0x1B, BackspaceKey = 0x08, DeleteKey = 0x2E;
+
     private readonly CancellationTokenSource _cts = new();
     private readonly GameConnection _game = new();
+    private readonly KeyboardHook _keyboard = new();
     private readonly DispatcherTimer _timer;
-    private bool _attaching, _updating;
+    private bool _updating;
     private UpdateInfo? _update;
+    private HotkeyActionViewModel? _recording;
     private string _status = "Looking for Lies of P...", _statusDetail = "", _lastAction = "", _updateStatus = "";
-    private string _hp = "-", _stamina = "-", _ergo = "-", _tokenBox = "";
-    private bool _isAttached, _inGame;
+    private string _hp = "-", _stamina = "-", _ergo = "-", _tokenBox = "", _bossText = "No boss nearby";
+    private bool _isAttached, _inGame, _cheatFlagOnHp;
 
     public AppSettings Settings { get; } = AppSettings.Load();
 
@@ -24,8 +30,33 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         CheckUpdatesCommand = new RelayCommand(() => _ = CheckUpdatesAsync(userAsked: true), () => !_updating);
         InstallUpdateCommand = new RelayCommand(() => _ = InstallUpdateAsync(), () => _update is not null && !_updating);
         SaveTokenCommand = new RelayCommand(SaveToken);
+        AddErgoCommand = new RelayCommand(() => _game.AddErgo(Settings.ErgoAmount), () => InGame);
+        PlayerHpCommand = new RelayCommand(p => _game.SetPlayerHpPercent(int.Parse((string)p!)), _ => InGame);
+        BossHpCommand = new RelayCommand(p => _game.SetBossHpPercent(int.Parse((string)p!)), _ => InGame);
+        RecordHotkeyCommand = new RelayCommand(p => StartRecording(p as HotkeyActionViewModel));
+        ClearHotkeyCommand = new RelayCommand(p => ClearHotkey(p as HotkeyActionViewModel));
 
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _game.BossRefillPercent = Settings.BossRefillPercent;
+        _game.Message += m => App.Current?.Dispatcher.BeginInvoke(() => LastAction = m);
+
+        HotkeyActions = new List<HotkeyActionViewModel>
+        {
+            new("Toggle.GodMode", "God mode (on / off)", () => GodMode = !GodMode),
+            new("Toggle.BossesCantDie", "Bosses can't die (on / off)", () => BossesCantDie = !BossesCantDie),
+            new("AddErgo", "Add ergo", () => _game.AddErgo(Settings.ErgoAmount)),
+            new("PlayerHp.100", "Refill your HP", () => _game.SetPlayerHpPercent(100)),
+            new("BossHp.100", "Boss HP: full", () => _game.SetBossHpPercent(100)),
+            new("BossHp.75", "Boss HP: 75%", () => _game.SetBossHpPercent(75)),
+            new("BossHp.50", "Boss HP: 50%", () => _game.SetBossHpPercent(50)),
+            new("BossHp.25", "Boss HP: 25%", () => _game.SetBossHpPercent(25)),
+            new("BossHp.1", "Boss HP: 1", () => _game.SetBossHpPercent(1)),
+        };
+        foreach (var a in HotkeyActions)
+            if (Settings.Hotkeys.TryGetValue(a.Id, out var b)) a.Binding = b;
+        UpdateHotkeyConflicts();
+        _keyboard.KeyPressed += c => App.Current?.Dispatcher.BeginInvoke(() => OnKeyPressed(c));
+
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _timer.Tick += (_, _) => Tick();
         _timer.Start();
 
@@ -37,12 +68,13 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public string StatusText { get => _status; private set => Set(ref _status, value); }
     public string StatusDetail { get => _statusDetail; private set => Set(ref _statusDetail, value); }
     public bool IsAttached { get => _isAttached; private set => Set(ref _isAttached, value); }
-    public bool InGame { get => _inGame; private set => Set(ref _inGame, value); }
+    public bool InGame { get => _inGame; private set { if (Set(ref _inGame, value)) CommandManager.InvalidateRequerySuggested(); } }
     public string LastAction { get => _lastAction; set => Set(ref _lastAction, value); }
 
     public string HpText { get => _hp; private set => Set(ref _hp, value); }
     public string StaminaText { get => _stamina; private set => Set(ref _stamina, value); }
     public string ErgoText { get => _ergo; private set => Set(ref _ergo, value); }
+    public string BossText { get => _bossText; private set => Set(ref _bossText, value); }
 
     public bool AlwaysOnTop
     {
@@ -50,44 +82,137 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         set { Settings.AlwaysOnTop = value; Settings.Save(); OnPropertyChanged(); }
     }
 
+    // ---------- Cheats ----------
+
+    public RelayCommand AddErgoCommand { get; }
+    public RelayCommand PlayerHpCommand { get; }
+    public RelayCommand BossHpCommand { get; }
+
+    public bool GodMode
+    {
+        get => _game.GodMode;
+        set { _game.GodMode = value; OnPropertyChanged(); LastAction = value ? "God mode on." : "God mode off."; }
+    }
+
+    public bool BossesCantDie
+    {
+        get => _game.BossesCantDie;
+        set { _game.BossesCantDie = value; OnPropertyChanged(); LastAction = value ? "Bosses can't die: on." : "Bosses can't die: off."; }
+    }
+
+    public int BossRefillPercent
+    {
+        get => Settings.BossRefillPercent;
+        set { var v = Math.Clamp(value, 1, 90); Settings.BossRefillPercent = v; _game.BossRefillPercent = v; Settings.Save(); OnPropertyChanged(); }
+    }
+
+    public int ErgoAmount
+    {
+        get => Settings.ErgoAmount;
+        set { Settings.ErgoAmount = Math.Clamp(value, 1, 99_999_999); Settings.Save(); OnPropertyChanged(); }
+    }
+
+    /// <summary>Experiment: the game's own cheat override on the HP stat.</summary>
+    public bool CheatFlagOnHp
+    {
+        get => _cheatFlagOnHp;
+        set { if (Set(ref _cheatFlagOnHp, value)) _game.SetCheatFlagOnHp(value); }
+    }
+
     // ---------- Game loop ----------
 
     private void Tick()
     {
-        if (!_game.IsAttached)
+        var s = _game.Snapshot;
+        IsAttached = s.Attached;
+        StatusText = s.Status;
+        StatusDetail = s.Detail;
+        InGame = s.InGame;
+        if (!s.InGame)
         {
-            IsAttached = false;
-            InGame = false;
             HpText = StaminaText = ErgoText = "-";
-            if (!_attaching)
-            {
-                _attaching = true;
-                Task.Run(() =>
-                {
-                    try { _game.TryAttach(_cts.Token); }
-                    catch (Exception ex) when (ex is not OperationCanceledException) { _game.Detach(); }
-                    finally { _attaching = false; }
-                });
-            }
-            StatusText = _game.Status;
-            StatusDetail = _game.Detail;
+            BossText = "No boss nearby";
+            return;
+        }
+        HpText = $"{s.Hp} / {s.HpMax}";
+        StaminaText = $"{s.Stamina} / {s.StaminaMax}";
+        ErgoText = s.Ergo.ToString("N0");
+        BossText = s.Bosses.Count == 0 ? "No boss nearby"
+            : string.Join("\n", s.Bosses.Select(b => $"{b.Name}: {b.Hp} / {b.HpMax}"));
+    }
+
+    // ---------- Hotkeys ----------
+
+    public IReadOnlyList<HotkeyActionViewModel> HotkeyActions { get; }
+    public RelayCommand RecordHotkeyCommand { get; }
+    public RelayCommand ClearHotkeyCommand { get; }
+
+    public bool HotkeysEnabled
+    {
+        get => Settings.HotkeysEnabled;
+        set { Settings.HotkeysEnabled = value; Settings.Save(); OnPropertyChanged(); }
+    }
+
+    public bool HotkeysOnlyWhenGameFocused
+    {
+        get => Settings.HotkeysOnlyWhenGameFocused;
+        set { Settings.HotkeysOnlyWhenGameFocused = value; Settings.Save(); OnPropertyChanged(); }
+    }
+
+    private void StartRecording(HotkeyActionViewModel? action)
+    {
+        if (action is null) return;
+        if (_recording is not null) _recording.IsRecording = false;
+        _recording = action;
+        action.IsRecording = true;
+    }
+
+    private void ClearHotkey(HotkeyActionViewModel? action)
+    {
+        if (action is null) return;
+        action.Binding = null;
+        Settings.Hotkeys.Remove(action.Id);
+        Settings.Save();
+        UpdateHotkeyConflicts();
+    }
+
+    private void UpdateHotkeyConflicts()
+    {
+        foreach (var a in HotkeyActions)
+        {
+            var others = a.Binding is { Key: > 0 } b
+                ? HotkeyActions.Where(o => o != a && o.Binding is { Key: > 0 } ob && ob.Key == b.Key && ob.Ctrl == b.Ctrl && ob.Alt == b.Alt && ob.Shift == b.Shift).Select(o => o.Name).ToList()
+                : new List<string>();
+            a.Conflict = others.Count > 0 ? "Same key as: " + string.Join(", ", others) : "";
+        }
+    }
+
+    private void OnKeyPressed(KeyChord chord)
+    {
+        if (_recording is { } rec)
+        {
+            rec.IsRecording = false;
+            _recording = null;
+            if (chord.Key == EscapeKey) return;
+            if (chord.Key is BackspaceKey or DeleteKey && !chord.Ctrl && !chord.Alt && !chord.Shift) { ClearHotkey(rec); return; }
+            var binding = new HotkeyBinding { Key = chord.Key, Ctrl = chord.Ctrl, Alt = chord.Alt, Shift = chord.Shift };
+            foreach (var other in HotkeyActions.Where(a => a != rec && a.Matches(chord)).ToList()) ClearHotkey(other);
+            rec.Binding = binding;
+            Settings.Hotkeys[rec.Id] = binding;
+            Settings.Save();
+            UpdateHotkeyConflicts();
             return;
         }
 
-        IsAttached = true;
-        StatusText = _game.Status;
-        StatusDetail = _game.Detail;
+        if (!HotkeysEnabled || !IsAttached) return;
+        if (HotkeysOnlyWhenGameFocused && !GameIsFocused()) return;
+        foreach (var a in HotkeyActions.Where(a => a.Matches(chord))) a.Run();
+    }
 
-        var p = _game.ReadPlayer();
-        InGame = p is not null;
-        if (p is null)
-        {
-            HpText = StaminaText = ErgoText = "-";
-            return;
-        }
-        HpText = $"{p.Hp} / {p.HpMax}";
-        StaminaText = $"{p.Stamina} / {p.StaminaMax}";
-        ErgoText = p.Ergo.ToString("N0");
+    private bool GameIsFocused()
+    {
+        NativeMethods.GetWindowThreadProcessId(NativeMethods.GetForegroundWindow(), out var pid);
+        return pid != 0 && pid == (uint)_game.ProcessId;
     }
 
     // ---------- Updates ----------
@@ -192,6 +317,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         _timer.Stop();
         _cts.Cancel();
+        _keyboard.Dispose();
+        _game.GodMode = _game.BossesCantDie = false;
+        if (_cheatFlagOnHp) _game.SetCheatFlagOnHp(false);
+        Thread.Sleep(50); // let the worker run the last command
         _game.Dispose();
         Settings.Save();
     }

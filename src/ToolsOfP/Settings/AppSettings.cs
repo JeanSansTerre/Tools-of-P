@@ -20,6 +20,12 @@ public sealed class AppSettings
     /// <summary>Update from the rolling "latest-test" pre-release instead of the latest release.</summary>
     public bool TestBuilds { get; set; }
     public bool AlwaysOnTop { get; set; } = true;
+    public bool HotkeysEnabled { get; set; } = true;
+    public bool HotkeysOnlyWhenGameFocused { get; set; } = true;
+    /// <summary>Ergo added by the "Add ergo" button and hotkey.</summary>
+    public int ErgoAmount { get; set; } = 100_000;
+    /// <summary>Bosses can't die: refill a boss to full when it drops below this % of its max HP.</summary>
+    public int BossRefillPercent { get; set; } = 10;
     public double? WindowLeft { get; set; }
     public double? WindowTop { get; set; }
     public double? WindowWidth { get; set; }
