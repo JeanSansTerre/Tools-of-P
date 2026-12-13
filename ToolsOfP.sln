@@ -1,0 +1,27 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{577CF930-6F4F-4889-B2F8-36729A468B00}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ToolsOfP", "src\ToolsOfP\ToolsOfP.csproj", "{D7BE3454-3D56-4E92-ADFE-2C64DEE7B1D3}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{D7BE3454-3D56-4E92-ADFE-2C64DEE7B1D3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D7BE3454-3D56-4E92-ADFE-2C64DEE7B1D3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D7BE3454-3D56-4E92-ADFE-2C64DEE7B1D3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D7BE3454-3D56-4E92-ADFE-2C64DEE7B1D3}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{D7BE3454-3D56-4E92-ADFE-2C64DEE7B1D3} = {577CF930-6F4F-4889-B2F8-36729A468B00}
+	EndGlobalSection
+EndGlobal

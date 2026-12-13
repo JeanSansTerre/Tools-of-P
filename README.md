@@ -1,0 +1,43 @@
+# Tools of P
+
+A practice tool for **Lies of P** on PC, made for runners (no-hit runs, speedruns): practice bosses and routes without losing time to deaths, shops and grinding.
+
+> **Offline practice only.** Don't use it while playing online.
+
+**Status:** early. The tool finds the game and shows your live HP, stamina and ergo. Cheats come next.
+
+## Download
+
+Get `ToolsOfP.exe` from the [releases page](../../releases). Put it in its own folder (it saves `ToolsOfP.settings.json` next to itself).
+Windows SmartScreen may warn that the exe isn't signed: click **More info**, then **Run anyway**.
+
+The tool updates itself: **Check for updates** at the top right. In **Settings**, tick **Get test builds** for the newest build from every change.
+
+## Requirements
+
+- Windows 10 or 11, 64-bit.
+- Lies of P on any PC store. The tool looks for the game's `LOP-*-Shipping.exe` process, so Steam and other store builds are recognised. Tested on Steam so far.
+
+## How it works
+
+The tool runs next to the game as its own window and reads game memory with `ReadProcessMemory`.
+Lies of P is built on Unreal Engine 4.27. The tool finds the engine's object list (`GUObjectArray`) and name table (`FNamePool`) by their shape in memory rather than by byte signatures, then finds game objects by class name. That keeps it working across store builds and most patches.
+Field offsets come from a UE4SS header dump and are listed with their class and field names in `src/ToolsOfP/Game/Offsets.cs`.
+
+## Build it yourself
+
+Needs the .NET 8 SDK.
+
+```
+dotnet publish src/ToolsOfP/ToolsOfP.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
+```
+
+## Credits
+
+Built on the foundation of [Hunter's Practice Tool](https://github.com/JeanSansTerre/Hunters-Practice-Tool).
+Class layouts dumped with [RE-UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) and its Lies of P game config.
+Headings use Cormorant Garamond (SIL Open Font License).
+
+## License
+
+GPL-3.0. See `LICENSE`.

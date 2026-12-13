@@ -1,0 +1,69 @@
+name: Build
+
+on:
+  push:
+    branches: [main, 'step-*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish this build as a public release (vMAJOR.MINOR.RUN) with docs/RELEASE_NOTES.md"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      # Releases and test builds share one number line (the CI run number), so the updater compares them correctly.
+      VERSION: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish single exe
+        run: >
+          dotnet publish src/ToolsOfP/ToolsOfP.csproj -c Release -r win-x64
+          --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:Version=${{ env.VERSION }} -o publish
+
+      # Rolling test build: every push replaces the "latest-test" pre-release, so the
+      # download link never changes:
+      # https://github.com/<owner>/<repo>/releases/download/latest-test/ToolsOfP.exe
+      - name: Update latest test build
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest-test --cleanup-tag --yes || true
+          git push origin :refs/tags/latest-test || true
+          gh release create latest-test publish/ToolsOfP.exe \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Latest test build (${{ env.VERSION }})" \
+            --notes "Build ${{ env.VERSION }} from branch \`${GITHUB_REF_NAME}\`, commit ${GITHUB_SHA::7}.
+
+          Download **ToolsOfP.exe** below and replace your old copy. The version is shown at the top right of the tool."
+
+      # Public release: only when dispatched by hand with "release" ticked. The updater's default channel
+      # (releases/latest) and the README's download link point here.
+      - name: Publish release
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${VERSION}" publish/ToolsOfP.exe \
+            --target "$GITHUB_SHA" --latest \
+            --title "Tools of P ${VERSION} (${VERSION})" \
+            --notes-file docs/RELEASE_NOTES.md
