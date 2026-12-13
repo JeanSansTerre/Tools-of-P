@@ -4,6 +4,14 @@ using System.Text.Json.Serialization;
 
 namespace ToolsOfP.Settings;
 
+public sealed class HotkeyBinding
+{
+    public int Key { get; set; }          // Windows virtual-key code
+    public bool Ctrl { get; set; }
+    public bool Alt { get; set; }
+    public bool Shift { get; set; }
+}
+
 public sealed class AppSettings
 {
     /// <summary>GitHub token for updates while the repo is private, encrypted for this Windows user (DPAPI).</summary>
@@ -16,6 +24,9 @@ public sealed class AppSettings
     public double? WindowTop { get; set; }
     public double? WindowWidth { get; set; }
     public double? WindowHeight { get; set; }
+
+    /// <summary>Action id -> key. No defaults: the user picks every key.</summary>
+    public Dictionary<string, HotkeyBinding> Hotkeys { get; set; } = new();
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
