@@ -73,7 +73,7 @@
                         <CheckBox Content="No Damage (your HP bar never moves)" IsChecked="{Binding NoDamage}" Margin="0,0,0,4"
                                   ToolTip="Uses a cheat switch the developers left in the HP stat."/>
                         <CheckBox Content="No Death (HP goes down but stops at 1)" IsChecked="{Binding NoDeath}" Margin="0,0,0,4"
-                                  ToolTip="Experimental: uses the HP cheat switch but lets the real HP keep dropping, floored at 1."/>
+                                  ToolTip="The HP bar may not move until the next heal; the real HP is shown above."/>
                         <CheckBox Content="Keep HP full" IsChecked="{Binding GodMode}" Margin="0,0,0,4"
                                   ToolTip="Refills your HP every few milliseconds. A single hit bigger than your whole HP bar can still kill you."/>
                         <WrapPanel Margin="0,0,0,10">
@@ -95,14 +95,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="12,10">
                         <TextBlock Text="{Binding BossText}" Margin="0,0,0,10" TextWrapping="Wrap"/>
-                        <CheckBox Content="Bosses can't die" IsChecked="{Binding BossesCantDie}" Margin="0,0,0,4"
-                                  ToolTip="Refills the boss to full HP when it drops below the threshold, so it never reaches 0."/>
-                        <StackPanel Orientation="Horizontal" Margin="20,0,0,4">
-                            <TextBlock Text="Refill below" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBox Text="{Binding BossRefillPercent, UpdateSourceTrigger=LostFocus}" Width="40" Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
-                                     BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"/>
-                            <TextBlock Text="% of its max HP" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                        </StackPanel>
+                        <CheckBox Content="Bosses: No Death (boss HP stops at 1)" IsChecked="{Binding BossesCantDie}" Margin="0,0,0,4"/>
                         <CheckBox Content="Bosses: No Damage (boss HP never moves)" IsChecked="{Binding BossesNoDamage}" Margin="0,0,0,10"/>
                         <TextBlock Text="Set boss HP" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
                         <WrapPanel>

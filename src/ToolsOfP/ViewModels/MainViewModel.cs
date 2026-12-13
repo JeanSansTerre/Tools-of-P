@@ -37,7 +37,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         RecordHotkeyCommand = new RelayCommand(p => StartRecording(p as HotkeyActionViewModel));
         ClearHotkeyCommand = new RelayCommand(p => ClearHotkey(p as HotkeyActionViewModel));
 
-        _game.BossRefillPercent = Settings.BossRefillPercent;
         _game.Message += m => App.Current?.Dispatcher.BeginInvoke(() => LastAction = m);
 
         HotkeyActions = new List<HotkeyActionViewModel>
@@ -46,7 +45,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new("Toggle.NoDeath", "No Death (on / off)", () => NoDeath = !NoDeath),
             new("Toggle.GodMode", "Keep HP full (on / off)", () => GodMode = !GodMode),
             new("Toggle.BossesNoDamage", "Bosses: No Damage (on / off)", () => BossesNoDamage = !BossesNoDamage),
-            new("Toggle.BossesCantDie", "Bosses can't die (on / off)", () => BossesCantDie = !BossesCantDie),
+            new("Toggle.BossesCantDie", "Bosses: No Death (on / off)", () => BossesCantDie = !BossesCantDie),
             new("AddErgo", "Add ergo", () => _game.AddErgo(Settings.ErgoAmount)),
             new("PlayerHp.100", "Refill your HP", () => _game.RefillHp()),
             new("BossHp.100", "Boss HP: full", () => _game.SetBossHpPercent(100)),
@@ -101,13 +100,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public bool BossesCantDie
     {
         get => _game.BossesCantDie;
-        set { _game.BossesCantDie = value; OnPropertyChanged(); LastAction = value ? "Bosses can't die: on." : "Bosses can't die: off."; }
-    }
-
-    public int BossRefillPercent
-    {
-        get => Settings.BossRefillPercent;
-        set { var v = Math.Clamp(value, 1, 90); Settings.BossRefillPercent = v; _game.BossRefillPercent = v; Settings.Save(); OnPropertyChanged(); }
+        set { _game.BossesCantDie = value; OnPropertyChanged(); LastAction = value ? "Bosses: No Death on (HP stops at 1)." : "Bosses: No Death off."; }
     }
 
     public int ErgoAmount
@@ -131,7 +124,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public bool NoDeath
     {
         get => _game.NoDeath;
-        set { _game.NoDeath = value; OnPropertyChanged(); LastAction = value ? "No Death on." : "No Death off."; }
+        set { _game.NoDeath = value; OnPropertyChanged(); LastAction = value ? "No Death on. Your HP stops at 1." : "No Death off."; }
     }
 
     // ---------- Game loop ----------

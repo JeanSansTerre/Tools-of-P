@@ -36,8 +36,7 @@ public sealed class GameConnection : IDisposable
 
     // Cheats (set from the UI, applied by the worker every few ms)
     public volatile bool GodMode;           // keep the player's HP at max
-    public volatile bool BossesCantDie;     // refill a boss to full when it drops below the threshold
-    public volatile int BossRefillPercent = 10;
+    public volatile bool BossesCantDie;     // boss HP goes down but stops at 1
     public volatile bool NoDamage;          // the game's own per-stat cheat flag on the player's HP
     public volatile bool BossesNoDamage;    // same flag on the bosses' HP
     public volatile bool NoDeath;           // HP goes down but stops at 1 (experimental, see ApplyNoDeath)
@@ -120,7 +119,7 @@ public sealed class GameConnection : IDisposable
         _memory?.Dispose();
         _gt = null;
         _gtTried = false;
-        _noDeathFlagSet = false;
+        _hpModes.Clear();
         _memory = null;
         _ue = null;
         ProcessId = 0;
@@ -158,23 +157,13 @@ public sealed class GameConnection : IDisposable
 
         if (_player != 0)
         {
-            ApplyNoDamage(_player, NoDamage);
-            foreach (var b in _bosses) ApplyNoDamage(b, BossesNoDamage);
-            ApplyNoDeath();
+            ApplyHpMode(_player, NoDamage ? HpMode.NoDamage : NoDeath ? HpMode.NoDeath : HpMode.Normal);
+            foreach (var b in _bosses)
+                ApplyHpMode(b, BossesNoDamage ? HpMode.NoDamage : BossesCantDie ? HpMode.NoDeath : HpMode.Normal);
             if (GodMode)
             {
                 var (hp, max) = (StatAddress(_player, Stat.Hp), StatValue(_player, Stat.HpMax));
                 if (hp != 0 && max > 0 && ue.R<int>(hp) < max) ue.W(hp, max);
-            }
-            if (BossesCantDie)
-            {
-                foreach (var b in _bosses)
-                {
-                    var hp = StatAddress(b, Stat.Hp);
-                    var max = StatValue(b, Stat.HpMax);
-                    var cur = ue.R<int>(hp);
-                    if (hp != 0 && max > 0 && cur > 0 && cur * 100 < max * BossRefillPercent) ue.W(hp, max);
-                }
             }
         }
 
@@ -249,54 +238,48 @@ public sealed class GameConnection : IDisposable
 
     private string _gameThreadInfo = "";
 
-    private readonly Dictionary<ulong, bool> _noDamageState = new();
+    private enum HpMode { Normal, NoDamage, NoDeath }
+    private readonly Dictionary<ulong, HpMode> _hpModes = new();
 
-    private void ApplyNoDamage(ulong character, bool on)
+    /// <summary>
+    /// Both cheats use the developers' per-stat switch (FLStatSimpleData::bAppliedCheat) on the HP stat.
+    /// With it on, the game keeps the cheat value as HP, while the real HP still takes damage (JeanSansTerre, 1.0.7).
+    /// No Damage: cheat value frozen. No Death: cheat value follows the real HP, which we floor at 1.
+    /// </summary>
+    private void ApplyHpMode(ulong character, HpMode mode)
     {
-        var known = _noDamageState.TryGetValue(character, out var was);
-        if (!on && (!known || !was)) return; // never touch characters we didn't change
+        var known = _hpModes.TryGetValue(character, out var was);
+        if (mode == HpMode.Normal && (!known || was == HpMode.Normal)) return; // never touch characters we didn't change
         var e = StatEntry(character, Stat.Hp);
         if (e == 0) return;
         var ue = _ue!;
-        if (on)
+        var value = e + Offsets.StatData_Value;
+        var cheat = e + Offsets.StatData_ValueForCheat;
+        var flag = e + Offsets.StatData_AppliedCheat;
+        switch (mode)
         {
-            var cur = ue.R<int>(e + Offsets.StatData_Value);
-            if (ue.R<byte>(e + Offsets.StatData_AppliedCheat) == 0) { ue.W(e + Offsets.StatData_ValueForCheat, cur); ue.W(e + Offsets.StatData_AppliedCheat, (byte)1); }
+            case HpMode.NoDamage:
+                if (was != HpMode.NoDamage || ue.R<byte>(flag) == 0)
+                {
+                    var cur = Math.Max(1, ue.R<int>(value));
+                    ue.W(value, cur);
+                    ue.W(cheat, cur);
+                    ue.W(flag, (byte)1);
+                }
+                else ue.W(value, ue.R<int>(cheat)); // the real HP stays where it was frozen
+                break;
+            case HpMode.NoDeath:
+                var v = ue.R<int>(value);
+                if (v < 1) { ue.W(value, 1); v = 1; }
+                if (ue.R<int>(cheat) != v) ue.W(cheat, v);
+                if (ue.R<byte>(flag) == 0) ue.W(flag, (byte)1);
+                break;
+            default:
+                ue.W(flag, (byte)0);
+                ue.W(cheat, 0);
+                break;
         }
-        else
-        {
-            ue.W(e + Offsets.StatData_AppliedCheat, (byte)0);
-            ue.W(e + Offsets.StatData_ValueForCheat, 0);
-        }
-        _noDamageState[character] = on;
-    }
-
-    private bool _noDeathFlagSet;
-
-    /// <summary>
-    /// No Death, attempt 2: keep the game's HP cheat flag on, but copy the real HP (which we hope keeps
-    /// taking damage under the flag) into the cheat value, floored at 1.
-    /// </summary>
-    private void ApplyNoDeath()
-    {
-        if (NoDamage) return; // No Damage owns the flag
-        var e = StatEntry(_player, Stat.Hp);
-        if (e == 0) return;
-        var ue = _ue!;
-        if (NoDeath)
-        {
-            var v = ue.R<int>(e + Offsets.StatData_Value);
-            if (v < 1) { ue.W(e + Offsets.StatData_Value, 1); v = 1; }
-            if (ue.R<int>(e + Offsets.StatData_ValueForCheat) != v) ue.W(e + Offsets.StatData_ValueForCheat, v);
-            if (ue.R<byte>(e + Offsets.StatData_AppliedCheat) == 0) ue.W(e + Offsets.StatData_AppliedCheat, (byte)1);
-            _noDeathFlagSet = true;
-        }
-        else if (_noDeathFlagSet)
-        {
-            ue.W(e + Offsets.StatData_AppliedCheat, (byte)0);
-            ue.W(e + Offsets.StatData_ValueForCheat, 0);
-            _noDeathFlagSet = false;
-        }
+        _hpModes[character] = mode;
     }
 
     /// <summary>Refills HP through the game (the HP bar updates too); falls back to writing the value.</summary>

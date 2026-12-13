@@ -1,6 +1,6 @@
-Step 3 test build: No Damage, No Death, and the game's own functions.
+Step 3 test build: No Death for you and for bosses.
 
-- No Damage for you and for bosses (the developers' own cheat switch on the HP stat).
-- No Death (experimental): your HP goes down but stops at 1, using the game's "Zombie" state.
-- Refill HP now goes through the game, so the HP bar updates.
-- The tool can now call the game's own functions on the game thread (needed for No Death and the HP refill).
+- No Death: HP goes down but stops at 1 (JeanSansTerre confirmed on 1.0.7). Bosses get the same.
+- No Damage for you and for bosses.
+- Known issue: the HP bar doesn't redraw until the next heal. The real HP is shown in the tool.
+- Settings > Test game functions: reports why calling the game's functions fails, for the HP bar fix.
