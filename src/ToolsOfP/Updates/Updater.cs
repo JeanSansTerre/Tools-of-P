@@ -60,7 +60,9 @@ public static partial class Updater
         if (resp.StatusCode is System.Net.HttpStatusCode.Unauthorized)
             throw new InvalidOperationException("GitHub refused the request. Try again later.");
         if (resp.StatusCode is System.Net.HttpStatusCode.NotFound)
-            throw new InvalidOperationException("No build found on GitHub.");
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(token)
+                ? "No build found on GitHub. While the repository is private, add a GitHub token in Settings."
+                : testBuilds ? "No test build found on GitHub." : "No release yet. Tick \"Get test builds\" in Settings.");
         resp.EnsureSuccessStatusCode();
 
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
