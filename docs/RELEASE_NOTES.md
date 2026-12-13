@@ -1,6 +1,5 @@
-Step 3 test build: No Death for you and for bosses.
+Step 3 test build: game functions fixed (hopefully), HP bar redraw.
 
-- No Death: HP goes down but stops at 1 (JeanSansTerre confirmed on 1.0.7). Bosses get the same.
-- No Damage for you and for bosses.
-- Known issue: the HP bar doesn't redraw until the next heal. The real HP is shown in the tool.
-- Settings > Test game functions: reports why calling the game's functions fails, for the HP bar fix.
+- The link to the game's own functions now finds the engine's Tick correctly (Lies of P overrides it).
+- Refill HP should now redraw the HP bar.
+- No Death asks the game to redraw the HP bar after each hit.

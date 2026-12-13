@@ -271,8 +271,10 @@ public sealed class GameConnection : IDisposable
             case HpMode.NoDeath:
                 var v = ue.R<int>(value);
                 if (v < 1) { ue.W(value, 1); v = 1; }
-                if (ue.R<int>(cheat) != v) ue.W(cheat, v);
+                var changed = ue.R<int>(cheat) != v;
+                if (changed) ue.W(cheat, v);
                 if (ue.R<byte>(flag) == 0) ue.W(flag, (byte)1);
+                if (changed && character == _player) RedrawHp(character);
                 break;
             default:
                 ue.W(flag, (byte)0);
@@ -280,6 +282,17 @@ public sealed class GameConnection : IDisposable
                 break;
         }
         _hpModes[character] = mode;
+    }
+
+    /// <summary>Asks the game to recover 0 HP, which should make the HP bar redraw at the current value.</summary>
+    private void RedrawHp(ulong character)
+    {
+        if (_gt is null && _gtTried) return;
+        var gt = Gt();
+        var fn = gt?.Function("LStatComponent", "RecoveryStat") ?? 0;
+        var comp = _ue!.P(character + Offsets.Character_StatComponent);
+        if (gt is null || fn == 0 || comp == 0) return;
+        gt.Call(comp, fn, (buf, p) => buf[p("StatType").Offset] = (byte)Stat.Hp); // Amount stays 0
     }
 
     /// <summary>Refills HP through the game (the HP bar updates too); falls back to writing the value.</summary>

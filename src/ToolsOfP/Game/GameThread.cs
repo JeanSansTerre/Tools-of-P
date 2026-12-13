@@ -70,8 +70,16 @@ public sealed class GameThread
         var tick = _ue.ObjectArray - EngineTickFromObjectArray;
         var entries = new ulong[VTableEntries + 1];
         for (var i = 0; i <= VTableEntries; i++) entries[i] = _ue.P(vt - 8 + (ulong)i * 8); // [0] = RTTI locator
-        var tickIndex = Array.IndexOf(entries, tick, 1) - 1;
+        // The live engine is a game subclass that overrides Tick, so find Tick's slot in the base class's
+        // default object (UGameEngine), then hook whatever the live engine has in that slot.
+        var cdo = _ue.FindInstancesIncludingDefaults("GameEngine").FirstOrDefault(o => _ue.ObjName(o) == "Default__GameEngine");
+        var cdoVt = cdo == 0 ? 0 : _ue.P(cdo);
+        var tickIndex = -1;
+        for (var i = 0; cdoVt != 0 && i < VTableEntries; i++)
+            if (_ue.P(cdoVt + (ulong)i * 8) == tick) { tickIndex = i; break; }
+        if (tickIndex < 0) tickIndex = Array.IndexOf(entries, tick, 1) - 1;
         var peIndex = Array.IndexOf(entries, processEvent, 1) - 1;
+        if (tickIndex >= 0) tick = entries[1 + tickIndex]; // the live engine's own Tick
         if (tickIndex < 0 || peIndex < 0)
         {
             Info = $"This game build isn't supported for game functions yet (Tick {tickIndex}, ProcessEvent {peIndex}).";
@@ -95,7 +103,7 @@ public sealed class GameThread
 
         _m.TryWrite(_engine, block + VTableOff + 8); // swap the engine's vtable pointer (one 8-byte write)
         _block = block;
-        Info = $"Game-thread hook on (Tick #{tickIndex}, ProcessEvent #{peIndex}).";
+        Info = $"Game-thread hook on (Tick #{tickIndex}, ProcessEvent #{peIndex}, engine class {_ue.ObjName(_ue.ClassOf(_engine))}).";
         return true;
     }
 
