@@ -53,6 +53,7 @@ public sealed class GameConnection : IDisposable
     public volatile bool OneShotKill;       // any enemy HP drop goes to 0 (part of the damage patch)
     public volatile bool AllNoDamage;       // nobody's HP drops (damage patch)
     public volatile bool AllNoDeath;        // everybody's HP stops at 1 (damage patch)
+    public volatile bool NoRoll;            // the game's Dash_Disable action state: no dodging, running still works
     public volatile bool DisableAi;         // ULAIUtilFuncLibrary::SetAIEnabled(false)
 
     public volatile int ProcessId;          // 0 when not attached
@@ -143,10 +144,8 @@ public sealed class GameConnection : IDisposable
         _frozen.Clear();
         _durabilityHeld.Clear();
         _weapons = new();
-        _armorOn = 0;
+        foreach (var c in StateCheats) c.Reset();
         _aiDisabled = false;
-        _armorStates = null;
-        _armorFailed = false;
         _memory = null;
         _ue = null;
         ProcessId = 0;
@@ -210,7 +209,8 @@ public sealed class GameConnection : IDisposable
             Freeze(_player, Stat.Fable, Stat.FableMax, InfiniteFable && settled, highWater: fableFull <= 0, maxOverride: fableFull);
             Freeze(_player, Stat.Legion, Stat.LegionMax, InfiniteLegion && settled);
             Freeze(_player, Stat.Poise, Stat.PoiseMax, InfinitePoise && settled);
-            ApplySuperArmor(InfinitePoise && settled ? _player : 0, now);
+            ApplyStates(_superArmor, InfinitePoise && settled ? _player : 0, now);
+            ApplyStates(_noRoll, NoRoll && settled ? _player : 0, now);
         }
         else { _patch?.SetOneShotKill(false, 0); _patch?.SetKeep(0); }
 
@@ -418,8 +418,11 @@ public sealed class GameConnection : IDisposable
         _patch?.SetProtected(Array.Empty<ulong>());
         _patch?.SetOneShotKill(false, 0);
         _patch?.SetKeep(0);
-        if (_armorOn != 0 && _gt is not null && _armorOn == _player) StateCall(_gt, _armorOn, "RemoveActionState");
-        _armorOn = 0;
+        foreach (var c in StateCheats)
+        {
+            if (c.On != 0 && _gt is not null && c.On == _player) StateCall(_gt, c, c.On, "RemoveActionState");
+            c.On = 0;
+        }
         _durabilityHeld.Clear();
         _weapons = new();
         _hpModes.Clear();
@@ -460,53 +463,62 @@ public sealed class GameConnection : IDisposable
         _aiPlayer = _player;
     }
 
-    private ulong _armorOn;            // player the super-armor states were added to
-    private DateTime _nextArmor;
-    private List<byte[]>? _armorStates;  // FNames of the game's SuperArmor and Immune_Tough action states
-    private bool _armorFailed;
-
-    /// <summary>
-    /// Infinite Poise: refilling the poise stat alone didn't stop staggers (JeanSansTerre, 1.0.18). The game has action
-    /// states for that (ULActionState::ActionState_SuperArmor, ActionState_Immune_Tough); add them to the player's
-    /// ULActMgrComponent and re-add them every 2 s in case an action removes them.
-    /// </summary>
-    private void ApplySuperArmor(ulong want, DateTime now)
+    /// <summary>A cheat made of the game's own action states (ULActionState::ActionState_X FNames), added to the
+    /// player's ULActMgrComponent and re-added every 2 s in case an action removes them.</summary>
+    private sealed class StateCheat(string name, params string[] functions)
     {
-        if (want == _armorOn && (want == 0 || now < _nextArmor)) return;
-        if (_armorFailed && want != 0) return;
+        public string Name { get; } = name;
+        public string[] Functions { get; } = functions;
+        public List<byte[]>? States;
+        public bool Failed;
+        public ulong On;          // player the states were added to
+        public DateTime Next;
+        public void Reset() { States = null; Failed = false; On = 0; }
+    }
+
+    // Infinite Poise: refilling the poise stat alone didn't stop staggers (JeanSansTerre, 1.0.18).
+    private readonly StateCheat _superArmor = new("Infinite Poise", "ActionState_SuperArmor", "ActionState_Immune_Tough");
+    // No Roll: Lies of P calls the dodge "Dash"; sprinting has its own states, so running still works.
+    private readonly StateCheat _noRoll = new("No Roll", "ActionState_Dash_Disable");
+    private IEnumerable<StateCheat> StateCheats => new[] { _superArmor, _noRoll };
+
+    private void ApplyStates(StateCheat c, ulong want, DateTime now)
+    {
+        if (want == c.On && (want == 0 || now < c.Next)) return;
+        if (c.Failed && want != 0) return;
         var gt = Gt();
         if (gt is null) return;
         var ue = _ue!;
-        if (_armorStates is null && want != 0)
+        if (c.States is null && want != 0)
         {
             var cdo = ue.FindInstancesIncludingDefaults("LActionState").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
             var states = new List<byte[]>();
-            foreach (var name in new[] { "ActionState_SuperArmor", "ActionState_Immune_Tough" })
+            foreach (var name in c.Functions)
             {
                 var fn = gt.Function("LActionState", name);
                 var ret = fn == 0 ? null : gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
                 var r = cdo == 0 || ret is null ? null : gt.Call(cdo, fn);
                 if (r is not null) states.Add(r.AsSpan(ret!.Offset, 8).ToArray());
             }
-            if (states.Count == 0) { _armorFailed = true; Message?.Invoke("Infinite Poise: the game's super-armor state wasn't found."); return; }
-            _armorStates = states;
+            if (states.Count == 0) { c.Failed = true; Message?.Invoke($"{c.Name}: the game's action state wasn't found."); return; }
+            c.States = states;
         }
-        if (_armorOn != 0 && _armorOn != want && _armorOn == _player) StateCall(gt, _armorOn, "RemoveActionState"); // never call into a freed character
+        if (c.On != 0 && c.On != want && c.On == _player) StateCall(gt, c, c.On, "RemoveActionState"); // never call into a freed character
         if (want != 0)
         {
-            StateCall(gt, want, "AddActionState");
-            if (_armorOn != want) ReportArmor(gt, want);
+            StateCall(gt, c, want, "AddActionState");
+            if (c.On != want) ReportStates(gt, c, want);
         }
-        _armorOn = want;
-        _nextArmor = now.AddSeconds(2);
+        c.On = want;
+        c.Next = now.AddSeconds(2);
     }
 
-    private void StateCall(GameThread gt, ulong character, string function)
+    private void StateCall(GameThread gt, StateCheat c, ulong character, string function)
     {
         var mgr = _ue!.P(character + Offsets.Character_ActMgrComponent);
         var fn = gt.Function("LActMgrComponent", function);
-        if (mgr == 0 || fn == 0 || _armorStates is null) return;
-        foreach (var state in _armorStates)
+        if (mgr == 0 || fn == 0 || c.States is null) return;
+        foreach (var state in c.States)
             gt.Call(mgr, fn, (buf, p) =>
             {
                 state.CopyTo(buf, p("State").Offset);
@@ -515,19 +527,19 @@ public sealed class GameConnection : IDisposable
             });
     }
 
-    /// <summary>Says on the status line whether the game now reports the super-armor states (FindActionState).</summary>
-    private void ReportArmor(GameThread gt, ulong character)
+    /// <summary>Says on the status line whether the game now reports the states (FindActionState).</summary>
+    private void ReportStates(GameThread gt, StateCheat c, ulong character)
     {
         var mgr = _ue!.P(character + Offsets.Character_ActMgrComponent);
         var fn = gt.Function("LActMgrComponent", "FindActionState");
         var ret = fn == 0 ? null : gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
-        if (mgr == 0 || ret is null || _armorStates is null) return;
-        var found = _armorStates.Select(st =>
+        if (mgr == 0 || ret is null || c.States is null) return;
+        var found = c.States.Select(st =>
         {
             var r = gt.Call(mgr, fn, (b, p) => st.CopyTo(b, p("State").Offset));
             return $"{_ue.Name(BitConverter.ToInt32(st, 0))} {(r is null ? "?" : r[ret.Offset] != 0 ? "on" : "off")}";
         });
-        Message?.Invoke("Infinite Poise: " + string.Join(", ", found) + ".");
+        Message?.Invoke($"{c.Name}: " + string.Join(", ", found) + ".");
     }
 
     private readonly Dictionary<ulong, int> _durabilityHeld = new();
@@ -886,7 +898,7 @@ public sealed class GameConnection : IDisposable
     {
         BossesCantDie = NoDamage = BossesNoDamage = NoDeath = false;
         InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = OneShotKill = false;
-        AllNoDamage = AllNoDeath = DisableAi = false;
+        AllNoDamage = AllNoDeath = DisableAi = NoRoll = false;
         Thread.Sleep(300); // the worker removes No Damage / No Death on its next steps
         _cts.Cancel();
         _thread.Join(1000);

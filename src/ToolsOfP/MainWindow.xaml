@@ -78,6 +78,8 @@
                                   ToolTip="Your HP bar never moves."/>
                         <CheckBox Content="No Death" IsChecked="{Binding NoDeath}" Margin="0,0,0,4"
                                   ToolTip="Your HP goes down but stops at 1."/>
+                        <CheckBox Content="No Roll" IsChecked="{Binding NoRoll}" Margin="0,0,0,4"
+                                  ToolTip="You can't dodge. Holding the button still makes you run."/>
                         <WrapPanel Margin="0,0,0,4">
                             <Button x:Name="HpDown" Content="-" Command="{Binding Hp.DownCommand}" Focusable="False" Width="28" Margin="0,0,4,0"
                                     ToolTip="Lower the number by the step amount."/>

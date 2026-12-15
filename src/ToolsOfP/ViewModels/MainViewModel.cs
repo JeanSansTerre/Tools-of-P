@@ -57,6 +57,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new("Toggle.InfiniteItems", "Infinite Items", () => InfiniteItems = !InfiniteItems),
             new("Toggle.InfinitePoise", "Infinite Poise", () => InfinitePoise = !InfinitePoise),
             new("Toggle.OneShotKill", "One-Shot Kill", () => OneShotKill = !OneShotKill),
+            new("Toggle.NoRoll", "No Roll", () => NoRoll = !NoRoll),
             new("Toggle.DisableAi", "Disable AI", () => DisableAi = !DisableAi),
             new("Toggle.AllNoDeath", "All: No Death", () => AllNoDeath = !AllNoDeath),
             new("Toggle.AllNoDamage", "All: No Damage", () => AllNoDamage = !AllNoDamage),
@@ -121,7 +122,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         NoDamage = NoDeath = BossesNoDamage = BossesCantDie = false;
         InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = false;
-        OneShotKill = DisableAi = AllNoDeath = AllNoDamage = false;
+        OneShotKill = DisableAi = AllNoDeath = AllNoDamage = NoRoll = false;
         LastAction = "All cheats off.";
     }
 
@@ -165,6 +166,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         get => _game.InfinitePoise;
         set { _game.InfinitePoise = Toggle(value, "Infinite Poise"); OnPropertyChanged(); }
+    }
+
+    public bool NoRoll
+    {
+        get => _game.NoRoll;
+        set { _game.NoRoll = Toggle(value, "No Roll"); OnPropertyChanged(); }
     }
 
     public bool DisableAi
