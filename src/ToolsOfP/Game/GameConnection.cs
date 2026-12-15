@@ -148,6 +148,7 @@ public sealed class GameConnection : IDisposable
         _firstSeen.Clear();
         _frozen.Clear();
         _durabilityHeld.Clear();
+        _weaponFull.Clear();
         _weapons = new();
         foreach (var c in StateCheats) c.Reset();
         _aiDisabled = false;
@@ -669,6 +670,7 @@ public sealed class GameConnection : IDisposable
     }
 
     private readonly Dictionary<ulong, int> _durabilityHeld = new();
+    private readonly Dictionary<ulong, int> _weaponFull = new(); // highest durability seen per weapon, for Repair
     private List<ulong> _weapons = new();
     private DateTime _nextWeaponSearch;
 
@@ -1065,13 +1067,20 @@ public sealed class GameConnection : IDisposable
             var r = gt.Call(w, onHand);
             if (r is null || r[ret.Offset] == 0) continue;
             var before = ue.R<int>(w + Offsets.WeaponItem_SharpnessPoint);
+            if (before > 0 && before <= 100_000 && (!_weaponFull.TryGetValue(w, out var known) || before > known)) _weaponFull[w] = before;
             if (repair)
-                gt.Call(w, fn, (b, p) => { BitConverter.TryWriteBytes(b.AsSpan(p("InPoint").Offset), 1_000_000); b[p("IsGrinding").Offset] = 0; });
+            {
+                // As the grinder does (IsGrinding): a plain restore no longer worked once a broken weapon had hit
+                // something (JeanSansTerre, 1.0.34).
+                gt.Call(w, fn, (b, p) => { BitConverter.TryWriteBytes(b.AsSpan(p("InPoint").Offset), 1_000_000); b[p("IsGrinding").Offset] = 1; });
+                var now2 = ue.R<int>(w + Offsets.WeaponItem_SharpnessPoint);
+                if (now2 > 100_000) ue.W(w + Offsets.WeaponItem_SharpnessPoint, _weaponFull.GetValueOrDefault(w, before)); // the game didn't cap it
+                else if (_weaponFull.TryGetValue(w, out var full) && now2 < full) ue.W(w + Offsets.WeaponItem_SharpnessPoint, full); // last resort
+            }
             else
                 gt.Call(w, fn, (b, p) => { BitConverter.TryWriteBytes(b.AsSpan(p("InSharpnessPoint").Offset), 0); b[p("IsGrinding").Offset] = 0; });
             var after = ue.R<int>(w + Offsets.WeaponItem_SharpnessPoint);
-            if (repair && after > 100_000) ue.W(w + Offsets.WeaponItem_SharpnessPoint, before); // the game didn't cap it: undo
-            else if (_durabilityHeld.ContainsKey(w)) _durabilityHeld[w] = after;
+            if (_durabilityHeld.ContainsKey(w)) _durabilityHeld[w] = after;
             done++;
         }
         Message?.Invoke(done == 0 ? "No weapon in your hands." : repair ? "Weapon repaired." : "Weapon broken.");

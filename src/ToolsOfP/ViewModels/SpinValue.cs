@@ -18,6 +18,7 @@ public sealed class SpinValue : ViewModelBase
         UpCommand = new RelayCommand(() => Step(+1));
         DownCommand = new RelayCommand(() => Step(-1));
         SetCommand = new RelayCommand(Apply, canApply);
+        _settle.Tick += Settled;
     }
 
     public string Edit { get => _edit; set => Set(ref _edit, value); }
@@ -30,7 +31,11 @@ public sealed class SpinValue : ViewModelBase
 
     private DateTime _lastStep;
 
-    /// <summary>One step (x10 with Shift), sent to the game at once.</summary>
+    private readonly System.Windows.Threading.DispatcherTimer _settle = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private long _pending;
+
+    /// <summary>One step (x10 with Shift). The game gets the number once you stop clicking or scrolling (0.5 s),
+    /// not at every step (JeanSansTerre).</summary>
     public void Step(int sign)
     {
         if (!SetCommand.CanExecute(null)) return;
@@ -38,7 +43,16 @@ public sealed class SpinValue : ViewModelBase
         Edit = v.ToString();
         Editing = false;
         _lastStep = DateTime.UtcNow;
-        _apply(v);
+        _pending = v;
+        _settle.Stop();
+        _settle.Start();
+    }
+
+    private void Settled(object? sender, EventArgs e)
+    {
+        _settle.Stop();
+        _lastStep = DateTime.UtcNow;
+        _apply(_pending);
     }
 
     /// <summary>Sends the number to the game (if it can take it) and goes back to showing the live value.</summary>
