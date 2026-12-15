@@ -77,6 +77,30 @@ public static partial class Updater
         throw new InvalidOperationException("The build on GitHub has no exe attached yet. Try again in a few minutes.");
     }
 
+    private static async Task DownloadOnceAsync(string? token, UpdateInfo info, string newPath, IProgress<double>? progress, CancellationToken ct)
+    {
+        using var c = Client(token);
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/releases/assets/{info.AssetId}");
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/octet-stream"));
+        using var resp = await c.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        resp.EnsureSuccessStatusCode();
+        var total = resp.Content.Headers.ContentLength ?? info.Size;
+        long done = 0;
+        await using (var src = await resp.Content.ReadAsStreamAsync(ct))
+        await using (var dst = File.Create(newPath))
+        {
+            var buf = new byte[1 << 16];
+            int n;
+            while ((n = await src.ReadAsync(buf, ct)) > 0)
+            {
+                await dst.WriteAsync(buf.AsMemory(0, n), ct);
+                done += n;
+                if (total > 0) progress?.Report((double)done / total);
+            }
+        }
+        if (total > 0 && done != total) throw new IOException($"Download cut off ({done:N0} of {total:N0} bytes).");
+    }
+
     /// <summary>Downloads the update next to the running exe, swaps the files and restarts the tool.</summary>
     public static async Task DownloadAndRestartAsync(string? token, UpdateInfo info, bool testBuilds, IProgress<double>? progress, CancellationToken ct = default)
     {
@@ -84,27 +108,20 @@ public static partial class Updater
         var newPath = exe + ".new";
         var oldPath = exe + ".old";
 
-        // Each test build replaces the release and its exe gets a new id, so ask GitHub again right before
-        // downloading: an id remembered from an earlier check would give 404.
-        info = await CheckAsync(token, testBuilds, ct);
-
-        using (var c = Client(token))
+        // A download can be cut off (flaky connection, or a new test build replacing the file mid-download), so try
+        // a few times. Each try asks GitHub again: every test build gets a new asset id, an old one gives 404.
+        for (var attempt = 1; ; attempt++)
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/releases/assets/{info.AssetId}");
-            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/octet-stream"));
-            using var resp = await c.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-            resp.EnsureSuccessStatusCode();
-            var total = resp.Content.Headers.ContentLength ?? info.Size;
-            await using var src = await resp.Content.ReadAsStreamAsync(ct);
-            await using var dst = File.Create(newPath);
-            var buf = new byte[1 << 16];
-            long done = 0;
-            int n;
-            while ((n = await src.ReadAsync(buf, ct)) > 0)
+            try
             {
-                await dst.WriteAsync(buf.AsMemory(0, n), ct);
-                done += n;
-                if (total > 0) progress?.Report((double)done / total);
+                info = await CheckAsync(token, testBuilds, ct);
+                await DownloadOnceAsync(token, info, newPath, progress, ct);
+                break;
+            }
+            catch (Exception ex) when (attempt < 4 && !ct.IsCancellationRequested && ex is HttpRequestException or IOException or InvalidOperationException or TaskCanceledException)
+            {
+                progress?.Report(0);
+                await Task.Delay(TimeSpan.FromSeconds(2 * attempt), ct);
             }
         }
 
