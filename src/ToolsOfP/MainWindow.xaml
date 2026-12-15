@@ -101,20 +101,22 @@
 
                         <TextBlock Text="Ergo" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
                         <WrapPanel Margin="0,0,0,6">
-                            <Button Content="-" Command="{Binding SubErgoCommand}" Width="28" Margin="0,0,4,0"
-                                    ToolTip="Remove the step amount."/>
+                            <Button Content="-" Command="{Binding ErgoBoxDownCommand}" Width="28" Margin="0,0,4,0"
+                                    ToolTip="Lower the number by the step amount."/>
                             <TextBox x:Name="ErgoBox" Text="{Binding ErgoEdit, UpdateSourceTrigger=PropertyChanged}" Width="110"
                                      Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
                                      BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
                                      GotKeyboardFocus="ErgoBox_GotFocus" LostKeyboardFocus="ErgoBox_LostFocus"
                                      PreviewKeyDown="ErgoBox_KeyDown" PreviewMouseWheel="ErgoBox_MouseWheel"
-                                     ToolTip="Your ergo. Type a value and press Enter, or use the mouse wheel or the arrow keys to step."/>
-                            <Button Content="+" Command="{Binding AddErgoCommand}" Width="28" Margin="4,0,10,0"
-                                    ToolTip="Add the step amount."/>
+                                     ToolTip="Your ergo. Type a number or step it with -/+, the mouse wheel or the arrow keys, then press Enter or Set."/>
+                            <Button Content="+" Command="{Binding ErgoBoxUpCommand}" Width="28" Margin="4,0,6,0"
+                                    ToolTip="Raise the number by the step amount."/>
+                            <Button Content="Set" Command="{Binding SetErgoCommand}" Margin="0,0,10,0"
+                                    ToolTip="Set your ergo to the number in the box."/>
                             <TextBlock Text="Step" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <TextBox Text="{Binding ErgoAmount, UpdateSourceTrigger=LostFocus}" Width="90" Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
                                      BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
-                                     ToolTip="How much ergo the -/+ buttons, the wheel and the hotkeys add or remove."/>
+                                     ToolTip="How much -/+, the wheel and the arrow keys change the number. The Ergo up/down hotkeys use it too."/>
                         </WrapPanel>
 
                     </StackPanel>

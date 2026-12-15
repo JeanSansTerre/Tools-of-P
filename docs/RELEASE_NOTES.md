@@ -1,6 +1,5 @@
-Test build: Infinite Poise, Refill HP with No Damage.
+Test build: ergo box as a real spin box.
 
-- Infinite Poise: now also gives you the game's own super-armor state, so hits shouldn't stagger you.
-- Refill HP now works while No Damage is on.
-- Infinite Durability (from 1.0.20): holds every weapon's durability at its highest value since you turned it on.
-- Quitout (from 1.0.20): the first press writes ToolsOfP-quitout.txt next to the exe.
+- Ergo box: -/+, the mouse wheel and the arrow keys now only change the number in the box. Press Enter or Set to apply it. Escape goes back to your current ergo.
+- Infinite Poise (1.0.22): adds the game's super-armor state, so hits shouldn't stagger you.
+- Refill HP (1.0.22) now works with No Damage on.

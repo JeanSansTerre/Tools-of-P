@@ -35,6 +35,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         AddErgoCommand = new RelayCommand(() => _game.AddErgo(Settings.ErgoAmount), () => InGame);
         SubErgoCommand = new RelayCommand(() => _game.AddErgo(-Settings.ErgoAmount), () => InGame);
         SetErgoCommand = new RelayCommand(SetErgoFromBox, () => InGame);
+        ErgoBoxUpCommand = new RelayCommand(() => StepErgoBox(+1));
+        ErgoBoxDownCommand = new RelayCommand(() => StepErgoBox(-1));
         PlayerHpCommand = new RelayCommand(() => _game.RefillHp(), () => InGame);
         BossHpCommand = new RelayCommand(p => _game.SetBossHpPercent(int.Parse((string)p!)), _ => InGame);
         RecordHotkeyCommand = new RelayCommand(p => StartRecording(p as HotkeyActionViewModel));
@@ -101,6 +103,17 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand AddErgoCommand { get; }
     public RelayCommand SubErgoCommand { get; }
     public RelayCommand SetErgoCommand { get; }
+    public RelayCommand ErgoBoxUpCommand { get; }
+    public RelayCommand ErgoBoxDownCommand { get; }
+
+    /// <summary>Changes the number in the ergo box by the step amount. Nothing reaches the game until Set or Enter.</summary>
+    public void StepErgoBox(int sign)
+    {
+        var digits = new string(ErgoEdit.Where(char.IsDigit).ToArray());
+        long.TryParse(digits, out var v);
+        ErgoEditing = true;
+        ErgoEdit = Math.Clamp(v + sign * (long)Settings.ErgoAmount, 0, 999_999_999).ToString();
+    }
 
     private string _ergoEdit = "";
     /// <summary>The ergo box: shows the live ergo, unless the user is typing in it.</summary>
@@ -112,6 +125,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         var digits = new string(ErgoEdit.Where(char.IsDigit).ToArray());
         if (digits.Length == 0 || !long.TryParse(digits, out var v)) { LastAction = "Type a number of ergo."; return; }
         _game.SetErgo((int)Math.Min(v, 999_999_999));
+        ErgoEditing = false; // back to showing the live value
     }
 
     private bool Toggle(bool value, string name)

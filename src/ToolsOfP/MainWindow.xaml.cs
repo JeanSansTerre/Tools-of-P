@@ -32,9 +32,10 @@ public partial class MainWindow : Window
     // Own title bar buttons (WindowChrome).
     // ---------- Ergo box: typing pauses the live value, Enter sets it, wheel / arrows step ----------
 
-    private void ErgoBox_GotFocus(object sender, KeyboardFocusChangedEventArgs e) => _vm.ErgoEditing = false;
+    private void ErgoBox_GotFocus(object sender, KeyboardFocusChangedEventArgs e) { }
 
-    private void ErgoBox_LostFocus(object sender, KeyboardFocusChangedEventArgs e) => _vm.ErgoEditing = false;
+    // Keep a typed or stepped number when focus moves to the Set or -/+ buttons; Set or Escape go back to live.
+    private void ErgoBox_LostFocus(object sender, KeyboardFocusChangedEventArgs e) { }
 
     private void ErgoBox_KeyDown(object sender, KeyEventArgs e)
     {
@@ -50,13 +51,11 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 break;
             case Key.Up:
-                _vm.ErgoEditing = false;
-                if (_vm.AddErgoCommand.CanExecute(null)) _vm.AddErgoCommand.Execute(null);
+                _vm.StepErgoBox(+1);
                 e.Handled = true;
                 break;
             case Key.Down:
-                _vm.ErgoEditing = false;
-                if (_vm.SubErgoCommand.CanExecute(null)) _vm.SubErgoCommand.Execute(null);
+                _vm.StepErgoBox(-1);
                 e.Handled = true;
                 break;
             case Key.Tab or Key.Left or Key.Right or Key.Home or Key.End:
@@ -69,9 +68,7 @@ public partial class MainWindow : Window
 
     private void ErgoBox_MouseWheel(object sender, MouseWheelEventArgs e)
     {
-        _vm.ErgoEditing = false;
-        var cmd = e.Delta > 0 ? _vm.AddErgoCommand : _vm.SubErgoCommand;
-        if (cmd.CanExecute(null)) cmd.Execute(null);
+        _vm.StepErgoBox(e.Delta > 0 ? +1 : -1);
         e.Handled = true;
     }
 
