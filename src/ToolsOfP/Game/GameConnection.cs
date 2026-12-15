@@ -135,7 +135,17 @@ public sealed class GameConnection : IDisposable
 
     private void Detach()
     {
-        try { if (_memory is { HasExited: false }) { _gt?.Uninstall(); _patch?.Uninstall(); foreach (var d in _detours.Values) d?.Disable(); } } catch { }
+        try
+        {
+            if (_memory is { HasExited: false })
+            {
+                _gt?.Uninstall(); _patch?.Uninstall(); foreach (var d in _detours.Values) d?.Disable();
+                if (_dashPatched) foreach (var (site, original) in _dashSites) _memory.Write(site, original);
+            }
+        }
+        catch { }
+        _dashSites.Clear();
+        _dashPatched = _dashTried = false;
         _patch = null;
         _patchTried = false;
         _detours.Clear();
@@ -151,7 +161,7 @@ public sealed class GameConnection : IDisposable
         _weaponFull.Clear();
         _weapons = new();
         foreach (var c in StateCheats) c.Reset();
-        _dashClass = _stopFn = _lastStopped = 0;
+        _dashClasses.Clear(); _stopFn = _lastStopped = 0;
         _aiDisabled = false;
         _memory = null;
         _ue = null;
@@ -217,7 +227,8 @@ public sealed class GameConnection : IDisposable
             Freeze(_player, Stat.Legion, Stat.LegionMax, InfiniteLegion && settled);
             Freeze(_player, Stat.Poise, Stat.PoiseMax, InfinitePoise && settled);
             ApplyStates(_superArmor, InfinitePoise && settled ? _player : 0, now);
-            if (NoRoll && settled) StopDodges();
+            if (settled) ApplyNoRollPatch(NoRoll);
+            if (NoRoll && settled) StopDodges(); // safety net for any dodge the combo patch doesn't catch
         }
         else { _patch?.SetOneShotKill(false, 0); _patch?.SetKeep(0); }
 
@@ -523,7 +534,74 @@ public sealed class GameConnection : IDisposable
     private readonly StateCheat _superArmor = new("Infinite Poise", "ActionState_SuperArmor", "ActionState_Immune_Tough");
     private IEnumerable<StateCheat> StateCheats => new[] { _superArmor };
 
-    private ulong _dashClass;      // BP_Action_NormalDash_C (the dodge, from JeanSansTerre's action recording)
+    private readonly List<(ulong Site, byte[] Original)> _dashSites = new();
+    private bool _dashPatched, _dashTried;
+
+    /// <summary>
+    /// No Roll, before the dodge starts: the player's combo table (LPCComboTableBP_C) picks an action for each
+    /// button command in a switch on the command name. Its bytecode compares the command with the name "dash"
+    /// (JeanSansTerre's ToolsOfP-combo.txt, 1.0.40); renaming that constant in memory means the dash case never matches,
+    /// so no dodge or locked-on dash starts and no stamina is spent. Sprint has its own commands.
+    /// </summary>
+    private void ApplyNoRollPatch(bool on)
+    {
+        if (on == _dashPatched) return;
+        var ue = _ue!;
+        if (on && !_dashTried)
+        {
+            var table = ue.P(ue.P(_player + Offsets.Character_ActMgrComponent) + 0xCD0); // ULActMgrComponent::CurrComboTable
+            if (table == 0) return; // not loaded yet, try again next step
+            _dashTried = true;
+            int replacement = 0;
+            var scripts = new List<ulong>();
+            for (var cls = table == 0 ? 0 : ue.ClassOf(table); cls != 0; cls = ue.P(cls + 0x40))
+            {
+                if (!ue.ObjName(cls).EndsWith("_C")) break;
+                for (var f = ue.P(cls + 0x48); f != 0; f = ue.P(f + 0x28))
+                {
+                    var n = ue.ObjName(f);
+                    if (n.StartsWith("ExecuteUbergraph")) scripts.Add(f);
+                    if (n == "ResetCombo") replacement = ue.R<int>(f + 0x18); // a name that is never a button command
+                }
+            }
+            foreach (var fn in scripts)
+            {
+                var data = ue.P(fn + 0x60);
+                var len = ue.R<int>(fn + 0x68);
+                if (data == 0 || len <= 0 || len > 1_000_000) continue;
+                var bytes = new byte[len];
+                if (!_memory!.Read(data, bytes)) continue;
+                for (var i = 0; i + 13 <= len; i++)
+                    if (bytes[i] == 0x21 && ue.Name(BitConverter.ToInt32(bytes, i + 1)) == "dash") // EX_NameConst + FScriptName
+                        _dashSites.Add((data + (ulong)i + 1, bytes.AsSpan(i + 1, 8).ToArray()));
+            }
+            if (_dashSites.Count == 0 || replacement == 0)
+            {
+                _dashSites.Clear();
+                Message?.Invoke("No Roll: the combo table's dash command wasn't found; cancelling dodges instead.");
+                return;
+            }
+            _dashReplacement = replacement;
+        }
+        if (_dashSites.Count == 0) return;
+        foreach (var (site, original) in _dashSites)
+        {
+            if (on)
+            {
+                var b = new byte[8];
+                BitConverter.TryWriteBytes(b.AsSpan(0), _dashReplacement); // ComparisonIndex
+                BitConverter.TryWriteBytes(b.AsSpan(4), _dashReplacement); // DisplayIndex
+                _memory!.Write(site, b);
+            }
+            else _memory!.Write(site, original);
+        }
+        _dashPatched = on;
+        if (on) Message?.Invoke($"No Roll on ({_dashSites.Count} dash command{(_dashSites.Count == 1 ? "" : "s")} blocked).");
+    }
+
+    private int _dashReplacement;
+
+    private readonly HashSet<ulong> _dashClasses = new(); // BP_Action_NormalDash_C, BP_Action_LockOnDash_C (JeanSansTerre's recordings)
     private ulong _stopFn;         // ULActBase::Stop
     private ulong _lastStopped;
     private DateTime _lastStoppedAt;
@@ -543,12 +621,12 @@ public sealed class GameConnection : IDisposable
             var a = ue.P(data + (ulong)(i * 8));
             if (a == 0) continue;
             var cls = ue.ClassOf(a);
-            if (_dashClass == 0)
+            if (!_dashClasses.Contains(cls))
             {
-                if (ue.ObjName(cls) != "BP_Action_NormalDash_C") continue;
-                _dashClass = cls;
+                var n = ue.ObjName(cls);
+                if (n != "BP_Action_NormalDash_C" && n != "BP_Action_LockOnDash_C") continue;
+                _dashClasses.Add(cls);
             }
-            if (cls != _dashClass) continue;
             if (a == _lastStopped && DateTime.UtcNow - _lastStoppedAt < TimeSpan.FromMilliseconds(100)) continue;
             var gt = Gt();
             if (gt is null) return;
