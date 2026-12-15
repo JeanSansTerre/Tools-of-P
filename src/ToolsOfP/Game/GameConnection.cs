@@ -277,7 +277,7 @@ public sealed class GameConnection : IDisposable
             bosses)
         {
             Level = _ue!.R<int>(SaveAddress() + Offsets.SaveGame_Level),
-            FirstStats = Enumerable.Range(0, 8).Select(i => FirstStatEntry((FirstStat)i) is var e and not 0 ? ue.R<int>(e + Offsets.FirstStat_Character) : -1).ToArray(),
+            FirstStats = Enumerable.Range(0, 8).Select(i => FirstStatValue((FirstStat)i)).ToArray(),
         };
     }
 
@@ -303,6 +303,19 @@ public sealed class GameConnection : IDisposable
     private int StatValue(ulong character, Stat stat) => StatAddress(character, stat) is var a and not 0 ? _ue!.R<int>(a) : -1;
 
     private ulong SaveAddress() => _ue!.P(_player + Offsets.PC_PlayingGameData);
+
+    /// <summary>
+    /// The stat as the level-up screen shows it: DefaultStat (from the starting class) + CharacterStat (points put in);
+    /// CharacterStat alone read 0 on JeanSansTerre's character (1.0.44). Falls back to the save's list. -1 = unknown.
+    /// </summary>
+    private int FirstStatValue(FirstStat stat)
+    {
+        var ue = _ue!;
+        var e = FirstStatEntry(stat);
+        var v = e == 0 ? 0 : ue.R<int>(e + 4) + ue.R<int>(e + Offsets.FirstStat_Character);
+        if (v <= 0 && SavedFirstStat(stat) is var sv and not 0) v = ue.R<int>(sv);
+        return v > 0 ? v : -1;
+    }
 
     /// <summary>The player's FLFirstStatData entry for a stat, or 0.</summary>
     private ulong FirstStatEntry(FirstStat stat)
@@ -1148,10 +1161,14 @@ public sealed class GameConnection : IDisposable
         var save = SaveAddress();
         if (e == 0 || save == 0) { Message?.Invoke("Load a save first."); return; }
         var ue = _ue!;
-        var cur = ue.R<int>(e + Offsets.FirstStat_Character);
+        var cur = FirstStatValue(stat);
+        if (cur <= 0) { Message?.Invoke($"{stat}: couldn't read the current value."); return; }
         value = Math.Clamp(value, 1, 99);
         var delta = value - cur;
         if (delta == 0) return;
+        var oldCharacter = ue.R<int>(e + Offsets.FirstStat_Character);
+        var saved = SavedFirstStat(stat);
+        var oldSaved = saved == 0 ? 0 : ue.R<int>(saved);
         var level = ue.R<int>(save + Offsets.SaveGame_Level);
 
         var how = "game";
@@ -1165,12 +1182,12 @@ public sealed class GameConnection : IDisposable
             BitConverter.TryWriteBytes(p.AsSpan(4), delta);
             gt.RawCall(bc, dispatcher + Offsets.EventDispatcher_UIChangeFirstStat, p, rdxIsParams: true);
         }
-        if (ue.R<int>(e + Offsets.FirstStat_Character) != value)
+        if (FirstStatValue(stat) != value)
         {
             how = "direct";
-            ue.W(e + Offsets.FirstStat_Character, value);
+            ue.W(e + Offsets.FirstStat_Character, oldCharacter + delta);
             ue.W(e + Offsets.FirstStat_Total, ue.R<int>(e + Offsets.FirstStat_Total) + delta);
-            if (SavedFirstStat(stat) is var sv and not 0) ue.W(sv, value);
+            if (saved != 0 && oldSaved > 0) ue.W(saved, oldSaved + delta); // the save keeps either the full value or the points put in
         }
         if (ue.R<int>(save + Offsets.SaveGame_Level) == level) ue.W(save + Offsets.SaveGame_Level, Math.Max(1, level + delta));
         Message?.Invoke($"{stat} set to {value} ({how}).");
