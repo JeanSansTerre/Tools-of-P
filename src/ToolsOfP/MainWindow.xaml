@@ -100,6 +100,24 @@
                             <Button Content="Refill HP" Command="{Binding PlayerHpCommand}" Margin="0,0,6,0"/>
                         </WrapPanel>
 
+                        <TextBlock Text="Ergo" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <Grid Width="130" Height="26" Margin="0,0,10,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                <TextBox x:Name="ErgoBox" Tag="{Binding Ergo}" Text="{Binding Ergo.Edit, UpdateSourceTrigger=PropertyChanged}" MaxLength="9" Grid.RowSpan="2"
+                                         Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
+                                         LostKeyboardFocus="SpinBox_LostFocus" PreviewKeyDown="SpinBox_KeyDown" PreviewMouseWheel="SpinBox_MouseWheel"
+                                         ToolTip="Your ergo. The arrows change it right away (Shift for 10 steps). Click the box to use the mouse wheel, or type a value and press Enter."/>
+                                <RepeatButton x:Name="ErgoUp" Grid.Column="1" Content="▲" Tag="{Binding Ergo}" Click="SpinUp_Click" Style="{StaticResource SpinButton}"/>
+                                <RepeatButton x:Name="ErgoDown" Grid.Column="1" Grid.Row="1" Content="▼" Tag="{Binding Ergo}" Click="SpinDown_Click" Style="{StaticResource SpinButton}"/>
+                            </Grid>
+                            <TextBlock Text="Step" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox Text="{Binding ErgoAmount, UpdateSourceTrigger=LostFocus}" Width="70" Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
+                                     BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
+                                     ToolTip="How much one arrow click or wheel notch changes your ergo. The Ergo up/down hotkeys use it too."/>
+                        </WrapPanel>
+
                         <TextBlock Text="Infinite" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
                         <CheckBox Content="Infinite Stamina" IsChecked="{Binding InfiniteStamina}" Margin="0,0,0,4"
                                   ToolTip="Your stamina is refilled as soon as it drops."/>
@@ -126,23 +144,6 @@
                         <CheckBox Content="One-Shot Kill" IsChecked="{Binding OneShotKill}" Margin="0,0,0,10"
                                   ToolTip="Any hit kills any enemy, bosses included. Bosses: No Death still keeps a boss at 1 HP."/>
 
-                        <TextBlock Text="Ergo" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
-                        <WrapPanel Margin="0,0,0,6">
-                            <Grid Width="130" Height="26" Margin="0,0,10,0">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                                <TextBox x:Name="ErgoBox" Tag="{Binding Ergo}" Text="{Binding Ergo.Edit, UpdateSourceTrigger=PropertyChanged}" MaxLength="9" Grid.RowSpan="2"
-                                         Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
-                                         LostKeyboardFocus="SpinBox_LostFocus" PreviewKeyDown="SpinBox_KeyDown" PreviewMouseWheel="SpinBox_MouseWheel"
-                                         ToolTip="Your ergo. The arrows change it right away (Shift for 10 steps). Click the box to use the mouse wheel, or type a value and press Enter."/>
-                                <RepeatButton x:Name="ErgoUp" Grid.Column="1" Content="▲" Tag="{Binding Ergo}" Click="SpinUp_Click" Style="{StaticResource SpinButton}"/>
-                                <RepeatButton x:Name="ErgoDown" Grid.Column="1" Grid.Row="1" Content="▼" Tag="{Binding Ergo}" Click="SpinDown_Click" Style="{StaticResource SpinButton}"/>
-                            </Grid>
-                            <TextBlock Text="Step" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBox Text="{Binding ErgoAmount, UpdateSourceTrigger=LostFocus}" Width="70" Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
-                                     BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
-                                     ToolTip="How much one arrow click or wheel notch changes your ergo. The Ergo up/down hotkeys use it too."/>
-                        </WrapPanel>
 
                     </StackPanel>
                 </ScrollViewer>
