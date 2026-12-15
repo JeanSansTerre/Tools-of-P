@@ -554,8 +554,75 @@ public sealed class GameConnection : IDisposable
         if (widget == 0) widget = CreateWidget(gt, "UIW_Setting_C");
         var fn = gt.Function("UIW_Setting_C", "CallbackGoTitle");
         if (widget == 0 || fn == 0) { Message?.Invoke("Quitout: open the game's Options menu once, close it, then try again."); return; }
-        Message?.Invoke(gt.Call(widget, fn) is not null ? "Quitting to the title screen..." : "Quitout failed: " + gt.LastError);
+        var ok = gt.Call(widget, fn) is not null;
+        var report = _quitoutReported ? null : WriteScriptReport(fn, "ToolsOfP-quitout.txt");
+        _quitoutReported = true;
+        Message?.Invoke(!ok ? "Quitout failed: " + gt.LastError
+            : report is null ? "Quitting to the title screen..."
+            : "Quitout sent. If nothing happens, send me " + report + " from the tool's folder.");
     });
+
+    private bool _quitoutReported;
+
+    /// <summary>
+    /// Writes what a blueprint function's bytecode refers to (called functions, objects, names, strings), to see what
+    /// the game really does in it. Returns the file name, or null if it couldn't be written.
+    /// </summary>
+    private string? WriteScriptReport(ulong function, string fileName)
+    {
+        try
+        {
+            var ue = _ue!;
+            var objects = new HashSet<ulong>(ue.Objects());
+            var sb = new System.Text.StringBuilder();
+            var queue = new Queue<(ulong Fn, int Depth)>();
+            var seen = new HashSet<ulong>();
+            queue.Enqueue((function, 0));
+            while (queue.Count > 0 && seen.Count < 25)
+            {
+                var (fn, depth) = queue.Dequeue();
+                if (!seen.Add(fn)) continue;
+                var data = ue.P(fn + 0x60);                 // UStruct::Script (TArray<uint8>)
+                var len = ue.R<int>(fn + 0x68);
+                sb.AppendLine($"== {ue.ObjName(ue.Outer(fn))}.{ue.ObjName(fn)} ({len} bytes of script, flags {ue.R<uint>(fn + 0xB0):X8})");
+                if (data == 0 || len <= 0 || len > 200_000) continue;
+                var bytes = new byte[len];
+                if (!_memory!.Read(data, bytes)) continue;
+                for (var i = 0; i + 8 <= len; i++)
+                {
+                    var v = BitConverter.ToUInt64(bytes, i);
+                    if (objects.Contains(v))
+                    {
+                        var cls = ue.ObjName(ue.ClassOf(v));
+                        sb.AppendLine($"  +{i:X4} op {(i > 0 ? bytes[i - 1] : 0):X2} -> {cls} {ue.ObjName(ue.Outer(v))}.{ue.ObjName(v)}");
+                        if (cls == "Function" && depth < 1) queue.Enqueue((v, depth + 1));
+                        i += 7;
+                        continue;
+                    }
+                    var op = bytes[i];
+                    if (op is 0x1B or 0x21 or 0x45) // EX_VirtualFunction, EX_NameConst, EX_LocalVirtualFunction
+                    {
+                        var n = ue.FNameAt(data + (ulong)i + 1);
+                        if (n.Length is > 1 and < 80 && n.All(c => c is >= ' ' and < (char)127))
+                            sb.AppendLine($"  +{i:X4} op {op:X2} name {n}");
+                    }
+                    else if (op == 0x1F) // EX_StringConst
+                    {
+                        var end = Array.IndexOf(bytes, (byte)0, i + 1);
+                        if (end > i + 4 && end - i < 200)
+                        {
+                            var str = System.Text.Encoding.ASCII.GetString(bytes, i + 1, end - i - 1);
+                            if (str.All(c => c is >= ' ' and < (char)127)) sb.AppendLine($"  +{i:X4} string \"{str}\"");
+                        }
+                    }
+                }
+            }
+            var path = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", fileName);
+            File.WriteAllText(path, sb.ToString());
+            return fileName;
+        }
+        catch { return null; }
+    }
 
     /// <summary>Creates a widget of a loaded widget blueprint class (UWidgetBlueprintLibrary::Create), without showing it.</summary>
     private ulong CreateWidget(GameThread gt, string className)
