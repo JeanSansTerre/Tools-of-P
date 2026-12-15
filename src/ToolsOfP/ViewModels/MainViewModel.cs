@@ -57,6 +57,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new("Toggle.InfiniteItems", "Infinite Items", () => InfiniteItems = !InfiniteItems),
             new("Toggle.InfinitePoise", "Infinite Poise", () => InfinitePoise = !InfinitePoise),
             new("Toggle.OneShotKill", "One-Shot Kill", () => OneShotKill = !OneShotKill),
+            new("Toggle.DisableAi", "Disable AI", () => DisableAi = !DisableAi),
+            new("Toggle.AllNoDeath", "All: No Death", () => AllNoDeath = !AllNoDeath),
+            new("Toggle.AllNoDamage", "All: No Damage", () => AllNoDamage = !AllNoDamage),
             new("AddErgo", "Ergo up", () => _game.AddErgo(Settings.ErgoAmount)),
             new("SubErgo", "Ergo down", () => _game.AddErgo(-Settings.ErgoAmount)),
             new("Quitout", "Quitout", () => _game.Quitout()),
@@ -170,6 +173,24 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         set { _game.InfinitePoise = Toggle(value, "Infinite Poise"); OnPropertyChanged(); }
     }
 
+    public bool DisableAi
+    {
+        get => _game.DisableAi;
+        set { _game.DisableAi = Toggle(value, "Disable AI"); OnPropertyChanged(); }
+    }
+
+    public bool AllNoDeath
+    {
+        get => _game.AllNoDeath;
+        set { _game.AllNoDeath = Toggle(value, "All: No Death"); OnPropertyChanged(); }
+    }
+
+    public bool AllNoDamage
+    {
+        get => _game.AllNoDamage;
+        set { _game.AllNoDamage = Toggle(value, "All: No Damage"); OnPropertyChanged(); }
+    }
+
     public bool OneShotKill
     {
         get => _game.OneShotKill;
@@ -214,6 +235,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private void Tick()
     {
         if (NoDeath != _game.NoDeath) OnPropertyChanged(nameof(NoDeath));
+        if (DisableAi != _game.DisableAi) OnPropertyChanged(nameof(DisableAi));
         var s = _game.Snapshot;
         IsAttached = s.Attached;
         StatusText = s.Status;

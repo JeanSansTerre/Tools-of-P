@@ -51,6 +51,9 @@ public sealed class GameConnection : IDisposable
     public volatile bool InfiniteItems;     // code patch: item counts can go up but never down
     public volatile bool InfinitePoise;     // poise (tough point) refilled to max every step
     public volatile bool OneShotKill;       // any enemy HP drop goes to 0 (part of the damage patch)
+    public volatile bool AllNoDamage;       // nobody's HP drops (damage patch)
+    public volatile bool AllNoDeath;        // everybody's HP stops at 1 (damage patch)
+    public volatile bool DisableAi;         // ULAIUtilFuncLibrary::SetAIEnabled(false)
 
     public volatile int ProcessId;          // 0 when not attached
 
@@ -141,6 +144,7 @@ public sealed class GameConnection : IDisposable
         _durabilityHeld.Clear();
         _weapons = new();
         _armorOn = 0;
+        _aiDisabled = false;
         _armorStates = null;
         _armorFailed = false;
         _memory = null;
@@ -181,12 +185,14 @@ public sealed class GameConnection : IDisposable
         if (_player != 0)
         {
             // No Death: the code patch when it's available (the HP bar follows), else the cheat-flag fallback.
-            var patch = (NoDeath || BossesCantDie || OneShotKill) ? Patch() : _patch;
+            var patch = (NoDeath || BossesCantDie || OneShotKill || AllNoDamage || AllNoDeath) ? Patch() : _patch;
             var floor = patch is not null ? HpMode.Normal : HpMode.NoDeath;
             ApplyHpMode(_player, NoDamage ? HpMode.NoDamage : NoDeath ? floor : HpMode.Normal);
             foreach (var b in _bosses)
                 ApplyHpMode(b, BossesNoDamage ? HpMode.NoDamage : BossesCantDie ? floor : HpMode.Normal);
             patch?.SetOneShotKill(OneShotKill, Settled(_player) ? StatEntry(_player, Stat.Hp) : 0);
+            patch?.SetAll(AllNoDamage, AllNoDeath);
+            ApplyAi(DisableAi && Settled(_player));
             if (patch is not null)
             {
                 var list = new List<ulong>();
@@ -368,6 +374,33 @@ public sealed class GameConnection : IDisposable
             if (value < held) ue.W(e + Offsets.StatData_Value, held); // leave the gauge where it was held
             _frozen.Remove(key);
         }
+    }
+
+    private bool _aiDisabled;
+    private ulong _aiPlayer;
+
+    /// <summary>Disable enemy AI: the game's own global switch (ULAIUtilFuncLibrary::SetAIEnabled). Re-applied after
+    /// a load, since a new world may start with AI on.</summary>
+    private void ApplyAi(bool disable)
+    {
+        if (disable == _aiDisabled && (!disable || _aiPlayer == _player)) return;
+        var gt = Gt();
+        var ue = _ue!;
+        var fn = gt?.Function("LAIUtilFuncLibrary", "SetAIEnabled") ?? 0;
+        var cdo = ue.FindInstancesIncludingDefaults("LAIUtilFuncLibrary").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
+        if (gt is null || fn == 0 || cdo == 0)
+        {
+            if (disable) { DisableAi = false; Message?.Invoke("Disable AI: the game's AI switch wasn't found."); }
+            _aiDisabled = false;
+            return;
+        }
+        gt.Call(cdo, fn, (b, p) =>
+        {
+            BitConverter.TryWriteBytes(b.AsSpan(p("WorldContextObject").Offset), _player);
+            b[p("bEnable").Offset] = disable ? (byte)0 : (byte)1;
+        });
+        _aiDisabled = disable;
+        _aiPlayer = _player;
     }
 
     private ulong _armorOn;            // player the super-armor states were added to
@@ -608,23 +641,21 @@ public sealed class GameConnection : IDisposable
         if (_player == 0) { Message?.Invoke("Load a save first."); return; }
         var gt = Gt();
         if (gt is null) { Message?.Invoke("Quitout isn't available: " + _gameThreadInfo); return; }
-        // The options menu's own "Return to title" callback (UIW_Setting_C::CallbackGoTitle), the same path as
-        // the in-game menu. 1.0.16 fell back to ULGameInstance::MainProcess_PlayExit, which left the player unable to
-        // run or lock on (JeanSansTerre): never call that.
+        // What the Options menu's "Return to title" (UIW_Setting_C::CallbackGoTitle) does once you confirm, read from
+        // its bytecode (JeanSansTerre's ToolsOfP-quitout.txt, 1.0.23): save through ULGameDataSystem, then
+        // ULWorldSystem::OpenWorldFromMapType(Lobby). Calling the callback itself did nothing: it checks which popup
+        // button was pressed. 1.0.16's ULGameInstance::MainProcess_PlayExit broke running and lock-on: never use it.
         var ue = _ue!;
-        var widget = ue.FindInstances("UIW_Setting_C").FirstOrDefault();
-        if (widget == 0) widget = CreateWidget(gt, "UIW_Setting_C");
-        var fn = gt.Function("UIW_Setting_C", "CallbackGoTitle");
-        if (widget == 0 || fn == 0) { Message?.Invoke("Quitout: open the game's Options menu once, close it, then try again."); return; }
-        var ok = gt.Call(widget, fn) is not null;
-        var report = _quitoutReported ? null : WriteScriptReport(fn, "ToolsOfP-quitout.txt");
-        _quitoutReported = true;
-        Message?.Invoke(!ok ? "Quitout failed: " + gt.LastError
-            : report is null ? "Quitting to the title screen..."
-            : "Quitout sent. If nothing happens, send me " + report + " from the tool's folder.");
+        var data = ue.FindInstances("LGameDataSystem").FirstOrDefault();
+        var world = ue.FindInstances("LWorldSystem").FirstOrDefault();
+        var save = gt.Function("LGameDataSystem", "SaveGameDataFromUI_BeforeLeaveGame");
+        var open = gt.Function("LWorldSystem", "OpenWorldFromMapType");
+        if (data == 0 || world == 0 || save == 0 || open == 0) { Message?.Invoke("Quitout: the game's quit functions weren't found."); return; }
+        if (gt.Call(data, save, (b, p) => { b[p("IsAsyncSave").Offset] = 0; b[p("NormalShutDown").Offset] = 1; }) is null)
+        { Message?.Invoke("Quitout: saving failed: " + gt.LastError); return; }
+        var ok = gt.Call(world, open, (b, p) => { b[p("TargetMapType").Offset] = 1; b[p("bShowLoadingScreen").Offset] = 1; }) is not null; // ELWorldMapType::Lobby
+        Message?.Invoke(ok ? "Quitting to the title screen..." : "Quitout failed: " + gt.LastError);
     });
-
-    private bool _quitoutReported;
 
     /// <summary>
     /// Writes what a blueprint function's bytecode refers to (called functions, objects, names, strings), to see what
@@ -753,6 +784,7 @@ public sealed class GameConnection : IDisposable
     {
         BossesCantDie = NoDamage = BossesNoDamage = NoDeath = false;
         InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = OneShotKill = false;
+        AllNoDamage = AllNoDeath = DisableAi = false;
         Thread.Sleep(300); // the worker removes No Damage / No Death on its next steps
         _cts.Cancel();
         _thread.Join(1000);

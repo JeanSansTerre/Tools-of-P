@@ -95,7 +95,15 @@
                         <CheckBox Content="Infinite Poise" IsChecked="{Binding InfinitePoise}" Margin="0,0,0,10"
                                   ToolTip="Your poise is refilled as soon as it drops."/>
 
+                        <TextBlock Text="Everyone" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
+                        <CheckBox Content="All: No Death" IsChecked="{Binding AllNoDeath}" Margin="0,0,0,4"
+                                  ToolTip="You and every enemy take damage but stop at 1 HP."/>
+                        <CheckBox Content="All: No Damage" IsChecked="{Binding AllNoDamage}" Margin="0,0,0,10"
+                                  ToolTip="Nobody loses HP, you and every enemy."/>
+
                         <TextBlock Text="Enemies" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
+                        <CheckBox Content="Disable AI" IsChecked="{Binding DisableAi}" Margin="0,0,0,4"
+                                  ToolTip="Enemies stop acting. Uses the game's own AI switch."/>
                         <CheckBox Content="One-Shot Kill" IsChecked="{Binding OneShotKill}" Margin="0,0,0,10"
                                   ToolTip="Any hit kills any enemy, bosses included. Bosses: No Death still keeps a boss at 1 HP."/>
 
