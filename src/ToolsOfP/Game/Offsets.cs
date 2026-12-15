@@ -37,8 +37,12 @@ public enum Stat : byte
 {
     Hp = 1,
     Stamina = 2,
+    Fable = 3,          // E_FRENZY_POINT_CURRENT
+    Legion = 5,         // E_SLAVE_MAGAZINE_POINT_CURRENT
     HpMax = 71,
     StaminaMax = 72,
+    FableMax = 73,      // E_FRENZY_POINT_MAX
+    LegionMax = 75,     // E_SLAVE_MAGAZINE_POINT_MAX
 }
 
 /// <summary>ENPCGradeType.</summary>

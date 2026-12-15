@@ -81,11 +81,32 @@
                             <Button Content="Refill HP" Command="{Binding PlayerHpCommand}" Margin="0,0,6,0"/>
                         </WrapPanel>
 
+                        <TextBlock Text="Resources" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
+                        <CheckBox Content="Infinite Stamina" IsChecked="{Binding InfiniteStamina}" Margin="0,0,0,4"
+                                  ToolTip="Your stamina is refilled as soon as it drops."/>
+                        <CheckBox Content="Infinite Fable" IsChecked="{Binding InfiniteFable}" Margin="0,0,0,4"
+                                  ToolTip="Your Fable gauge stays full."/>
+                        <CheckBox Content="Infinite Legion" IsChecked="{Binding InfiniteLegion}" Margin="0,0,0,4"
+                                  ToolTip="Your Legion arm gauge stays full."/>
+                        <CheckBox Content="Infinite Durability" IsChecked="{Binding InfiniteDurability}" Margin="0,0,0,10"
+                                  ToolTip="Your weapons never lose durability. Grinding still works."/>
+
                         <TextBlock Text="Ergo" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
-                        <WrapPanel Margin="0,0,0,10">
-                            <Button Content="Add ergo" Command="{Binding AddErgoCommand}" Margin="0,0,6,0"/>
+                        <WrapPanel Margin="0,0,0,6">
+                            <Button Content="-" Command="{Binding SubErgoCommand}" Width="28" Margin="0,0,4,0"
+                                    ToolTip="Remove the step amount."/>
+                            <TextBox x:Name="ErgoBox" Text="{Binding ErgoEdit, UpdateSourceTrigger=PropertyChanged}" Width="110"
+                                     Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
+                                     BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
+                                     GotKeyboardFocus="ErgoBox_GotFocus" LostKeyboardFocus="ErgoBox_LostFocus"
+                                     PreviewKeyDown="ErgoBox_KeyDown" PreviewMouseWheel="ErgoBox_MouseWheel"
+                                     ToolTip="Your ergo. Type a value and press Enter, or use the mouse wheel or the arrow keys to step."/>
+                            <Button Content="+" Command="{Binding AddErgoCommand}" Width="28" Margin="4,0,10,0"
+                                    ToolTip="Add the step amount."/>
+                            <TextBlock Text="Step" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <TextBox Text="{Binding ErgoAmount, UpdateSourceTrigger=LostFocus}" Width="90" Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
-                                     BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"/>
+                                     BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
+                                     ToolTip="How much ergo the -/+ buttons, the wheel and the hotkeys add or remove."/>
                         </WrapPanel>
 
                     </StackPanel>

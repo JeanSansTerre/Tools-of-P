@@ -1,5 +1,6 @@
-Step 3 test build: Quitout, No Damage load fix.
+Test build: Infinite Stamina, Fable, Legion, Durability, and an ergo box.
 
-- Quitout button (and hotkey): quits to the title screen through the game's own menu callback.
-- Fixed: loading a save with No Damage on set your HP to 1/1. Cheats now wait until a character has loaded.
-- Removed "Keep HP full".
+- Infinite Stamina, Infinite Fable, Infinite Legion: the gauge is refilled to its max as soon as it drops.
+- Infinite Durability: weapons never lose durability (grinding still works).
+- Ergo box: shows your ergo. Type a value and press Enter, or step it with -/+, the mouse wheel or the arrow keys. The step amount is editable.
+- New hotkeys for the four toggles and "Ergo down".

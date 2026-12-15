@@ -30,6 +30,8 @@ public sealed class GameConnection : IDisposable
     private bool _gtTried;
     private DamagePatch? _patch;
     private bool _patchTried;
+    private DurabilityPatch? _durability;
+    private bool _durabilityTried;
     private ulong _broadcast; // the game's multicast-delegate Broadcast, found next to its ergo code
     private bool _broadcastTried;
     private List<ulong> _bosses = new();
@@ -43,6 +45,10 @@ public sealed class GameConnection : IDisposable
     public volatile bool NoDamage;          // the game's own per-stat cheat flag on the player's HP
     public volatile bool BossesNoDamage;    // same flag on the bosses' HP
     public volatile bool NoDeath;           // HP goes down but stops at 1 (experimental, see ApplyNoDeath)
+    public volatile bool InfiniteStamina;   // stamina refilled to max every step
+    public volatile bool InfiniteFable;     // Fable gauge refilled to max every step
+    public volatile bool InfiniteLegion;    // Legion arm gauge refilled to max every step
+    public volatile bool InfiniteDurability; // code patch: weapon durability can go up but never down
 
     public volatile int ProcessId;          // 0 when not attached
 
@@ -118,9 +124,11 @@ public sealed class GameConnection : IDisposable
 
     private void Detach()
     {
-        try { if (_memory is { HasExited: false }) { _gt?.Uninstall(); _patch?.Uninstall(); } } catch { }
+        try { if (_memory is { HasExited: false }) { _gt?.Uninstall(); _patch?.Uninstall(); _durability?.Uninstall(); } } catch { }
         _patch = null;
         _patchTried = false;
+        _durability = null;
+        _durabilityTried = false;
         _broadcast = 0;
         _broadcastTried = false;
         _memory?.Dispose();
@@ -178,7 +186,18 @@ public sealed class GameConnection : IDisposable
                 if (BossesCantDie && !BossesNoDamage) list.AddRange(_bosses.Where(Settled).Select(b => StatEntry(b, Stat.Hp)));
                 patch.SetProtected(list);
             }
+
+            if (Settled(_player))
+            {
+                if (InfiniteStamina) Refill(_player, Stat.Stamina, Stat.StaminaMax);
+                if (InfiniteFable) Refill(_player, Stat.Fable, Stat.FableMax);
+                if (InfiniteLegion) Refill(_player, Stat.Legion, Stat.LegionMax);
+            }
         }
+
+        // Durability is a code patch, so it works with or without a loaded save.
+        if (InfiniteDurability) Durability()?.Enable();
+        else _durability?.Disable();
 
         if (now >= _nextSnapshot)
         {
@@ -302,6 +321,25 @@ public sealed class GameConnection : IDisposable
         return gt.RawCall(bc, character + Offsets.Character_DelegateUI_SetHP, p, rdxIsParams: true) is not null;
     }
 
+    /// <summary>Sets a stat back to its max when it dropped (same idea as the community CE table's timers).</summary>
+    private void Refill(ulong character, Stat stat, Stat maxStat)
+    {
+        var a = StatAddress(character, stat);
+        var max = StatValue(character, maxStat);
+        if (a == 0 || max <= 0) return;
+        if (_ue!.R<int>(a) < max) _ue.W(a, max);
+    }
+
+    private DurabilityPatch? Durability()
+    {
+        if (_durability is not null || _durabilityTried) return _durability;
+        _durabilityTried = true;
+        var p = new DurabilityPatch(_memory!);
+        var ok = p.Find(_ue!.ModuleBase, (ulong)_memory!.Process.MainModule!.ModuleMemorySize);
+        if (!ok) Message?.Invoke(p.Info);
+        return _durability = ok ? p : null;
+    }
+
     private enum HpMode { Normal, NoDamage, NoDeath }
     private readonly Dictionary<ulong, HpMode> _hpModes = new();
     private readonly Dictionary<ulong, DateTime> _firstSeen = new();
@@ -417,11 +455,15 @@ public sealed class GameConnection : IDisposable
 
     // ---------- Commands (queue with Enqueue) ----------
 
-    public void AddErgo(int amount) => Enqueue(() =>
+    public void AddErgo(int amount) => ChangeErgo(old => old + amount);
+
+    public void SetErgo(int value) => ChangeErgo(_ => value);
+
+    private void ChangeErgo(Func<long, long> change) => Enqueue(() =>
     {
         var a = ErgoAddress();
         if (a == 0) { Message?.Invoke("Load a save first."); return; }
-        var v = (int)Math.Clamp((long)_ue!.R<int>(a) + amount, 0, 999_999_999);
+        var v = (int)Math.Clamp(change(_ue!.R<int>(a)), 0, 999_999_999);
         _ue.W(a, v);
         Message?.Invoke(RedrawErgo(v) ? $"Ergo set to {v:N0}." : $"Ergo set to {v:N0}. The on-screen counter updates the next time ergo changes.");
     });
@@ -451,6 +493,7 @@ public sealed class GameConnection : IDisposable
     public void Dispose()
     {
         BossesCantDie = NoDamage = BossesNoDamage = NoDeath = false;
+        InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = false;
         Thread.Sleep(300); // the worker removes No Damage / No Death on its next steps
         _cts.Cancel();
         _thread.Join(1000);

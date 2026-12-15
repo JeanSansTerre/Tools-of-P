@@ -33,6 +33,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         DiagnoseCommand = new RelayCommand(() => { LastAction = "Testing game functions..."; _game.DiagnoseGameFunctions(); }, () => IsAttached);
         QuitoutCommand = new RelayCommand(() => _game.Quitout(), () => InGame);
         AddErgoCommand = new RelayCommand(() => _game.AddErgo(Settings.ErgoAmount), () => InGame);
+        SubErgoCommand = new RelayCommand(() => _game.AddErgo(-Settings.ErgoAmount), () => InGame);
+        SetErgoCommand = new RelayCommand(SetErgoFromBox, () => InGame);
         PlayerHpCommand = new RelayCommand(() => _game.RefillHp(), () => InGame);
         BossHpCommand = new RelayCommand(p => _game.SetBossHpPercent(int.Parse((string)p!)), _ => InGame);
         RecordHotkeyCommand = new RelayCommand(p => StartRecording(p as HotkeyActionViewModel));
@@ -46,7 +48,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new("Toggle.NoDeath", "No Death", () => NoDeath = !NoDeath),
             new("Toggle.BossesNoDamage", "Bosses: No Damage", () => BossesNoDamage = !BossesNoDamage),
             new("Toggle.BossesCantDie", "Bosses: No Death", () => BossesCantDie = !BossesCantDie),
-            new("AddErgo", "Add ergo", () => _game.AddErgo(Settings.ErgoAmount)),
+            new("Toggle.InfiniteStamina", "Infinite Stamina", () => InfiniteStamina = !InfiniteStamina),
+            new("Toggle.InfiniteFable", "Infinite Fable", () => InfiniteFable = !InfiniteFable),
+            new("Toggle.InfiniteLegion", "Infinite Legion", () => InfiniteLegion = !InfiniteLegion),
+            new("Toggle.InfiniteDurability", "Infinite Durability", () => InfiniteDurability = !InfiniteDurability),
+            new("AddErgo", "Ergo up", () => _game.AddErgo(Settings.ErgoAmount)),
+            new("SubErgo", "Ergo down", () => _game.AddErgo(-Settings.ErgoAmount)),
             new("Quitout", "Quitout", () => _game.Quitout()),
             new("PlayerHp.100", "Refill your HP", () => _game.RefillHp()),
             new("BossHp.100", "Boss HP: full", () => _game.SetBossHpPercent(100)),
@@ -89,6 +96,50 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     // ---------- Cheats ----------
 
     public RelayCommand AddErgoCommand { get; }
+    public RelayCommand SubErgoCommand { get; }
+    public RelayCommand SetErgoCommand { get; }
+
+    private string _ergoEdit = "";
+    /// <summary>The ergo box: shows the live ergo, unless the user is typing in it.</summary>
+    public string ErgoEdit { get => _ergoEdit; set => Set(ref _ergoEdit, value); }
+    public bool ErgoEditing { get; set; }
+
+    private void SetErgoFromBox()
+    {
+        var digits = new string(ErgoEdit.Where(char.IsDigit).ToArray());
+        if (digits.Length == 0 || !long.TryParse(digits, out var v)) { LastAction = "Type a number of ergo."; return; }
+        _game.SetErgo((int)Math.Min(v, 999_999_999));
+    }
+
+    private bool Toggle(bool value, string name)
+    {
+        LastAction = value ? name + " on." : name + " off.";
+        return value;
+    }
+
+    public bool InfiniteStamina
+    {
+        get => _game.InfiniteStamina;
+        set { _game.InfiniteStamina = Toggle(value, "Infinite Stamina"); OnPropertyChanged(); }
+    }
+
+    public bool InfiniteFable
+    {
+        get => _game.InfiniteFable;
+        set { _game.InfiniteFable = Toggle(value, "Infinite Fable"); OnPropertyChanged(); }
+    }
+
+    public bool InfiniteLegion
+    {
+        get => _game.InfiniteLegion;
+        set { _game.InfiniteLegion = Toggle(value, "Infinite Legion"); OnPropertyChanged(); }
+    }
+
+    public bool InfiniteDurability
+    {
+        get => _game.InfiniteDurability;
+        set { _game.InfiniteDurability = Toggle(value, "Infinite Durability"); OnPropertyChanged(); }
+    }
     public RelayCommand QuitoutCommand { get; }
     public RelayCommand PlayerHpCommand { get; }
     public RelayCommand BossHpCommand { get; }
@@ -136,12 +187,14 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         if (!s.InGame)
         {
             HpText = StaminaText = ErgoText = "-";
+            if (!ErgoEditing) ErgoEdit = "";
             BossText = "No boss nearby";
             return;
         }
         HpText = s.HpCheatFlag ? $"{s.Hp} / {s.HpMax}   (cheat flag on, cheat value {s.HpCheatValue})" : $"{s.Hp} / {s.HpMax}";
         StaminaText = $"{s.Stamina} / {s.StaminaMax}";
         ErgoText = s.Ergo.ToString("N0");
+        if (!ErgoEditing) ErgoEdit = s.Ergo.ToString();
         BossText = s.Bosses.Count == 0 ? "No boss nearby"
             : string.Join("\n", s.Bosses.Select(b => $"{b.Name}: {b.Hp} / {b.HpMax}"));
     }
