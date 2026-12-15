@@ -1,5 +1,4 @@
-Test build: ergo/HP boxes apply once, weapon repair fix.
+Test build: No Roll, second try.
 
-- Ergo and HP boxes: the arrows and the wheel change the number, and the game gets it once you stop (half a second later), instead of at every step.
-- Repair: now repairs like the grinder does, and falls back to the highest durability the tool has seen for that weapon. Repair stopped working once a broken weapon had hit something.
-- From 1.0.37: the HP bar follows Refill HP with No Damage on and the HP box; the HP box stops at your max HP.
+- No Roll: no longer uses the game's "no dash" state, which also blocked jogging. Instead, the tool stops the dodge action (BP_Action_NormalDash, found from your recording) the moment it starts. Jogging and sprinting aren't touched. The start of a dodge may still show for a frame.
+- If jogging is still stuck from an older build, restart the game once.

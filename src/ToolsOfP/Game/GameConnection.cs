@@ -151,6 +151,7 @@ public sealed class GameConnection : IDisposable
         _weaponFull.Clear();
         _weapons = new();
         foreach (var c in StateCheats) c.Reset();
+        _dashClass = _stopFn = _lastStopped = 0;
         _aiDisabled = false;
         _memory = null;
         _ue = null;
@@ -216,7 +217,7 @@ public sealed class GameConnection : IDisposable
             Freeze(_player, Stat.Legion, Stat.LegionMax, InfiniteLegion && settled);
             Freeze(_player, Stat.Poise, Stat.PoiseMax, InfinitePoise && settled);
             ApplyStates(_superArmor, InfinitePoise && settled ? _player : 0, now);
-            ApplyStates(_noRoll, NoRoll && settled ? _player : 0, now);
+            if (NoRoll && settled) StopDodges();
         }
         else { _patch?.SetOneShotKill(false, 0); _patch?.SetKeep(0); }
 
@@ -520,9 +521,44 @@ public sealed class GameConnection : IDisposable
 
     // Infinite Poise: refilling the poise stat alone didn't stop staggers (JeanSansTerre, 1.0.18).
     private readonly StateCheat _superArmor = new("Infinite Poise", "ActionState_SuperArmor", "ActionState_Immune_Tough");
-    // No Roll: Lies of P calls the dodge "Dash"; sprinting has its own states, so running still works.
-    private readonly StateCheat _noRoll = new("No Roll", "ActionState_Dash_Disable");
-    private IEnumerable<StateCheat> StateCheats => new[] { _superArmor, _noRoll };
+    private IEnumerable<StateCheat> StateCheats => new[] { _superArmor };
+
+    private ulong _dashClass;      // BP_Action_NormalDash_C (the dodge, from JeanSansTerre's action recording)
+    private ulong _stopFn;         // ULActBase::Stop
+    private ulong _lastStopped;
+    private DateTime _lastStoppedAt;
+
+    /// <summary>
+    /// No Roll: stops the dodge action (BP_Action_NormalDash_C) as soon as it starts. The game's Dash_Disable state
+    /// also blocked jogging (JeanSansTerre, 1.0.32), so it's no longer used. Sprinting is BP_Action_Sprint_C and isn't touched.
+    /// </summary>
+    private void StopDodges()
+    {
+        var ue = _ue!;
+        var mgr = ue.P(_player + Offsets.Character_ActMgrComponent);
+        var data = ue.P(mgr + 0x2C8);                 // ULActMgrComponent::ActiveActionArray
+        var count = ue.R<int>(mgr + 0x2C8 + 8);
+        for (var i = 0; data != 0 && i < Math.Min(count, 32); i++)
+        {
+            var a = ue.P(data + (ulong)(i * 8));
+            if (a == 0) continue;
+            var cls = ue.ClassOf(a);
+            if (_dashClass == 0)
+            {
+                if (ue.ObjName(cls) != "BP_Action_NormalDash_C") continue;
+                _dashClass = cls;
+            }
+            if (cls != _dashClass) continue;
+            if (a == _lastStopped && DateTime.UtcNow - _lastStoppedAt < TimeSpan.FromMilliseconds(100)) continue;
+            var gt = Gt();
+            if (gt is null) return;
+            if (_stopFn == 0) _stopFn = gt.Function("LActBase", "Stop");
+            if (_stopFn == 0) return;
+            gt.Call(a, _stopFn);
+            _lastStopped = a;
+            _lastStoppedAt = DateTime.UtcNow;
+        }
+    }
 
     private void ApplyStates(StateCheat c, ulong want, DateTime now)
     {
