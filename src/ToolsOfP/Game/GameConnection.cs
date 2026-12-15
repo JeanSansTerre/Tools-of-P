@@ -200,6 +200,7 @@ public sealed class GameConnection : IDisposable
 
         // Code patches work with or without a loaded save.
         Detour(InfiniteDurability, "Infinite Durability", DurabilityDetour);
+        Detour(InfiniteDurability, "Infinite Durability (use)", SharpnessUseDetour);
         Detour(InfiniteItems, "Infinite Items", ItemsDetour);
 
         if (now >= _nextSnapshot)
@@ -386,6 +387,19 @@ public sealed class GameConnection : IDisposable
             0x7C, 0x06,                             // jl skip (lower: keep the old value)
             0x89, 0x83, 0xDC, 0x00, 0x00, 0x00,     // mov [rbx+DC],eax
             0x9D,                                   // skip: popfq
+            0xFF, 0x25, 0x00, 0x00, 0x00, 0x00,     // jmp [rip+0]
+            0, 0, 0, 0, 0, 0, 0, 0,
+        });
+
+    /// <summary>The durability cost of a hit: "sub eax,r14d / cmovns edi,eax" (eax = durability, r14d = cost).
+    /// The first patch alone still let the HUD drain (JeanSansTerre, 1.0.18). Same fix as the community CE table
+    /// "Infinite Weapon Sharpness", minus its 999999: the cost is zeroed and the durability kept as it was.</summary>
+    private CodeDetour SharpnessUseDetour() => new(_memory!, "Infinite Durability", "41 2B C6 0F 49 F8", 0,
+        new byte[] { 0x41, 0x2B, 0xC6, 0x0F, 0x49, 0xF8 },
+        new byte[]
+        {
+            0x45, 0x31, 0xF6,                       // xor r14d,r14d (cost 0; clears SF)
+            0x0F, 0x49, 0xF8,                       // cmovns edi,eax (durability unchanged)
             0xFF, 0x25, 0x00, 0x00, 0x00, 0x00,     // jmp [rip+0]
             0, 0, 0, 0, 0, 0, 0, 0,
         });
