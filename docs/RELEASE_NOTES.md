@@ -1,6 +1,5 @@
-Step 3 test build: No Death the HP bar follows, ergo counter refresh.
+Step 3 test build: Quitout, No Damage load fix.
 
-- No Death (you and bosses) now patches the game's damage code, like the community CE table does: HP drops normally and stops at 1, and the HP bar follows.
-- Add ergo updates the on-screen counter straight away.
-- Refill HP redraws the HP bar.
-- Falls back to the previous method if this game version's code isn't recognised.
+- Quitout button (and hotkey): quits to the title screen through the game's own menu callback.
+- Fixed: loading a save with No Damage on set your HP to 1/1. Cheats now wait until a character has loaded.
+- Removed "Keep HP full".

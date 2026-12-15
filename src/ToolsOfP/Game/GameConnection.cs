@@ -39,7 +39,6 @@ public sealed class GameConnection : IDisposable
     public volatile GameSnapshot Snapshot = new(false, "Looking for Lies of P...", "", false, 0, 0, 0, 0, 0, 0, false, Array.Empty<BossSnapshot>());
 
     // Cheats (set from the UI, applied by the worker every few ms)
-    public volatile bool GodMode;           // keep the player's HP at max
     public volatile bool BossesCantDie;     // boss HP goes down but stops at 1
     public volatile bool NoDamage;          // the game's own per-stat cheat flag on the player's HP
     public volatile bool BossesNoDamage;    // same flag on the bosses' HP
@@ -128,6 +127,7 @@ public sealed class GameConnection : IDisposable
         _gt = null;
         _gtTried = false;
         _hpModes.Clear();
+        _firstSeen.Clear();
         _memory = null;
         _ue = null;
         ProcessId = 0;
@@ -174,14 +174,9 @@ public sealed class GameConnection : IDisposable
             if (patch is not null)
             {
                 var list = new List<ulong>();
-                if (NoDeath && !NoDamage) list.Add(StatEntry(_player, Stat.Hp));
-                if (BossesCantDie && !BossesNoDamage) list.AddRange(_bosses.Select(b => StatEntry(b, Stat.Hp)));
+                if (NoDeath && !NoDamage && Settled(_player)) list.Add(StatEntry(_player, Stat.Hp));
+                if (BossesCantDie && !BossesNoDamage) list.AddRange(_bosses.Where(Settled).Select(b => StatEntry(b, Stat.Hp)));
                 patch.SetProtected(list);
-            }
-            if (GodMode)
-            {
-                var (hp, max) = (StatAddress(_player, Stat.Hp), StatValue(_player, Stat.HpMax));
-                if (hp != 0 && max > 0 && ue.R<int>(hp) < max) ue.W(hp, max);
             }
         }
 
@@ -309,6 +304,16 @@ public sealed class GameConnection : IDisposable
 
     private enum HpMode { Normal, NoDamage, NoDeath }
     private readonly Dictionary<ulong, HpMode> _hpModes = new();
+    private readonly Dictionary<ulong, DateTime> _firstSeen = new();
+
+    /// <summary>A character that just spawned or loaded is left alone for 3 s, until the game has set up its stats
+    /// (turning No Damage on during a load froze HP at 1 and made the max 1 too; JeanSansTerre).</summary>
+    private bool Settled(ulong character)
+    {
+        var now = DateTime.UtcNow;
+        if (!_firstSeen.TryGetValue(character, out var t)) { _firstSeen[character] = now; return false; }
+        return now - t >= TimeSpan.FromSeconds(3) && StatValue(character, Stat.HpMax) > 1 && StatValue(character, Stat.Hp) > 0;
+    }
 
     /// <summary>
     /// Both cheats use the developers' per-stat switch (FLStatSimpleData::bAppliedCheat) on the HP stat.
@@ -319,6 +324,7 @@ public sealed class GameConnection : IDisposable
     {
         var known = _hpModes.TryGetValue(character, out var was);
         if (mode == HpMode.Normal && (!known || was == HpMode.Normal)) return; // never touch characters we didn't change
+        if (mode != HpMode.Normal && !known && !Settled(character)) return;
         var e = StatEntry(character, Stat.Hp);
         if (e == 0) return;
         var ue = _ue!;
@@ -394,6 +400,21 @@ public sealed class GameConnection : IDisposable
         Message?.Invoke(sb.ToString());
     });
 
+    /// <summary>
+    /// Quits to the title screen the way the game's own menu does: runs the "Go to title" confirm callback of
+    /// the settings menu (UIW_Setting_C::CallbackGoTitle). The widget exists once the game's menu has been built.
+    /// </summary>
+    public void Quitout() => Enqueue(() =>
+    {
+        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        var gt = Gt();
+        if (gt is null) { Message?.Invoke("Quitout isn't available: " + _gameThreadInfo); return; }
+        var widget = _ue!.FindInstances("UIW_Setting_C").FirstOrDefault();
+        var fn = gt.Function("UIW_Setting_C", "CallbackGoTitle");
+        if (widget == 0 || fn == 0) { Message?.Invoke("Quitout: open the game's menu once (Esc), close it, then try again."); return; }
+        Message?.Invoke(gt.Call(widget, fn) is not null ? "Quitting to the title screen..." : "Quitout failed: " + gt.LastError);
+    });
+
     // ---------- Commands (queue with Enqueue) ----------
 
     public void AddErgo(int amount) => Enqueue(() =>
@@ -429,7 +450,7 @@ public sealed class GameConnection : IDisposable
     /// <summary>Turns every cheat off in the game, then stops the worker.</summary>
     public void Dispose()
     {
-        GodMode = BossesCantDie = NoDamage = BossesNoDamage = NoDeath = false;
+        BossesCantDie = NoDamage = BossesNoDamage = NoDeath = false;
         Thread.Sleep(300); // the worker removes No Damage / No Death on its next steps
         _cts.Cancel();
         _thread.Join(1000);

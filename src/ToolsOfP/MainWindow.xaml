@@ -45,7 +45,10 @@
                     </Ellipse>
                     <TextBlock Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusDetail}" VerticalAlignment="Center"/>
                 </DockPanel>
-                <CheckBox Content="Always on top" IsChecked="{Binding AlwaysOnTop}" Margin="0,8,0,0"/>
+                <WrapPanel Margin="0,8,0,0">
+                    <Button Content="Quitout" Command="{Binding QuitoutCommand}" Margin="0,0,10,0" ToolTip="Quit to the title screen, like the game's menu does."/>
+                    <CheckBox Content="Always on top" IsChecked="{Binding AlwaysOnTop}" VerticalAlignment="Center"/>
+                </WrapPanel>
             </StackPanel>
         </Border>
 
@@ -74,8 +77,6 @@
                                   ToolTip="Your HP bar never moves."/>
                         <CheckBox Content="No Death" IsChecked="{Binding NoDeath}" Margin="0,0,0,4"
                                   ToolTip="Your HP goes down but stops at 1."/>
-                        <CheckBox Content="Keep HP full" IsChecked="{Binding GodMode}" Margin="0,0,0,4"
-                                  ToolTip="Refills your HP every few milliseconds. A single hit bigger than your whole HP bar can still kill you."/>
                         <WrapPanel Margin="0,0,0,10">
                             <Button Content="Refill HP" Command="{Binding PlayerHpCommand}" Margin="0,0,6,0"/>
                         </WrapPanel>

@@ -31,6 +31,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         InstallUpdateCommand = new RelayCommand(() => _ = InstallUpdateAsync(), () => _update is not null && !_updating);
         SaveTokenCommand = new RelayCommand(SaveToken);
         DiagnoseCommand = new RelayCommand(() => { LastAction = "Testing game functions..."; _game.DiagnoseGameFunctions(); }, () => IsAttached);
+        QuitoutCommand = new RelayCommand(() => _game.Quitout(), () => InGame);
         AddErgoCommand = new RelayCommand(() => _game.AddErgo(Settings.ErgoAmount), () => InGame);
         PlayerHpCommand = new RelayCommand(() => _game.RefillHp(), () => InGame);
         BossHpCommand = new RelayCommand(p => _game.SetBossHpPercent(int.Parse((string)p!)), _ => InGame);
@@ -43,10 +44,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             new("Toggle.NoDamage", "No Damage", () => NoDamage = !NoDamage),
             new("Toggle.NoDeath", "No Death", () => NoDeath = !NoDeath),
-            new("Toggle.GodMode", "Keep HP full", () => GodMode = !GodMode),
             new("Toggle.BossesNoDamage", "Bosses: No Damage", () => BossesNoDamage = !BossesNoDamage),
             new("Toggle.BossesCantDie", "Bosses: No Death", () => BossesCantDie = !BossesCantDie),
             new("AddErgo", "Add ergo", () => _game.AddErgo(Settings.ErgoAmount)),
+            new("Quitout", "Quitout", () => _game.Quitout()),
             new("PlayerHp.100", "Refill your HP", () => _game.RefillHp()),
             new("BossHp.100", "Boss HP: full", () => _game.SetBossHpPercent(100)),
             new("BossHp.75", "Boss HP: 75%", () => _game.SetBossHpPercent(75)),
@@ -88,14 +89,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     // ---------- Cheats ----------
 
     public RelayCommand AddErgoCommand { get; }
+    public RelayCommand QuitoutCommand { get; }
     public RelayCommand PlayerHpCommand { get; }
     public RelayCommand BossHpCommand { get; }
-
-    public bool GodMode
-    {
-        get => _game.GodMode;
-        set { _game.GodMode = value; OnPropertyChanged(); LastAction = value ? "God mode on." : "God mode off."; }
-    }
 
     public bool BossesCantDie
     {
