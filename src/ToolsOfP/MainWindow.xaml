@@ -81,15 +81,23 @@
                             <Button Content="Refill HP" Command="{Binding PlayerHpCommand}" Margin="0,0,6,0"/>
                         </WrapPanel>
 
-                        <TextBlock Text="Resources" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
+                        <TextBlock Text="Infinite" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
                         <CheckBox Content="Infinite Stamina" IsChecked="{Binding InfiniteStamina}" Margin="0,0,0,4"
                                   ToolTip="Your stamina is refilled as soon as it drops."/>
                         <CheckBox Content="Infinite Fable" IsChecked="{Binding InfiniteFable}" Margin="0,0,0,4"
                                   ToolTip="Your Fable gauge stays full."/>
                         <CheckBox Content="Infinite Legion" IsChecked="{Binding InfiniteLegion}" Margin="0,0,0,4"
                                   ToolTip="Your Legion arm gauge stays full."/>
-                        <CheckBox Content="Infinite Durability" IsChecked="{Binding InfiniteDurability}" Margin="0,0,0,10"
+                        <CheckBox Content="Infinite Durability" IsChecked="{Binding InfiniteDurability}" Margin="0,0,0,4"
                                   ToolTip="Your weapons never lose durability. Grinding still works."/>
+                        <CheckBox Content="Infinite Items" IsChecked="{Binding InfiniteItems}" Margin="0,0,0,4"
+                                  ToolTip="Using an item doesn't lower its count. Picking items up still works."/>
+                        <CheckBox Content="Infinite Poise" IsChecked="{Binding InfinitePoise}" Margin="0,0,0,10"
+                                  ToolTip="Your poise is refilled as soon as it drops."/>
+
+                        <TextBlock Text="Enemies" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
+                        <CheckBox Content="One-Shot Kill" IsChecked="{Binding OneShotKill}" Margin="0,0,0,10"
+                                  ToolTip="Any hit kills any enemy, bosses included. Bosses: No Death still keeps a boss at 1 HP."/>
 
                         <TextBlock Text="Ergo" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
                         <WrapPanel Margin="0,0,0,6">

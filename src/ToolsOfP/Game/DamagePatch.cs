@@ -5,7 +5,8 @@ namespace ToolsOfP.Game;
 /// <summary>
 /// No Death that the HP bar follows: a detour on the instruction where the game stores a stat's new value
 /// (found in the community Lies of P Cheat Engine table, "God mode" script). For the HP entries we list,
-/// the new value is floored at 1; every other stat write goes through untouched. See NoDeathStub.asm.
+/// the new value is floored at 1. With One-Shot Kill on, any other HP drop (not the player's) goes to 0.
+/// Every other stat write goes through untouched. See NoDeathStub.asm.
 /// </summary>
 public sealed class DamagePatch
 {
@@ -14,13 +15,14 @@ public sealed class DamagePatch
     private const int SiteOffset = 0x0E;
     private static readonly byte[] Original = { 0x89, 0x47, 0x0C, 0x48, 0x8B, 0xCF };
 
-    private const int ListOff = 0x100, ListMax = 15, ReturnOff = 0x180, BlockSize = 0x200;
+    private const int ListOff = 0x100, ListMax = 15, ReturnOff = 0x180, KillOff = 0x188, PlayerOff = 0x190, BlockSize = 0x200;
 
     private static readonly byte[] Stub =
     {
-        0x48, 0x8D, 0x0D, 0xF9, 0x00, 0x00, 0x00, 0x48, 0x83, 0x39, 0x00, 0x74, 0x15, 0x48, 0x39, 0x39, 0x74, 0x06, 0x48, 0x83, 0xC1,
-        0x08, 0xEB, 0xEF, 0x83, 0xF8, 0x01, 0x7D, 0x05, 0xB8, 0x01, 0x00, 0x00, 0x00, 0x89, 0x47, 0x0C, 0x48, 0x89, 0xF9, 0xFF, 0x25,
-        0x52, 0x01, 0x00, 0x00,
+        0x48, 0x8D, 0x0D, 0xF9, 0x00, 0x00, 0x00, 0x48, 0x83, 0x39, 0x00, 0x74, 0x17, 0x48, 0x39, 0x39, 0x74, 0x06, 0x48, 0x83, 0xC1,
+        0x08, 0xEB, 0xEF, 0x83, 0xF8, 0x01, 0x7D, 0x26, 0xB8, 0x01, 0x00, 0x00, 0x00, 0xEB, 0x1F, 0x83, 0x3D, 0x5D, 0x01, 0x00, 0x00,
+        0x00, 0x74, 0x16, 0x80, 0x7F, 0x08, 0x01, 0x75, 0x10, 0x48, 0x3B, 0x3D, 0x56, 0x01, 0x00, 0x00, 0x74, 0x07, 0x3B, 0x47, 0x0C,
+        0x7D, 0x02, 0x31, 0xC0, 0x89, 0x47, 0x0C, 0x48, 0x89, 0xF9, 0xFF, 0x25, 0x31, 0x01, 0x00, 0x00,
     };
 
     private readonly ProcessMemory _m;
@@ -28,6 +30,25 @@ public sealed class DamagePatch
     private ulong[] _lastList = Array.Empty<ulong>();
 
     public bool IsInstalled => _block != 0;
+    public bool SupportsOneShotKill { get; private set; }
+    private ulong _lastPlayer;
+    private bool _lastKill;
+
+    /// <summary>
+    /// One-Shot Kill: any HP drop on a stat entry other than the player's goes to 0. Only turned on while the
+    /// player's HP entry is known, so the player can never be caught by it.
+    /// </summary>
+    public void SetOneShotKill(bool on, ulong playerHpEntry)
+    {
+        if (_block == 0 || !SupportsOneShotKill) return;
+        on &= playerHpEntry != 0;
+        if (on == _lastKill && playerHpEntry == _lastPlayer) return;
+        if (!on) _m.TryWrite(_block + KillOff, 0);           // flag off first
+        _m.TryWrite(_block + PlayerOff, playerHpEntry);
+        if (on) _m.TryWrite(_block + KillOff, 1);            // player set before the flag goes on
+        _lastKill = on;
+        _lastPlayer = playerHpEntry;
+    }
     public string Info { get; private set; } = "";
 
     public DamagePatch(ProcessMemory m) { _m = m; }
@@ -45,6 +66,9 @@ public sealed class DamagePatch
                 _site = again[0] + SiteOffset;
                 _m.TryRead(_site + 1, out int rel);
                 _block = (ulong)((long)_site + 5 + rel);
+                // A stub from an older version of the tool doesn't know One-Shot Kill: leave it alone.
+                var old = new byte[Stub.Length];
+                SupportsOneShotKill = _m.Read(_block, old) && old.AsSpan().SequenceEqual(Stub);
                 Info = "No Death patch: reusing the one from an earlier run.";
                 return true;
             }
@@ -59,6 +83,7 @@ public sealed class DamagePatch
 
         _m.Write(block, Stub);
         _m.Write(block + ListOff, new byte[(ListMax + 1) * 8]);
+        _m.Write(block + KillOff, new byte[16]);
         _m.TryWrite(block + ReturnOff, _site + 6);
         _m.FlushCode(block, BlockSize);
 
@@ -70,6 +95,7 @@ public sealed class DamagePatch
         if (!_m.Write(_site, jmp)) { Info = "No Death patch: couldn't write the game code."; return false; }
         _m.FlushCode(_site, 6);
         _block = block;
+        SupportsOneShotKill = true;
         Info = "No Death patch on.";
         return true;
     }
@@ -91,6 +117,7 @@ public sealed class DamagePatch
     {
         if (_block == 0) return;
         SetProtected(Array.Empty<ulong>());
+        SetOneShotKill(false, 0);
         _m.Write(_site, Original);
         _m.FlushCode(_site, 6);
         _block = 0; // the stub memory stays allocated in case a game thread is still inside it

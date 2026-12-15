@@ -30,8 +30,7 @@ public sealed class GameConnection : IDisposable
     private bool _gtTried;
     private DamagePatch? _patch;
     private bool _patchTried;
-    private DurabilityPatch? _durability;
-    private bool _durabilityTried;
+    private readonly Dictionary<string, CodeDetour?> _detours = new();
     private ulong _broadcast; // the game's multicast-delegate Broadcast, found next to its ergo code
     private bool _broadcastTried;
     private List<ulong> _bosses = new();
@@ -49,6 +48,9 @@ public sealed class GameConnection : IDisposable
     public volatile bool InfiniteFable;     // Fable gauge refilled to max every step
     public volatile bool InfiniteLegion;    // Legion arm gauge refilled to max every step
     public volatile bool InfiniteDurability; // code patch: weapon durability can go up but never down
+    public volatile bool InfiniteItems;     // code patch: item counts can go up but never down
+    public volatile bool InfinitePoise;     // poise (tough point) refilled to max every step
+    public volatile bool OneShotKill;       // any enemy HP drop goes to 0 (part of the damage patch)
 
     public volatile int ProcessId;          // 0 when not attached
 
@@ -124,11 +126,10 @@ public sealed class GameConnection : IDisposable
 
     private void Detach()
     {
-        try { if (_memory is { HasExited: false }) { _gt?.Uninstall(); _patch?.Uninstall(); _durability?.Uninstall(); } } catch { }
+        try { if (_memory is { HasExited: false }) { _gt?.Uninstall(); _patch?.Uninstall(); foreach (var d in _detours.Values) d?.Disable(); } } catch { }
         _patch = null;
         _patchTried = false;
-        _durability = null;
-        _durabilityTried = false;
+        _detours.Clear();
         _broadcast = 0;
         _broadcastTried = false;
         _memory?.Dispose();
@@ -174,11 +175,12 @@ public sealed class GameConnection : IDisposable
         if (_player != 0)
         {
             // No Death: the code patch when it's available (the HP bar follows), else the cheat-flag fallback.
-            var patch = (NoDeath || BossesCantDie) ? Patch() : _patch;
+            var patch = (NoDeath || BossesCantDie || OneShotKill) ? Patch() : _patch;
             var floor = patch is not null ? HpMode.Normal : HpMode.NoDeath;
             ApplyHpMode(_player, NoDamage ? HpMode.NoDamage : NoDeath ? floor : HpMode.Normal);
             foreach (var b in _bosses)
                 ApplyHpMode(b, BossesNoDamage ? HpMode.NoDamage : BossesCantDie ? floor : HpMode.Normal);
+            patch?.SetOneShotKill(OneShotKill, Settled(_player) ? StatEntry(_player, Stat.Hp) : 0);
             if (patch is not null)
             {
                 var list = new List<ulong>();
@@ -192,12 +194,14 @@ public sealed class GameConnection : IDisposable
                 if (InfiniteStamina) Refill(_player, Stat.Stamina, Stat.StaminaMax);
                 if (InfiniteFable) Refill(_player, Stat.Fable, Stat.FableMax);
                 if (InfiniteLegion) Refill(_player, Stat.Legion, Stat.LegionMax);
+                if (InfinitePoise) Refill(_player, Stat.Poise, Stat.PoiseMax);
             }
         }
+        else _patch?.SetOneShotKill(false, 0);
 
-        // Durability is a code patch, so it works with or without a loaded save.
-        if (InfiniteDurability) Durability()?.Enable();
-        else _durability?.Disable();
+        // Code patches work with or without a loaded save.
+        Detour(InfiniteDurability, "Infinite Durability", DurabilityDetour);
+        Detour(InfiniteItems, "Infinite Items", ItemsDetour);
 
         if (now >= _nextSnapshot)
         {
@@ -330,15 +334,39 @@ public sealed class GameConnection : IDisposable
         if (_ue!.R<int>(a) < max) _ue.W(a, max);
     }
 
-    private DurabilityPatch? Durability()
+    /// <summary>Turns a code patch on or off, finding it the first time it's needed.</summary>
+    private void Detour(bool on, string name, Func<CodeDetour> create)
     {
-        if (_durability is not null || _durabilityTried) return _durability;
-        _durabilityTried = true;
-        var p = new DurabilityPatch(_memory!);
-        var ok = p.Find(_ue!.ModuleBase, (ulong)_memory!.Process.MainModule!.ModuleMemorySize);
-        if (!ok) Message?.Invoke(p.Info);
-        return _durability = ok ? p : null;
+        if (!_detours.TryGetValue(name, out var d))
+        {
+            if (!on) return;
+            d = create();
+            if (!d.Find(_ue!.ModuleBase, (ulong)_memory!.Process.MainModule!.ModuleMemorySize)) { Message?.Invoke(d.Info); d = null; }
+            _detours[name] = d;
+        }
+        if (on) d?.Enable(); else d?.Disable();
     }
+
+    /// <summary>Weapon durability (ULWeaponItem::SharpnessPoint, +0xDC) may go up but never down.
+    /// Site from the community CE table "Freeze Weapons Durability": mov [rbx+DC],eax.</summary>
+    private CodeDetour DurabilityDetour() => new(_memory!, "Infinite Durability", "89 83 DC 00 00 00 45", 0,
+        new byte[] { 0x89, 0x83, 0xDC, 0x00, 0x00, 0x00 },
+        new byte[]
+        {
+            0x9C,                                   // pushfq
+            0x3B, 0x83, 0xDC, 0x00, 0x00, 0x00,     // cmp eax,[rbx+DC]
+            0x7C, 0x06,                             // jl skip (lower: keep the old value)
+            0x89, 0x83, 0xDC, 0x00, 0x00, 0x00,     // mov [rbx+DC],eax
+            0x9D,                                   // skip: popfq
+            0xFF, 0x25, 0x00, 0x00, 0x00, 0x00,     // jmp [rip+0]
+            0, 0, 0, 0, 0, 0, 0, 0,
+        });
+
+    /// <summary>Item counts (count at item+0x40, new count in edx) may go up but never down. Site from the
+    /// community CE table "No Items Decrease" (start of the count setter). See ItemStub.asm.</summary>
+    private CodeDetour ItemsDetour() => new(_memory!, "Infinite Items", "40 53 48 83 EC 20 33 C0 48 8B D9 85 D2 0F 4E", 0,
+        new byte[] { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x20 },
+        new byte[] { 0x3B, 0x51, 0x40, 0x7D, 0x03, 0x8B, 0x51, 0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0xFF, 0x25, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
 
     private enum HpMode { Normal, NoDamage, NoDeath }
     private readonly Dictionary<ulong, HpMode> _hpModes = new();
@@ -499,7 +527,7 @@ public sealed class GameConnection : IDisposable
     public void Dispose()
     {
         BossesCantDie = NoDamage = BossesNoDamage = NoDeath = false;
-        InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = false;
+        InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = OneShotKill = false;
         Thread.Sleep(300); // the worker removes No Damage / No Death on its next steps
         _cts.Cancel();
         _thread.Join(1000);

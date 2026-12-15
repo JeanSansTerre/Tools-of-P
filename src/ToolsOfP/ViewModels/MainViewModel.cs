@@ -52,6 +52,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new("Toggle.InfiniteFable", "Infinite Fable", () => InfiniteFable = !InfiniteFable),
             new("Toggle.InfiniteLegion", "Infinite Legion", () => InfiniteLegion = !InfiniteLegion),
             new("Toggle.InfiniteDurability", "Infinite Durability", () => InfiniteDurability = !InfiniteDurability),
+            new("Toggle.InfiniteItems", "Infinite Items", () => InfiniteItems = !InfiniteItems),
+            new("Toggle.InfinitePoise", "Infinite Poise", () => InfinitePoise = !InfinitePoise),
+            new("Toggle.OneShotKill", "One-Shot Kill", () => OneShotKill = !OneShotKill),
             new("AddErgo", "Ergo up", () => _game.AddErgo(Settings.ErgoAmount)),
             new("SubErgo", "Ergo down", () => _game.AddErgo(-Settings.ErgoAmount)),
             new("Quitout", "Quitout", () => _game.Quitout()),
@@ -139,6 +142,24 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         get => _game.InfiniteDurability;
         set { _game.InfiniteDurability = Toggle(value, "Infinite Durability"); OnPropertyChanged(); }
+    }
+
+    public bool InfiniteItems
+    {
+        get => _game.InfiniteItems;
+        set { _game.InfiniteItems = Toggle(value, "Infinite Items"); OnPropertyChanged(); }
+    }
+
+    public bool InfinitePoise
+    {
+        get => _game.InfinitePoise;
+        set { _game.InfinitePoise = Toggle(value, "Infinite Poise"); OnPropertyChanged(); }
+    }
+
+    public bool OneShotKill
+    {
+        get => _game.OneShotKill;
+        set { _game.OneShotKill = Toggle(value, "One-Shot Kill"); OnPropertyChanged(); }
     }
     public RelayCommand QuitoutCommand { get; }
     public RelayCommand PlayerHpCommand { get; }
