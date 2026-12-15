@@ -1,3 +1,4 @@
-Test build: No Roll blocks the dodge before it starts.
+Test build: No Roll stops the dodge command itself, Repair uses the game's own full restore.
 
-- No Roll: the dodge command is now removed from the character's combo table while the cheat is on, so the roll and the locked-on dash shouldn't start at all (no frame, no stamina). Jogging and sprinting use other commands. If something still slips through, the tool cancels it as before, now also for the locked-on dash.
+- No Roll: the game's dodge commands (the normal and locked-on ones) are now dropped before the game picks an action, so the roll shouldn't start at all and no stamina is used. The first time you turn it on, the tool writes ToolsOfP-noroll.txt next to itself; if it doesn't work, please send that file.
+- Repair: also runs the game's own full weapon restore (the one used when resting), which should stop the first hit from bouncing off.

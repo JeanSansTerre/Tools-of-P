@@ -140,12 +140,14 @@ public sealed class GameConnection : IDisposable
             if (_memory is { HasExited: false })
             {
                 _gt?.Uninstall(); _patch?.Uninstall(); foreach (var d in _detours.Values) d?.Disable();
-                if (_dashPatched) foreach (var (site, original) in _dashSites) _memory.Write(site, original);
+                _cmdBlock?.Uninstall();
             }
         }
         catch { }
-        _dashSites.Clear();
-        _dashPatched = _dashTried = false;
+        _cmdBlock = null;
+        _cmdTried = false;
+        _blockedCommands = new();
+        _cmdState = default;
         _patch = null;
         _patchTried = false;
         _detours.Clear();
@@ -227,8 +229,8 @@ public sealed class GameConnection : IDisposable
             Freeze(_player, Stat.Legion, Stat.LegionMax, InfiniteLegion && settled);
             Freeze(_player, Stat.Poise, Stat.PoiseMax, InfinitePoise && settled);
             ApplyStates(_superArmor, InfinitePoise && settled ? _player : 0, now);
-            if (settled) ApplyNoRollPatch(NoRoll);
-            if (NoRoll && settled) StopDodges(); // safety net for any dodge the combo patch doesn't catch
+            if (settled) ApplyNoRoll(NoRoll);
+            if (NoRoll && settled && _cmdBlock is null) StopDodges(); // fallback when the command block couldn't be installed
         }
         else { _patch?.SetOneShotKill(false, 0); _patch?.SetKeep(0); }
 
@@ -534,72 +536,57 @@ public sealed class GameConnection : IDisposable
     private readonly StateCheat _superArmor = new("Infinite Poise", "ActionState_SuperArmor", "ActionState_Immune_Tough");
     private IEnumerable<StateCheat> StateCheats => new[] { _superArmor };
 
-    private readonly List<(ulong Site, byte[] Original)> _dashSites = new();
-    private bool _dashPatched, _dashTried;
+    private CommandBlock? _cmdBlock;
+    private bool _cmdTried;
+    private List<ulong> _blockedCommands = new();
+    private (bool On, ulong Mgr) _cmdState;
 
     /// <summary>
-    /// No Roll, before the dodge starts: the player's combo table (LPCComboTableBP_C) picks an action for each
-    /// button command in a switch on the command name. Its bytecode compares the command with the name "dash"
-    /// (JeanSansTerre's ToolsOfP-combo.txt, 1.0.40); renaming that constant in memory means the dash case never matches,
-    /// so no dodge or locked-on dash starts and no stamina is spent. Sprint has its own commands.
+    /// No Roll, before the dodge starts: drops the player's dodge commands (the game's own InputCommand_Dash and
+    /// InputCommand_DirectLockOnDash names) in ULActMgrComponent::ProcessCommand, so no action starts and no stamina
+    /// is spent. Sprint and running use other commands. Writes ToolsOfP-noroll.txt the first time, for diagnosis.
     /// </summary>
-    private void ApplyNoRollPatch(bool on)
+    private void ApplyNoRoll(bool on)
     {
-        if (on == _dashPatched) return;
         var ue = _ue!;
-        if (on && !_dashTried)
+        if (on && !_cmdTried)
         {
-            var table = ue.P(ue.P(_player + Offsets.Character_ActMgrComponent) + 0xCD0); // ULActMgrComponent::CurrComboTable
-            if (table == 0) return; // not loaded yet, try again next step
-            _dashTried = true;
-            int replacement = 0;
-            var scripts = new List<ulong>();
-            for (var cls = table == 0 ? 0 : ue.ClassOf(table); cls != 0; cls = ue.P(cls + 0x40))
+            var gt = Gt();
+            if (gt is null) return;
+            _cmdTried = true;
+            var sb = new System.Text.StringBuilder();
+            var cdo = ue.FindInstancesIncludingDefaults("LInputCommand").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
+            foreach (var name in new[] { "InputCommand_Dash", "InputCommand_DirectLockOnDash" })
             {
-                if (!ue.ObjName(cls).EndsWith("_C")) break;
-                for (var f = ue.P(cls + 0x48); f != 0; f = ue.P(f + 0x28))
-                {
-                    var n = ue.ObjName(f);
-                    if (n.StartsWith("ExecuteUbergraph")) scripts.Add(f);
-                    if (n == "ResetCombo") replacement = ue.R<int>(f + 0x18); // a name that is never a button command
-                }
+                var fn = gt.Function("LInputCommand", name);
+                var ret = fn == 0 ? null : gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+                var r = cdo == 0 || ret is null ? null : gt.Call(cdo, fn);
+                if (r is null) { sb.AppendLine($"{name}: not found"); continue; }
+                var v = BitConverter.ToUInt64(r, ret!.Offset);
+                sb.AppendLine($"{name}: {ue.Name((int)v)} #{v >> 32} (0x{v:X})");
+                if ((uint)v != 0 && !_blockedCommands.Contains(v)) _blockedCommands.Add(v);
             }
-            foreach (var fn in scripts)
+            var pc = gt.Function("LActMgrComponent", "ProcessCommand");
+            if (_blockedCommands.Count > 0 && pc != 0)
             {
-                var data = ue.P(fn + 0x60);
-                var len = ue.R<int>(fn + 0x68);
-                if (data == 0 || len <= 0 || len > 1_000_000) continue;
-                var bytes = new byte[len];
-                if (!_memory!.Read(data, bytes)) continue;
-                for (var i = 0; i + 13 <= len; i++)
-                    if (bytes[i] == 0x21 && ue.Name(BitConverter.ToInt32(bytes, i + 1)) == "dash") // EX_NameConst + FScriptName
-                        _dashSites.Add((data + (ulong)i + 1, bytes.AsSpan(i + 1, 8).ToArray()));
+                var block = new CommandBlock(_memory!);
+                if (block.Install(pc, ue.ModuleBase, (ulong)_memory!.Process.MainModule!.ModuleMemorySize)) _cmdBlock = block;
+                else Message?.Invoke(block.Info + " Cancelling dodges instead; please send ToolsOfP-noroll.txt.");
+                sb.Append(block.Report);
             }
-            if (_dashSites.Count == 0 || replacement == 0)
+            else
             {
-                _dashSites.Clear();
-                Message?.Invoke("No Roll: the combo table's dash command wasn't found; cancelling dodges instead.");
-                return;
+                sb.AppendLine(pc == 0 ? "ProcessCommand not found" : "no dodge command names");
+                Message?.Invoke("No Roll: the game's dodge command wasn't found. Cancelling dodges instead; please send ToolsOfP-noroll.txt.");
             }
-            _dashReplacement = replacement;
+            try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-noroll.txt"), sb.ToString()); } catch { }
         }
-        if (_dashSites.Count == 0) return;
-        foreach (var (site, original) in _dashSites)
-        {
-            if (on)
-            {
-                var b = new byte[8];
-                BitConverter.TryWriteBytes(b.AsSpan(0), _dashReplacement); // ComparisonIndex
-                BitConverter.TryWriteBytes(b.AsSpan(4), _dashReplacement); // DisplayIndex
-                _memory!.Write(site, b);
-            }
-            else _memory!.Write(site, original);
-        }
-        _dashPatched = on;
-        if (on) Message?.Invoke($"No Roll on ({_dashSites.Count} dash command{(_dashSites.Count == 1 ? "" : "s")} blocked).");
+        if (_cmdBlock is null) return;
+        var mgr = ue.P(_player + Offsets.Character_ActMgrComponent);
+        if (_cmdState == (on, mgr)) return;
+        _cmdBlock.Set(on && mgr != 0, mgr, _blockedCommands);
+        _cmdState = (on, mgr);
     }
-
-    private int _dashReplacement;
 
     private readonly HashSet<ulong> _dashClasses = new(); // BP_Action_NormalDash_C, BP_Action_LockOnDash_C (JeanSansTerre's recordings)
     private ulong _stopFn;         // ULActBase::Stop
@@ -1218,7 +1205,15 @@ public sealed class GameConnection : IDisposable
             if (_durabilityHeld.ContainsKey(w)) _durabilityHeld[w] = after;
             done++;
         }
-        if (repair && done > 0) RebuildWeapons(gt);
+        if (repair && done > 0)
+        {
+            // The game's own full restore (resting at a Stargazer), which also resets what still made the next hit
+            // bounce off (JeanSansTerre, 1.0.41).
+            var restore = gt.Function("LItemSystem", "RestoreWeaponSharpnessMax");
+            var items = ue.FindInstances("LItemSystem").FirstOrDefault();
+            if (restore != 0 && items != 0) gt.Call(items, restore);
+            RebuildWeapons(gt);
+        }
         Message?.Invoke(done == 0 ? "No weapon in your hands." : repair ? "Weapon repaired." : "Weapon broken.");
     });
 
@@ -1249,6 +1244,18 @@ public sealed class GameConnection : IDisposable
             p[8] = 1; // IsGrinding
             gt.RawCall(bc, dispatcher + 0x1F8, p, rdxIsParams: true); // ULEventDispatcherSystem::OnUpdateWeaponSharpness
         }
+
+        // Buffs that switch on below a durability threshold (the broken-weapon penalty) re-check right away.
+        var check = gt.Function("LSpecialBuff_Abnormal_By_Sharpness_Condition", "CheckSharpness");
+        if (check == 0 || _weaponFull.Count == 0) return;
+        var (curNow, maxNow) = _weaponFull.Select(i => (ue.R<int>(i.Key + Offsets.WeaponItem_SharpnessPoint), i.Value)).Max();
+        foreach (var buff in ue.FindInstances("LSpecialBuff_Abnormal_By_Sharpness_Condition"))
+            gt.Call(buff, check, (b, p) =>
+            {
+                BitConverter.TryWriteBytes(b.AsSpan(p("CurrentSharpness").Offset), curNow);
+                BitConverter.TryWriteBytes(b.AsSpan(p("MaxSharpness").Offset), Math.Max(curNow, maxNow));
+                b[p("IsGrinding").Offset] = 1;
+            });
     }
 
     public void SetPlayerHpPercent(int percent) => Enqueue(() =>
