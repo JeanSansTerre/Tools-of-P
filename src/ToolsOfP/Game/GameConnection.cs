@@ -840,6 +840,26 @@ public sealed class GameConnection : IDisposable
         Message?.Invoke(RedrawErgo(v) ? $"Ergo set to {v:N0}." : $"Ergo set to {v:N0}. The on-screen counter updates the next time ergo changes.");
     });
 
+    /// <summary>Sets the player's HP (the HP box). Works with No Damage on: the cheat switch is lifted for the write
+    /// and the worker freezes HP at the new value again on its next step.</summary>
+    public void SetPlayerHp(int value) => Enqueue(() =>
+    {
+        var e = StatEntry(_player, Stat.Hp);
+        var max = StatValue(_player, Stat.HpMax);
+        if (e == 0 || max <= 0) { Message?.Invoke("Load a save first."); return; }
+        var v = Math.Clamp(value, 1, max);
+        var ue = _ue!;
+        if (ue.R<byte>(e + Offsets.StatData_AppliedCheat) != 0)
+        {
+            ue.W(e + Offsets.StatData_AppliedCheat, (byte)0);
+            ue.W(e + Offsets.StatData_ValueForCheat, v);
+        }
+        ue.W(e + Offsets.StatData_Value, v);
+        RedrawHpBar(_player);
+        _redrawHpAt = DateTime.UtcNow.AddMilliseconds(400);
+        Message?.Invoke(v == value ? $"HP set to {v}." : $"HP set to {v} (max {max}).");
+    });
+
     public void SetPlayerHpPercent(int percent) => Enqueue(() =>
     {
         var a = StatAddress(_player, Stat.Hp);

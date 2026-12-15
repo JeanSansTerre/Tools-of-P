@@ -1,3 +1,4 @@
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.ComponentModel;
 using System.Windows;
@@ -30,27 +31,48 @@ public partial class MainWindow : Window
         if (s.WindowHeight is { } h && h >= MinHeight) Height = Math.Min(h, SystemParameters.VirtualScreenHeight);
     }
 
-    // Own title bar buttons (WindowChrome).
-    // ---------- Ergo box: typing pauses the live value, Enter sets it, wheel / arrows step ----------
+    // ---------- Number boxes (ergo, HP): typing or stepping pauses the live value; Enter, Set or a click elsewhere applies ----------
 
-    private void ErgoBox_GotFocus(object sender, KeyboardFocusChangedEventArgs e) { }
+    private static SpinValue? SpinOf(object sender) => (sender as FrameworkElement)?.Tag as SpinValue;
 
-    // WPF keeps a text box focused when you click on empty space; drop the focus so the ergo box applies.
+    private (TextBox Box, Button Down, Button Up)[] SpinBoxes => new[] { (ErgoBox, ErgoDown, ErgoUp), (HpBox, HpDown, HpUp) };
+
+    private void SpinBox_LostFocus(object sender, KeyboardFocusChangedEventArgs e) => SpinOf(sender)?.Apply();
+
+    private void SpinBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (SpinOf(sender) is not { } spin) return;
+        switch (e.Key)
+        {
+            case Key.Enter: spin.Apply(); e.Handled = true; break;
+            case Key.Escape: spin.Cancel(); e.Handled = true; break;
+            case Key.Up: spin.Step(+1); e.Handled = true; break;
+            case Key.Down: spin.Step(-1); e.Handled = true; break;
+            case Key.Tab or Key.Left or Key.Right or Key.Home or Key.End: break;
+            default: spin.Editing = true; break;
+        }
+    }
+
+    private void SpinBox_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        SpinOf(sender)?.Step(e.Delta > 0 ? +1 : -1);
+        e.Handled = true;
+    }
+
+    // WPF keeps a text box focused when you click on empty space, and -/+ don't take focus: handle clicks here.
     private void Window_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
-        var src = e.OriginalSource as DependencyObject;
-        // A number stepped with -/+ (box not focused): any click other than -/+ applies it, the box itself included.
-        if (!ErgoBox.IsKeyboardFocusWithin)
+        if (e.OriginalSource is not DependencyObject src) return;
+        foreach (var (box, down, up) in SpinBoxes)
         {
-            if (_vm.ErgoEditing && src is not null && !IsInside(src, ErgoDown) && !IsInside(src, ErgoUp))
+            if (SpinOf(box) is not { } spin) continue;
+            if (box.IsKeyboardFocusWithin)
             {
-                if (_vm.SetErgoCommand.CanExecute(null)) _vm.SetErgoCommand.Execute(null);
-                _vm.ErgoEditing = false;
+                if (!IsInside(src, box)) Keyboard.ClearFocus(); // LostFocus applies it
             }
-            return;
+            else if (spin.Editing && !IsInside(src, down) && !IsInside(src, up))
+                spin.Apply(); // a number stepped with -/+: any other click applies it, the box itself included
         }
-        if (e.OriginalSource is DependencyObject d && IsInside(d, ErgoBox)) return;
-        Keyboard.ClearFocus();
     }
 
     private static bool IsInside(DependencyObject d, DependencyObject parent)
@@ -61,48 +83,7 @@ public partial class MainWindow : Window
         return false;
     }
 
-    // Clicking away applies a typed or stepped number (JeanSansTerre). The -/+ and Set buttons don't take focus.
-    private void ErgoBox_LostFocus(object sender, KeyboardFocusChangedEventArgs e)
-    {
-        if (_vm.ErgoEditing && _vm.SetErgoCommand.CanExecute(null)) _vm.SetErgoCommand.Execute(null);
-        _vm.ErgoEditing = false;
-    }
-
-    private void ErgoBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        switch (e.Key)
-        {
-            case Key.Enter:
-                if (_vm.SetErgoCommand.CanExecute(null)) _vm.SetErgoCommand.Execute(null);
-                _vm.ErgoEditing = false;
-                e.Handled = true;
-                break;
-            case Key.Escape:
-                _vm.ErgoEditing = false;
-                e.Handled = true;
-                break;
-            case Key.Up:
-                _vm.StepErgoBox(+1);
-                e.Handled = true;
-                break;
-            case Key.Down:
-                _vm.StepErgoBox(-1);
-                e.Handled = true;
-                break;
-            case Key.Tab or Key.Left or Key.Right or Key.Home or Key.End:
-                break;
-            default:
-                _vm.ErgoEditing = true;
-                break;
-        }
-    }
-
-    private void ErgoBox_MouseWheel(object sender, MouseWheelEventArgs e)
-    {
-        _vm.StepErgoBox(e.Delta > 0 ? +1 : -1);
-        e.Handled = true;
-    }
-
+    // Own title bar buttons (WindowChrome).
     private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void Maximize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
     private void Close_Click(object sender, RoutedEventArgs e) => Close();

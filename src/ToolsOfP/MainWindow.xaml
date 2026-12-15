@@ -46,7 +46,8 @@
                     <TextBlock Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusDetail}" VerticalAlignment="Center"/>
                 </DockPanel>
                 <WrapPanel Margin="0,8,0,0">
-                    <Button Content="Quitout" Command="{Binding QuitoutCommand}" Margin="0,0,10,0" ToolTip="Quit to the title screen, like the game's menu does."/>
+                    <Button Content="Quitout" Command="{Binding QuitoutCommand}" Margin="0,0,6,0" ToolTip="Quit to the title screen, like the game's menu does."/>
+                    <Button Content="Disable all" Command="{Binding DisableAllCommand}" Margin="0,0,10,0" ToolTip="Turn every cheat off."/>
                     <CheckBox Content="Always on top" IsChecked="{Binding AlwaysOnTop}" VerticalAlignment="Center"/>
                 </WrapPanel>
             </StackPanel>
@@ -77,6 +78,23 @@
                                   ToolTip="Your HP bar never moves."/>
                         <CheckBox Content="No Death" IsChecked="{Binding NoDeath}" Margin="0,0,0,4"
                                   ToolTip="Your HP goes down but stops at 1."/>
+                        <WrapPanel Margin="0,0,0,4">
+                            <Button x:Name="HpDown" Content="-" Command="{Binding Hp.DownCommand}" Focusable="False" Width="28" Margin="0,0,4,0"
+                                    ToolTip="Lower the number by the step amount."/>
+                            <TextBox x:Name="HpBox" Tag="{Binding Hp}" Text="{Binding Hp.Edit, UpdateSourceTrigger=PropertyChanged}" Width="80"
+                                     Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
+                                     BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
+                                     LostKeyboardFocus="SpinBox_LostFocus" PreviewKeyDown="SpinBox_KeyDown" PreviewMouseWheel="SpinBox_MouseWheel"
+                                     ToolTip="Your HP. Type a number or step it with -/+, the mouse wheel or the arrow keys, then press Enter, click Set or click anywhere else."/>
+                            <Button x:Name="HpUp" Content="+" Command="{Binding Hp.UpCommand}" Focusable="False" Width="28" Margin="4,0,6,0"
+                                    ToolTip="Raise the number by the step amount."/>
+                            <Button Content="Set" Command="{Binding Hp.SetCommand}" Focusable="False" Margin="0,0,10,0"
+                                    ToolTip="Apply the number in the box."/>
+                            <TextBlock Text="Step" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox Text="{Binding HpStep, UpdateSourceTrigger=LostFocus}" Width="70" Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
+                                     BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
+                                     ToolTip="How much -/+, the wheel and the arrow keys change the number."/>
+                        </WrapPanel>
                         <WrapPanel Margin="0,0,0,10">
                             <Button Content="Refill HP" Command="{Binding PlayerHpCommand}" Margin="0,0,6,0"/>
                         </WrapPanel>
@@ -109,20 +127,19 @@
 
                         <TextBlock Text="Ergo" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
                         <WrapPanel Margin="0,0,0,6">
-                            <Button x:Name="ErgoDown" Content="-" Command="{Binding ErgoBoxDownCommand}" Focusable="False" Width="28" Margin="0,0,4,0"
+                            <Button x:Name="ErgoDown" Content="-" Command="{Binding Ergo.DownCommand}" Focusable="False" Width="28" Margin="0,0,4,0"
                                     ToolTip="Lower the number by the step amount."/>
-                            <TextBox x:Name="ErgoBox" Text="{Binding ErgoEdit, UpdateSourceTrigger=PropertyChanged}" Width="110"
+                            <TextBox x:Name="ErgoBox" Tag="{Binding Ergo}" Text="{Binding Ergo.Edit, UpdateSourceTrigger=PropertyChanged}" Width="110"
                                      Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
                                      BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
-                                     GotKeyboardFocus="ErgoBox_GotFocus" LostKeyboardFocus="ErgoBox_LostFocus"
-                                     PreviewKeyDown="ErgoBox_KeyDown" PreviewMouseWheel="ErgoBox_MouseWheel"
+                                     LostKeyboardFocus="SpinBox_LostFocus" PreviewKeyDown="SpinBox_KeyDown" PreviewMouseWheel="SpinBox_MouseWheel"
                                      ToolTip="Your ergo. Type a number or step it with -/+, the mouse wheel or the arrow keys, then press Enter, click Set or click anywhere else."/>
-                            <Button x:Name="ErgoUp" Content="+" Command="{Binding ErgoBoxUpCommand}" Focusable="False" Width="28" Margin="4,0,6,0"
+                            <Button x:Name="ErgoUp" Content="+" Command="{Binding Ergo.UpCommand}" Focusable="False" Width="28" Margin="4,0,6,0"
                                     ToolTip="Raise the number by the step amount."/>
-                            <Button Content="Set" Command="{Binding SetErgoCommand}" Focusable="False" Margin="0,0,10,0"
-                                    ToolTip="Set your ergo to the number in the box."/>
+                            <Button Content="Set" Command="{Binding Ergo.SetCommand}" Focusable="False" Margin="0,0,10,0"
+                                    ToolTip="Apply the number in the box."/>
                             <TextBlock Text="Step" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBox Text="{Binding ErgoAmount, UpdateSourceTrigger=LostFocus}" Width="90" Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
+                            <TextBox Text="{Binding ErgoAmount, UpdateSourceTrigger=LostFocus}" Width="70" Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
                                      BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
                                      ToolTip="How much -/+, the wheel and the arrow keys change the number. The Ergo up/down hotkeys use it too."/>
                         </WrapPanel>

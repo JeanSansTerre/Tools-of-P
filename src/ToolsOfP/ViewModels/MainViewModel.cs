@@ -34,9 +34,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         QuitoutCommand = new RelayCommand(() => _game.Quitout(), () => InGame);
         AddErgoCommand = new RelayCommand(() => _game.AddErgo(Settings.ErgoAmount), () => InGame);
         SubErgoCommand = new RelayCommand(() => _game.AddErgo(-Settings.ErgoAmount), () => InGame);
-        SetErgoCommand = new RelayCommand(SetErgoFromBox, () => InGame);
-        ErgoBoxUpCommand = new RelayCommand(() => StepErgoBox(+1));
-        ErgoBoxDownCommand = new RelayCommand(() => StepErgoBox(-1));
+        Ergo = new SpinValue(() => Settings.ErgoAmount, v => _game.SetErgo((int)v), 0, 999_999_999, () => InGame);
+        Hp = new SpinValue(() => Settings.HpStep, v => _game.SetPlayerHp((int)v), 1, 999_999, () => InGame);
+        DisableAllCommand = new RelayCommand(DisableAll);
         PlayerHpCommand = new RelayCommand(() => _game.RefillHp(), () => InGame);
         BossHpCommand = new RelayCommand(p => _game.SetBossHpPercent(int.Parse((string)p!)), _ => InGame);
         RecordHotkeyCommand = new RelayCommand(p => StartRecording(p as HotkeyActionViewModel));
@@ -63,6 +63,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new("AddErgo", "Ergo up", () => _game.AddErgo(Settings.ErgoAmount)),
             new("SubErgo", "Ergo down", () => _game.AddErgo(-Settings.ErgoAmount)),
             new("Quitout", "Quitout", () => _game.Quitout()),
+            new("DisableAll", "Disable all", DisableAll),
             new("PlayerHp.100", "Refill your HP", () => _game.RefillHp()),
             new("BossHp.100", "Boss HP: full", () => _game.SetBossHpPercent(100)),
             new("BossHp.75", "Boss HP: 75%", () => _game.SetBossHpPercent(75)),
@@ -105,30 +106,23 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public RelayCommand AddErgoCommand { get; }
     public RelayCommand SubErgoCommand { get; }
-    public RelayCommand SetErgoCommand { get; }
-    public RelayCommand ErgoBoxUpCommand { get; }
-    public RelayCommand ErgoBoxDownCommand { get; }
+    public SpinValue Ergo { get; private set; } = null!;
+    public SpinValue Hp { get; private set; } = null!;
+    public RelayCommand DisableAllCommand { get; }
 
-    /// <summary>Changes the number in the ergo box by the step amount. Nothing reaches the game until Set or Enter.</summary>
-    public void StepErgoBox(int sign)
+    public int HpStep
     {
-        var digits = new string(ErgoEdit.Where(char.IsDigit).ToArray());
-        long.TryParse(digits, out var v);
-        ErgoEditing = true;
-        ErgoEdit = Math.Clamp(v + sign * (long)Settings.ErgoAmount, 0, 999_999_999).ToString();
+        get => Settings.HpStep;
+        set { Settings.HpStep = Math.Clamp(value, 1, 99_999); Settings.Save(); OnPropertyChanged(); }
     }
 
-    private string _ergoEdit = "";
-    /// <summary>The ergo box: shows the live ergo, unless the user is typing in it.</summary>
-    public string ErgoEdit { get => _ergoEdit; set => Set(ref _ergoEdit, value); }
-    public bool ErgoEditing { get; set; }
-
-    private void SetErgoFromBox()
+    /// <summary>Turns every cheat off (like the button in the earlier practice tools).</summary>
+    public void DisableAll()
     {
-        var digits = new string(ErgoEdit.Where(char.IsDigit).ToArray());
-        if (digits.Length == 0 || !long.TryParse(digits, out var v)) { LastAction = "Type a number of ergo."; return; }
-        _game.SetErgo((int)Math.Min(v, 999_999_999));
-        ErgoEditing = false; // back to showing the live value
+        NoDamage = NoDeath = BossesNoDamage = BossesCantDie = false;
+        InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = false;
+        OneShotKill = DisableAi = AllNoDeath = AllNoDamage = false;
+        LastAction = "All cheats off.";
     }
 
     private bool Toggle(bool value, string name)
@@ -244,14 +238,16 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         if (!s.InGame)
         {
             HpText = StaminaText = ErgoText = "-";
-            if (!ErgoEditing) ErgoEdit = "";
+            Ergo.Show(null);
+            Hp.Show(null);
             BossText = "No boss nearby";
             return;
         }
         HpText = s.HpCheatFlag ? $"{s.Hp} / {s.HpMax}   (cheat flag on, cheat value {s.HpCheatValue})" : $"{s.Hp} / {s.HpMax}";
         StaminaText = $"{s.Stamina} / {s.StaminaMax}";
         ErgoText = s.Ergo.ToString("N0");
-        if (!ErgoEditing) ErgoEdit = s.Ergo.ToString();
+        Ergo.Show(s.Ergo);
+        Hp.Show(s.Hp);
         BossText = s.Bosses.Count == 0 ? "No boss nearby"
             : string.Join("\n", s.Bosses.Select(b => $"{b.Name}: {b.Hp} / {b.HpMax}"));
     }

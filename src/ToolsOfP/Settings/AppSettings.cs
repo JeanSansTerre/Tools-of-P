@@ -24,6 +24,7 @@ public sealed class AppSettings
     public bool HotkeysOnlyWhenGameFocused { get; set; } = true;
     /// <summary>Ergo added by the "Add ergo" button and hotkey.</summary>
     public int ErgoAmount { get; set; } = 100_000;
+    public int HpStep { get; set; } = 10;
     /// <summary>Bosses can't die: refill a boss to full when it drops below this % of its max HP.</summary>
     public int BossRefillPercent { get; set; } = 10;
     public double? WindowLeft { get; set; }
