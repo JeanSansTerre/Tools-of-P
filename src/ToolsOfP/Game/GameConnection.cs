@@ -866,7 +866,14 @@ public sealed class GameConnection : IDisposable
             ue.W(e + Offsets.StatData_AppliedCheat, (byte)0);
             ue.W(e + Offsets.StatData_ValueForCheat, v);
         }
-        ue.W(e + Offsets.StatData_Value, v);
+        // Through the game first (ULStatComponent::RecoveryStat, the same path as a heal), so the HP bar follows.
+        var cur = ue.R<int>(e + Offsets.StatData_Value);
+        var gt = Gt();
+        var comp = ue.P(_player + Offsets.Character_StatComponent);
+        var fn = gt?.Function("LStatComponent", "RecoveryStat") ?? 0;
+        if (gt is not null && fn != 0 && comp != 0 && v != cur)
+            gt.Call(comp, fn, (b, p) => { b[p("StatType").Offset] = (byte)Stat.Hp; BitConverter.TryWriteBytes(b.AsSpan(p("Amount").Offset), v - cur); });
+        if (ue.R<int>(e + Offsets.StatData_Value) != v) ue.W(e + Offsets.StatData_Value, v); // e.g. if a negative amount was ignored
         RedrawHpBar(_player);
         _redrawHpAt = DateTime.UtcNow.AddMilliseconds(400);
         Message?.Invoke(v == value ? $"HP set to {v}." : $"HP set to {v} (max {max}).");

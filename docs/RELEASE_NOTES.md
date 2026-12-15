@@ -1,4 +1,5 @@
-Test build: No Roll.
+Test build: spin box fixes.
 
-- No Roll (Cheats tab, Player): you can't dodge, but holding the button still makes you run. It uses the game's own "dash disabled" state. When you turn it on, the status line says whether the game accepted it.
-- Also in 1.0.31: HP box, Disable all.
+- Number boxes: the - and + buttons were too narrow to show their sign (you saw a dot). Fixed.
+- HP box: Set now goes through the game's own heal function, so the HP bar follows.
+- From 1.0.32: No Roll.
