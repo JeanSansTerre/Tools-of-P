@@ -258,6 +258,8 @@
                                     ToolTip="Checks the tool's link to the game's own functions. The result appears at the bottom of the window (select it and Ctrl+C)."/>
                             <Button Content="Record actions" Command="{Binding RecordActionsCommand}" Margin="6,0,0,0"
                                     ToolTip="For 20 seconds, notes every action your character starts, then writes ToolsOfP-actions.txt next to the tool."/>
+                            <Button Content="Dump combo table" Command="{Binding DumpComboCommand}" Margin="6,0,0,0"
+                                    ToolTip="Writes ToolsOfP-combo.txt next to the tool: what the game checks before starting each action."/>
                         </WrapPanel>
                         <TextBlock Text="GitHub token (only while the repository is private)" Foreground="{StaticResource Accent}" Margin="0,6,0,6"/>
                         <DockPanel>

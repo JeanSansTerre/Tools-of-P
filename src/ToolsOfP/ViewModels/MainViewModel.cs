@@ -38,6 +38,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         Hp = new SpinValue(() => Settings.HpStep, v => _game.SetPlayerHp((int)v), 1, () => _game.Snapshot.HpMax > 0 ? _game.Snapshot.HpMax : 999_999, () => InGame);
         DisableAllCommand = new RelayCommand(DisableAll);
         RecordActionsCommand = new RelayCommand(() => _game.RecordActions(), () => InGame);
+        DumpComboCommand = new RelayCommand(() => _game.DumpComboTable(), () => InGame);
         RepairWeaponCommand = new RelayCommand(() => _game.RepairWeapon(true), () => InGame);
         BreakWeaponCommand = new RelayCommand(() => _game.RepairWeapon(false), () => InGame);
         Stats = new[]
@@ -120,6 +121,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public SpinValue Hp { get; private set; } = null!;
     public RelayCommand DisableAllCommand { get; }
     public RelayCommand RecordActionsCommand { get; }
+    public RelayCommand DumpComboCommand { get; }
     public RelayCommand RepairWeaponCommand { get; }
     public RelayCommand BreakWeaponCommand { get; }
 

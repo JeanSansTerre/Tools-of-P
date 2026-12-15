@@ -639,6 +639,25 @@ public sealed class GameConnection : IDisposable
         return r is not null && r[ret.Offset] != 0;
     }
 
+    /// <summary>Writes what the player's combo table (the blueprint that picks an action for each button press)
+    /// refers to: commands, action classes, action states. To find how to block the dodge before it starts.</summary>
+    public void DumpComboTable() => Enqueue(() =>
+    {
+        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        var ue = _ue!;
+        var table = ue.P(ue.P(_player + Offsets.Character_ActMgrComponent) + 0xCD0); // ULActMgrComponent::CurrComboTable
+        if (table == 0) { Message?.Invoke("Combo table not found."); return; }
+        var fns = new List<ulong>();
+        for (var cls = ue.ClassOf(table); cls != 0 && fns.Count < 200; cls = ue.P(cls + 0x40))      // SuperStruct
+        {
+            if (!ue.ObjName(cls).EndsWith("_C")) break;                                             // blueprint classes only
+            for (var f = ue.P(cls + 0x48); f != 0 && fns.Count < 200; f = ue.P(f + 0x28))           // Children, UField::Next
+                if (ue.ObjName(ue.ClassOf(f)) == "Function") fns.Add(f);
+        }
+        var file = WriteScriptReport(fns, "ToolsOfP-combo.txt", 250, 0);
+        Message?.Invoke(file is null ? "Couldn't write the combo table report." : $"Wrote {file} ({ue.ObjName(ue.ClassOf(table))}, {fns.Count} functions) next to the tool.");
+    });
+
     // ---------- Action recorder (to find the game's dodge action for No Roll) ----------
 
     private DateTime _recordUntil;
@@ -919,7 +938,9 @@ public sealed class GameConnection : IDisposable
     /// Writes what a blueprint function's bytecode refers to (called functions, objects, names, strings), to see what
     /// the game really does in it. Returns the file name, or null if it couldn't be written.
     /// </summary>
-    private string? WriteScriptReport(ulong function, string fileName)
+    private string? WriteScriptReport(ulong function, string fileName) => WriteScriptReport(new[] { function }, fileName, 25, 1);
+
+    private string? WriteScriptReport(IEnumerable<ulong> functions, string fileName, int maxFunctions, int maxDepth)
     {
         try
         {
@@ -928,8 +949,8 @@ public sealed class GameConnection : IDisposable
             var sb = new System.Text.StringBuilder();
             var queue = new Queue<(ulong Fn, int Depth)>();
             var seen = new HashSet<ulong>();
-            queue.Enqueue((function, 0));
-            while (queue.Count > 0 && seen.Count < 25)
+            foreach (var f in functions) queue.Enqueue((f, 0));
+            while (queue.Count > 0 && seen.Count < maxFunctions)
             {
                 var (fn, depth) = queue.Dequeue();
                 if (!seen.Add(fn)) continue;
@@ -946,7 +967,7 @@ public sealed class GameConnection : IDisposable
                     {
                         var cls = ue.ObjName(ue.ClassOf(v));
                         sb.AppendLine($"  +{i:X4} op {(i > 0 ? bytes[i - 1] : 0):X2} -> {cls} {ue.ObjName(ue.Outer(v))}.{ue.ObjName(v)}");
-                        if (cls == "Function" && depth < 1) queue.Enqueue((v, depth + 1));
+                        if (cls == "Function" && depth < maxDepth) queue.Enqueue((v, depth + 1));
                         i += 7;
                         continue;
                     }
@@ -1119,8 +1140,38 @@ public sealed class GameConnection : IDisposable
             if (_durabilityHeld.ContainsKey(w)) _durabilityHeld[w] = after;
             done++;
         }
+        if (repair && done > 0) RebuildWeapons(gt);
         Message?.Invoke(done == 0 ? "No weapon in your hands." : repair ? "Weapon repaired." : "Weapon broken.");
     });
+
+    /// <summary>After a repair: puts a broken blade back together (ALWeapon::JoinHandleAndBlade(false)) and tells the
+    /// HUD the new durability (OnUpdateWeaponSharpness), which otherwise only updated on the next hit (JeanSansTerre, 1.0.38).</summary>
+    private void RebuildWeapons(GameThread gt)
+    {
+        var ue = _ue!;
+        var hasBroken = gt.Function("LWeapon", "HasBroken");
+        var join = gt.Function("LWeapon", "JoinHandleAndBlade");
+        var ret = hasBroken == 0 ? null : gt.Parameters(hasBroken).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        if (join != 0 && ret is not null)
+            foreach (var w in ue.FindInstances("LWeapon").Where(w => ue.P(w + 0xA0) == _player || ue.P(w + 0xD8) == _player)) // AActor Owner / Instigator
+            {
+                var r = gt.Call(w, hasBroken);
+                if (r is not null && r[ret.Offset] != 0) gt.Call(w, join, (b, p) => b[p("bBrokenBladeBuild").Offset] = 0);
+            }
+
+        var bc = Broadcast();
+        var dispatcher = ue.FindInstances("LEventDispatcherSystem").FirstOrDefault();
+        if (bc == 0 || dispatcher == 0) return;
+        foreach (var item in _weaponFull)
+        {
+            var cur = ue.R<int>(item.Key + Offsets.WeaponItem_SharpnessPoint);
+            var p = new byte[12];
+            BitConverter.TryWriteBytes(p.AsSpan(0), cur);
+            BitConverter.TryWriteBytes(p.AsSpan(4), Math.Max(cur, item.Value));
+            p[8] = 1; // IsGrinding
+            gt.RawCall(bc, dispatcher + 0x1F8, p, rdxIsParams: true); // ULEventDispatcherSystem::OnUpdateWeaponSharpness
+        }
+    }
 
     public void SetPlayerHpPercent(int percent) => Enqueue(() =>
     {

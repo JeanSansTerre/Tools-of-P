@@ -1,4 +1,4 @@
-Test build: No Roll, second try.
+Test build: Repair rebuilds the blade, combo table dump.
 
-- No Roll: no longer uses the game's "no dash" state, which also blocked jogging. Instead, the tool stops the dodge action (BP_Action_NormalDash, found from your recording) the moment it starts. Jogging and sprinting aren't touched. The start of a dodge may still show for a frame.
-- If jogging is still stuck from an older build, restart the game once.
+- Repair: also puts a broken blade back together (the game's own JoinHandleAndBlade) and tells the HUD the new durability right away, instead of waiting for the next hit.
+- Settings > Dump combo table: writes ToolsOfP-combo.txt next to the tool, listing what the game checks before it starts each action. This is to block the dodge (and the locked-on dash) before it starts instead of cancelling it.
