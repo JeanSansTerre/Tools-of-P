@@ -37,6 +37,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         Ergo = new SpinValue(() => Settings.ErgoAmount, v => _game.SetErgo((int)v), 0, 999_999_999, () => InGame);
         Hp = new SpinValue(() => Settings.HpStep, v => _game.SetPlayerHp((int)v), 1, 999_999, () => InGame);
         DisableAllCommand = new RelayCommand(DisableAll);
+        RecordActionsCommand = new RelayCommand(() => _game.RecordActions(), () => InGame);
         RepairWeaponCommand = new RelayCommand(() => _game.RepairWeapon(true), () => InGame);
         BreakWeaponCommand = new RelayCommand(() => _game.RepairWeapon(false), () => InGame);
         Stats = new[]
@@ -118,6 +119,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public SpinValue Ergo { get; private set; } = null!;
     public SpinValue Hp { get; private set; } = null!;
     public RelayCommand DisableAllCommand { get; }
+    public RelayCommand RecordActionsCommand { get; }
     public RelayCommand RepairWeaponCommand { get; }
     public RelayCommand BreakWeaponCommand { get; }
 

@@ -256,6 +256,8 @@
                         <WrapPanel Margin="0,0,0,10">
                             <Button Content="Test game functions" Command="{Binding DiagnoseCommand}"
                                     ToolTip="Checks the tool's link to the game's own functions. The result appears at the bottom of the window (select it and Ctrl+C)."/>
+                            <Button Content="Record actions" Command="{Binding RecordActionsCommand}" Margin="6,0,0,0"
+                                    ToolTip="For 20 seconds, notes every action your character starts, then writes ToolsOfP-actions.txt next to the tool."/>
                         </WrapPanel>
                         <TextBlock Text="GitHub token (only while the repository is private)" Foreground="{StaticResource Accent}" Margin="0,6,0,6"/>
                         <DockPanel>

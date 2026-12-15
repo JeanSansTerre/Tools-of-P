@@ -225,6 +225,8 @@ public sealed class GameConnection : IDisposable
         HoldDurability(InfiniteDurability && _player != 0, now);
         Detour(InfiniteItems, "Infinite Items", ItemsDetour);
 
+        RecordStep(now);
+
         if (_redrawHpAt != default && now >= _redrawHpAt)
         {
             _redrawHpAt = default;
@@ -552,18 +554,103 @@ public sealed class GameConnection : IDisposable
         c.Next = now.AddSeconds(2);
     }
 
+    /// <summary>
+    /// Adds the states (AddActionState, only those not already on: re-adding every 2 s stacked them), or removes them
+    /// with ClearActionState, which drops every stacked copy. A plain RemoveActionState left No Roll stuck on (JeanSansTerre, 1.0.34).
+    /// </summary>
     private void StateCall(GameThread gt, StateCheat c, ulong character, string function)
     {
         var mgr = _ue!.P(character + Offsets.Character_ActMgrComponent);
+        if (mgr == 0 || c.States is null) return;
+        if (function == "RemoveActionState")
+        {
+            var clear = gt.Function("LActMgrComponent", "ClearActionState");
+            var remove = gt.Function("LActMgrComponent", "RemoveActionState");
+            foreach (var state in c.States)
+            {
+                if (clear != 0) gt.Call(mgr, clear, (buf, p) => state.CopyTo(buf, p("State").Offset));
+                for (var i = 0; i < 8 && remove != 0 && HasState(gt, mgr, state); i++)
+                    gt.Call(mgr, remove, (buf, p) =>
+                    {
+                        state.CopyTo(buf, p("State").Offset);
+                        BitConverter.TryWriteBytes(buf.AsSpan(p("Instigator").Offset), character);
+                        buf[p("ImmuneSourceType").Offset] = 1;
+                    });
+            }
+            return;
+        }
         var fn = gt.Function("LActMgrComponent", function);
-        if (mgr == 0 || fn == 0 || c.States is null) return;
+        if (fn == 0) return;
         foreach (var state in c.States)
+        {
+            if (HasState(gt, mgr, state)) continue;
             gt.Call(mgr, fn, (buf, p) =>
             {
                 state.CopyTo(buf, p("State").Offset);
                 BitConverter.TryWriteBytes(buf.AsSpan(p("Instigator").Offset), character);
                 buf[p("ImmuneSourceType").Offset] = 1; // ELImmuneSourceType::Character
             });
+        }
+    }
+
+    private bool HasState(GameThread gt, ulong mgr, byte[] state)
+    {
+        var fn = gt.Function("LActMgrComponent", "FindActionState");
+        var ret = fn == 0 ? null : gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        if (ret is null) return false;
+        var r = gt.Call(mgr, fn, (b, p) => state.CopyTo(b, p("State").Offset));
+        return r is not null && r[ret.Offset] != 0;
+    }
+
+    // ---------- Action recorder (to find the game's dodge action for No Roll) ----------
+
+    private DateTime _recordUntil;
+    private readonly List<string> _recorded = new();
+    private readonly HashSet<ulong> _recordSeen = new();
+
+    /// <summary>For 20 s, notes the class of every action the player starts, then writes ToolsOfP-actions.txt.</summary>
+    public void RecordActions() => Enqueue(() =>
+    {
+        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        _recorded.Clear();
+        _recordSeen.Clear();
+        _recordUntil = DateTime.UtcNow.AddSeconds(20);
+        Message?.Invoke("Recording actions for 20 s: jog, sprint, dodge, backstep...");
+    });
+
+    private DateTime _recordStart;
+
+    private void RecordStep(DateTime now)
+    {
+        if (_recordUntil == default) return;
+        if (_recordStart == default) _recordStart = now;
+        var ue = _ue!;
+        if (_player != 0)
+        {
+            var mgr = ue.P(_player + Offsets.Character_ActMgrComponent);
+            var data = ue.P(mgr + 0x2C8);                 // ULActMgrComponent::ActiveActionArray
+            var count = ue.R<int>(mgr + 0x2C8 + 8);
+            var active = new HashSet<ulong>();
+            for (var i = 0; data != 0 && i < Math.Min(count, 32); i++)
+            {
+                var a = ue.P(data + (ulong)(i * 8));
+                if (a == 0) continue;
+                active.Add(a);
+                if (_recordSeen.Add(a))
+                    _recorded.Add($"{(now - _recordStart).TotalSeconds,6:0.00}s  {ue.ObjName(ue.ClassOf(a))}  ({ue.ObjName(a)})");
+            }
+            _recordSeen.IntersectWith(active); // an action object that ends and starts again is noted again
+        }
+        if (now < _recordUntil) return;
+        _recordUntil = default;
+        _recordStart = default;
+        try
+        {
+            var path = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-actions.txt");
+            File.WriteAllLines(path, _recorded);
+            Message?.Invoke($"Recorded {_recorded.Count} actions to ToolsOfP-actions.txt next to the tool.");
+        }
+        catch (Exception ex) { Message?.Invoke("Couldn't write ToolsOfP-actions.txt: " + ex.Message); }
     }
 
     /// <summary>Says on the status line whether the game now reports the states (FindActionState).</summary>
