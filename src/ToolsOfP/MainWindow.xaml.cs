@@ -38,7 +38,17 @@ public partial class MainWindow : Window
     // WPF keeps a text box focused when you click on empty space; drop the focus so the ergo box applies.
     private void Window_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (!ErgoBox.IsKeyboardFocusWithin) return;
+        var src = e.OriginalSource as DependencyObject;
+        // A number stepped with -/+ (box not focused): any click other than -/+ applies it, the box itself included.
+        if (!ErgoBox.IsKeyboardFocusWithin)
+        {
+            if (_vm.ErgoEditing && src is not null && !IsInside(src, ErgoDown) && !IsInside(src, ErgoUp))
+            {
+                if (_vm.SetErgoCommand.CanExecute(null)) _vm.SetErgoCommand.Execute(null);
+                _vm.ErgoEditing = false;
+            }
+            return;
+        }
         if (e.OriginalSource is DependencyObject d && IsInside(d, ErgoBox)) return;
         Keyboard.ClearFocus();
     }
