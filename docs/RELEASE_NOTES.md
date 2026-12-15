@@ -1,4 +1,4 @@
-Test build: Quitout crash fix, Refill HP with No Damage.
+Test build: Infinite Fable fills the gauge.
 
-- Quitout: the tool now takes every cheat off your character and stops touching it before the game unloads the world. Writing into the unloaded character is the likely cause of the crash. Cheats come back on by themselves once you load in again.
-- Refill HP with No Damage on: the refill now goes through as a normal heal, then No Damage freezes your HP at full again.
+- Infinite Fable: turning it on fills your Fable gauge to its real max (all your units), then keeps it full.
+- From 1.0.28: Quitout crash fix, Refill HP with No Damage.

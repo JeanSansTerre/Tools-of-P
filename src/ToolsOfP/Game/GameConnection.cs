@@ -205,7 +205,9 @@ public sealed class GameConnection : IDisposable
 
             var settled = Settled(_player);
             Freeze(_player, Stat.Stamina, Stat.StaminaMax, InfiniteStamina && settled);
-            Freeze(_player, Stat.Fable, Stat.FableMax, InfiniteFable && settled, highWater: true);
+            if (InfiniteFable && settled && !_frozen.ContainsKey((_player, Stat.Fable))) FillFable();
+            var fableFull = FableFull();
+            Freeze(_player, Stat.Fable, Stat.FableMax, InfiniteFable && settled, highWater: fableFull <= 0, maxOverride: fableFull);
             Freeze(_player, Stat.Legion, Stat.LegionMax, InfiniteLegion && settled);
             Freeze(_player, Stat.Poise, Stat.PoiseMax, InfinitePoise && settled);
             ApplySuperArmor(InfinitePoise && settled ? _player : 0, now);
@@ -348,6 +350,27 @@ public sealed class GameConnection : IDisposable
 
     private readonly Dictionary<(ulong, Stat), int> _frozen = new();
 
+    /// <summary>A full Fable gauge: units x points per unit. E_FRENZY_POINT_MAX alone isn't a value the HUD can
+    /// show (the display disappeared, JeanSansTerre 1.0.16). Falls back to it if the unit stats are missing.</summary>
+    private int FableFull()
+    {
+        var per = StatValue(_player, Stat.FablePerUnit);
+        var units = StatValue(_player, Stat.FableUnits);
+        var max = StatValue(_player, Stat.FableMax);
+        if (per > 0 && units > 0) return max > 0 ? Math.Min(max, per * units) : per * units;
+        return 0;
+    }
+
+    /// <summary>Fills the Fable gauge through the game (ALPCCharacter::GainFrenzyPoint) so the HUD shows it.</summary>
+    private void FillFable()
+    {
+        var full = FableFull();
+        var gt = Gt();
+        var fn = gt?.Function("LPCCharacter", "GainFrenzyPoint") ?? 0;
+        if (gt is null || fn == 0 || full <= 0) return;
+        gt.Call(_player, fn, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("InAmount").Offset), full));
+    }
+
     /// <summary>
     /// Keeps a gauge full with the game's per-stat cheat flag (like No Damage on HP): the game then uses
     /// Value_ForCheat, so the gauge never visibly drops. Refilling the value instead made the bar flicker (JeanSansTerre).
@@ -355,7 +378,7 @@ public sealed class GameConnection : IDisposable
     /// <param name="highWater">Hold the highest value the game itself reached instead of the max stat. For Fable:
     /// writing E_FRENZY_POINT_MAX made the Fable display disappear (JeanSansTerre, 1.0.16), so the max stat isn't a value
     /// the HUD can show.</param>
-    private void Freeze(ulong character, Stat stat, Stat maxStat, bool on, bool highWater = false)
+    private void Freeze(ulong character, Stat stat, Stat maxStat, bool on, bool highWater = false, int maxOverride = 0)
     {
         var key = (character, stat);
         var had = _frozen.TryGetValue(key, out var held);

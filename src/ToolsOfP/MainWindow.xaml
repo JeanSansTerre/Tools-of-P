@@ -85,7 +85,7 @@
                         <CheckBox Content="Infinite Stamina" IsChecked="{Binding InfiniteStamina}" Margin="0,0,0,4"
                                   ToolTip="Your stamina is refilled as soon as it drops."/>
                         <CheckBox Content="Infinite Fable" IsChecked="{Binding InfiniteFable}" Margin="0,0,0,4"
-                                  ToolTip="Your Fable gauge never goes down. It can still fill up."/>
+                                  ToolTip="Fills your Fable gauge and keeps it full."/>
                         <CheckBox Content="Infinite Legion" IsChecked="{Binding InfiniteLegion}" Margin="0,0,0,4"
                                   ToolTip="Your Legion arm gauge stays full."/>
                         <CheckBox Content="Infinite Durability" IsChecked="{Binding InfiniteDurability}" Margin="0,0,0,4"

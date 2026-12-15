@@ -47,6 +47,8 @@ public enum Stat : byte
     FableMax = 73,      // E_FRENZY_POINT_MAX
     LegionMax = 75,     // E_SLAVE_MAGAZINE_POINT_MAX
     PoiseMax = 76,      // E_TOUGH_POINT_MAX
+    FablePerUnit = 132, // E_MAX_FRENZY_GAUGE_PER_UNIT
+    FableUnits = 133,   // E_FRENZY_UNIT_COUNT
 }
 
 /// <summary>ENPCGradeType.</summary>
