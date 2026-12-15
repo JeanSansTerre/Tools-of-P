@@ -1,5 +1,3 @@
-Test build: Infinite Durability also blocks the per-hit durability cost.
+Test build: Infinite Durability, third try.
 
-- Infinite Durability: the on-screen durability bar should no longer drain when you hit things.
-
-Also in 1.0.18: Quitout fix, steady stamina/Legion/poise, Fable display fix.
+- Infinite Durability: on top of the two code patches, the tool now holds every weapon's durability at its highest value since you turned it on. Grinding still raises it.

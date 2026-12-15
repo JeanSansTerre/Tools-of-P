@@ -138,6 +138,8 @@ public sealed class GameConnection : IDisposable
         _hpModes.Clear();
         _firstSeen.Clear();
         _frozen.Clear();
+        _durabilityHeld.Clear();
+        _weapons = new();
         _memory = null;
         _ue = null;
         ProcessId = 0;
@@ -201,6 +203,7 @@ public sealed class GameConnection : IDisposable
         // Code patches work with or without a loaded save.
         Detour(InfiniteDurability, "Infinite Durability", DurabilityDetour);
         Detour(InfiniteDurability, "Infinite Durability (use)", SharpnessUseDetour);
+        HoldDurability(InfiniteDurability && _player != 0, now);
         Detour(InfiniteItems, "Infinite Items", ItemsDetour);
 
         if (now >= _nextSnapshot)
@@ -360,6 +363,32 @@ public sealed class GameConnection : IDisposable
             ue.W(e + Offsets.StatData_ValueForCheat, 0);
             if (value < held) ue.W(e + Offsets.StatData_Value, held); // leave the gauge where it was held
             _frozen.Remove(key);
+        }
+    }
+
+    private readonly Dictionary<ulong, int> _durabilityHeld = new();
+    private List<ulong> _weapons = new();
+    private DateTime _nextWeaponSearch;
+
+    /// <summary>
+    /// Data-side backup for Infinite Durability: every weapon item's SharpnessPoint is held at the highest value seen
+    /// since the cheat went on (so grinding still raises it). The code patches alone didn't stop wear (JeanSansTerre, 1.0.18).
+    /// </summary>
+    private void HoldDurability(bool on, DateTime now)
+    {
+        if (!on) { _durabilityHeld.Clear(); _weapons.Clear(); return; }
+        var ue = _ue!;
+        if (now >= _nextWeaponSearch)
+        {
+            _nextWeaponSearch = now.AddSeconds(2);
+            _weapons = ue.FindInstances("LWeaponItem");
+        }
+        foreach (var w in _weapons)
+        {
+            var a = w + Offsets.WeaponItem_SharpnessPoint;
+            if (!_memory!.TryRead(a, out int v) || v < 0 || v > 1_000_000) continue;
+            if (_durabilityHeld.TryGetValue(w, out var held) && v < held) ue.W(a, held);
+            else _durabilityHeld[w] = v;
         }
     }
 

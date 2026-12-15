@@ -28,6 +28,8 @@ public static class Offsets
     // same save object, so this is the live ergo, not a copy.
     public const int SaveGame_Ergo = 0x60 + 0x44;
 
+    public const int WeaponItem_SharpnessPoint = 0x00DC;   // ULWeaponItem::SharpnessPoint (int, the durability gauge)
+
     public const int NpcInfo_CodeName = 0x0098;             // FNPCInfo::_code_name (FName)
     public const int NpcInfo_Grade = 0x0128;                // FNPCInfo::_grade (ENPCGradeType, byte)
 }
