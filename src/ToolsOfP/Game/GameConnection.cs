@@ -447,10 +447,16 @@ public sealed class GameConnection : IDisposable
         if (_player == 0) { Message?.Invoke("Load a save first."); return; }
         var gt = Gt();
         if (gt is null) { Message?.Invoke("Quitout isn't available: " + _gameThreadInfo); return; }
+        // 1) The settings menu's own "Return to title" callback, when the menu widget is alive.
         var widget = _ue!.FindInstances("UIW_Setting_C").FirstOrDefault();
-        var fn = gt.Function("UIW_Setting_C", "CallbackGoTitle");
-        if (widget == 0 || fn == 0) { Message?.Invoke("Quitout: open the game's menu once (Esc), close it, then try again."); return; }
-        Message?.Invoke(gt.Call(widget, fn) is not null ? "Quitting to the title screen..." : "Quitout failed: " + gt.LastError);
+        var fn = widget != 0 ? gt.Function("UIW_Setting_C", "CallbackGoTitle") : 0;
+        if (widget != 0 && fn != 0 && gt.Call(widget, fn) is not null) { Message?.Invoke("Quitting to the title screen..."); return; }
+
+        // 2) Otherwise the game instance's native "end play" step (ULGameInstance::MainProcess_PlayExit).
+        var instance = _ue.FindInstances("LGameInstance").FirstOrDefault();
+        var exit = instance != 0 ? gt.Function("LGameInstance", "MainProcess_PlayExit") : 0;
+        if (instance == 0 || exit == 0) { Message?.Invoke("Quitout: the game's quit function wasn't found."); return; }
+        Message?.Invoke(gt.Call(instance, exit) is not null ? "Quitting to the title screen..." : "Quitout failed: " + gt.LastError);
     });
 
     // ---------- Commands (queue with Enqueue) ----------

@@ -1,4 +1,5 @@
 Test build: Infinite Stamina, Fable, Legion, Durability, and an ergo box.
+- Quitout: when the menu has not been opened, it now uses the game's own end-of-play step instead of asking you to open the menu.
 
 - Infinite Stamina, Infinite Fable, Infinite Legion: the gauge is refilled to its max as soon as it drops.
 - Infinite Durability: weapons never lose durability (grinding still works).
