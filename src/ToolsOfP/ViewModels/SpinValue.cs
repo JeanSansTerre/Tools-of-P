@@ -1,8 +1,8 @@
 namespace ToolsOfP.ViewModels;
 
 /// <summary>
-/// A number box with -/+ steps (ergo, HP). It shows the live game value until the user types or steps; the number
-/// only reaches the game on Enter, Set, or a click elsewhere (JeanSansTerre).
+/// A number box with ▲▼ steps (ergo, HP), Hunter's Practice Tool style: a step changes the game value right away;
+/// a typed number is applied on Enter or a click elsewhere. Shows the live value otherwise.
 /// </summary>
 public sealed class SpinValue : ViewModelBase
 {
@@ -27,10 +27,17 @@ public sealed class SpinValue : ViewModelBase
 
     private long Current() => long.TryParse(new string(Edit.Where(char.IsDigit).ToArray()), out var v) ? v : 0;
 
+    private DateTime _lastStep;
+
+    /// <summary>One step (x10 with Shift), sent to the game at once.</summary>
     public void Step(int sign)
     {
-        Editing = true;
-        Edit = Math.Clamp(Current() + sign * (long)_step(), _min, _max).ToString();
+        if (!SetCommand.CanExecute(null)) return;
+        var v = Math.Clamp(Current() + sign * (long)_step(), _min, _max);
+        Edit = v.ToString();
+        Editing = false;
+        _lastStep = DateTime.UtcNow;
+        _apply(v);
     }
 
     /// <summary>Sends the number to the game (if it can take it) and goes back to showing the live value.</summary>
@@ -45,6 +52,7 @@ public sealed class SpinValue : ViewModelBase
     /// <summary>Shows the live value unless the user is editing.</summary>
     public void Show(long? live)
     {
-        if (!Editing) Edit = live?.ToString() ?? "";
+        // Right after a step the game value may still be the old one: keep showing the stepped number for a moment.
+        if (!Editing && DateTime.UtcNow - _lastStep > TimeSpan.FromMilliseconds(800)) Edit = live?.ToString() ?? "";
     }
 }

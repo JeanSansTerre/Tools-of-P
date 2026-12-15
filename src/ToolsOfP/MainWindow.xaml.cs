@@ -1,4 +1,5 @@
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.ComponentModel;
 using System.Windows;
@@ -31,11 +32,16 @@ public partial class MainWindow : Window
         if (s.WindowHeight is { } h && h >= MinHeight) Height = Math.Min(h, SystemParameters.VirtualScreenHeight);
     }
 
-    // ---------- Number boxes (ergo, HP): typing or stepping pauses the live value; Enter, Set or a click elsewhere applies ----------
+    // ---------- Number boxes (ergo, HP), Hunter's Practice Tool style: arrows apply at once, typed numbers on Enter or click-away ----------
 
     private static SpinValue? SpinOf(object sender) => (sender as FrameworkElement)?.Tag as SpinValue;
 
-    private (TextBox Box, Button Down, Button Up)[] SpinBoxes => new[] { (ErgoBox, ErgoDown, ErgoUp), (HpBox, HpDown, HpUp) };
+    private TextBox[] SpinBoxes => new[] { ErgoBox, HpBox };
+
+    private static int Big => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
+
+    private void SpinUp_Click(object sender, RoutedEventArgs e) => SpinOf(sender)?.Step(+Big);
+    private void SpinDown_Click(object sender, RoutedEventArgs e) => SpinOf(sender)?.Step(-Big);
 
     private void SpinBox_LostFocus(object sender, KeyboardFocusChangedEventArgs e) => SpinOf(sender)?.Apply();
 
@@ -44,35 +50,29 @@ public partial class MainWindow : Window
         if (SpinOf(sender) is not { } spin) return;
         switch (e.Key)
         {
-            case Key.Enter: spin.Apply(); e.Handled = true; break;
-            case Key.Escape: spin.Cancel(); e.Handled = true; break;
-            case Key.Up: spin.Step(+1); e.Handled = true; break;
-            case Key.Down: spin.Step(-1); e.Handled = true; break;
+            case Key.Enter: spin.Apply(); Keyboard.ClearFocus(); e.Handled = true; break;
+            case Key.Escape: spin.Cancel(); Keyboard.ClearFocus(); e.Handled = true; break;
+            case Key.Up: spin.Step(+Big); e.Handled = true; break;
+            case Key.Down: spin.Step(-Big); e.Handled = true; break;
             case Key.Tab or Key.Left or Key.Right or Key.Home or Key.End: break;
             default: spin.Editing = true; break;
         }
     }
 
+    // The wheel only works once the box is clicked, so scrolling the page doesn't change anything.
     private void SpinBox_MouseWheel(object sender, MouseWheelEventArgs e)
     {
-        SpinOf(sender)?.Step(e.Delta > 0 ? +1 : -1);
+        if (sender is not UIElement { IsKeyboardFocusWithin: true }) return;
+        SpinOf(sender)?.Step(e.Delta > 0 ? +Big : -Big);
         e.Handled = true;
     }
 
-    // WPF keeps a text box focused when you click on empty space, and -/+ don't take focus: handle clicks here.
+    // WPF keeps a text box focused when you click on empty space: drop the focus so a typed number applies.
     private void Window_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is not DependencyObject src) return;
-        foreach (var (box, down, up) in SpinBoxes)
-        {
-            if (SpinOf(box) is not { } spin) continue;
-            if (box.IsKeyboardFocusWithin)
-            {
-                if (!IsInside(src, box)) Keyboard.ClearFocus(); // LostFocus applies it
-            }
-            else if (spin.Editing && !IsInside(src, down) && !IsInside(src, up))
-                spin.Apply(); // a number stepped with -/+: any other click applies it, the box itself included
-        }
+        foreach (var box in SpinBoxes)
+            if (box.IsKeyboardFocusWithin && !IsInside(src, box)) Keyboard.ClearFocus();
     }
 
     // ---------- Stat boxes (Character tab), Hunter's Practice Tool style ----------

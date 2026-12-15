@@ -80,22 +80,21 @@
                                   ToolTip="Your HP goes down but stops at 1."/>
                         <CheckBox Content="No Roll" IsChecked="{Binding NoRoll}" Margin="0,0,0,4"
                                   ToolTip="You can't dodge. Holding the button still makes you run."/>
-                        <WrapPanel Margin="0,0,0,4">
-                            <Button x:Name="HpDown" Content="-" Command="{Binding Hp.DownCommand}" Focusable="False" Width="28" Padding="0,5" FontWeight="Bold" Margin="0,0,4,0"
-                                    ToolTip="Lower the number by the step amount."/>
-                            <TextBox x:Name="HpBox" Tag="{Binding Hp}" Text="{Binding Hp.Edit, UpdateSourceTrigger=PropertyChanged}" Width="80"
-                                     Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
-                                     BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
-                                     LostKeyboardFocus="SpinBox_LostFocus" PreviewKeyDown="SpinBox_KeyDown" PreviewMouseWheel="SpinBox_MouseWheel"
-                                     ToolTip="Your HP. Type a number or step it with -/+, the mouse wheel or the arrow keys, then press Enter, click Set or click anywhere else."/>
-                            <Button x:Name="HpUp" Content="+" Command="{Binding Hp.UpCommand}" Focusable="False" Width="28" Padding="0,5" FontWeight="Bold" Margin="4,0,6,0"
-                                    ToolTip="Raise the number by the step amount."/>
-                            <Button Content="Set" Command="{Binding Hp.SetCommand}" Focusable="False" Margin="0,0,10,0"
-                                    ToolTip="Apply the number in the box."/>
+                        <WrapPanel Margin="0,0,0,6">
+                            <Grid Width="100" Height="26" Margin="0,0,10,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                <TextBox x:Name="HpBox" Tag="{Binding Hp}" Text="{Binding Hp.Edit, UpdateSourceTrigger=PropertyChanged}" MaxLength="6" Grid.RowSpan="2"
+                                         Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
+                                         LostKeyboardFocus="SpinBox_LostFocus" PreviewKeyDown="SpinBox_KeyDown" PreviewMouseWheel="SpinBox_MouseWheel"
+                                         ToolTip="Your HP. The arrows change it right away (Shift for 10 steps). Click the box to use the mouse wheel, or type a value and press Enter."/>
+                                <RepeatButton x:Name="HpUp" Grid.Column="1" Content="▲" Tag="{Binding Hp}" Click="SpinUp_Click" Style="{StaticResource SpinButton}"/>
+                                <RepeatButton x:Name="HpDown" Grid.Column="1" Grid.Row="1" Content="▼" Tag="{Binding Hp}" Click="SpinDown_Click" Style="{StaticResource SpinButton}"/>
+                            </Grid>
                             <TextBlock Text="Step" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <TextBox Text="{Binding HpStep, UpdateSourceTrigger=LostFocus}" Width="70" Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
                                      BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
-                                     ToolTip="How much -/+, the wheel and the arrow keys change the number."/>
+                                     ToolTip="How much one arrow click or wheel notch changes your HP."/>
                         </WrapPanel>
                         <WrapPanel Margin="0,0,0,10">
                             <Button Content="Refill HP" Command="{Binding PlayerHpCommand}" Margin="0,0,6,0"/>
@@ -129,21 +128,20 @@
 
                         <TextBlock Text="Ergo" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
                         <WrapPanel Margin="0,0,0,6">
-                            <Button x:Name="ErgoDown" Content="-" Command="{Binding Ergo.DownCommand}" Focusable="False" Width="28" Padding="0,5" FontWeight="Bold" Margin="0,0,4,0"
-                                    ToolTip="Lower the number by the step amount."/>
-                            <TextBox x:Name="ErgoBox" Tag="{Binding Ergo}" Text="{Binding Ergo.Edit, UpdateSourceTrigger=PropertyChanged}" Width="110"
-                                     Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
-                                     BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
-                                     LostKeyboardFocus="SpinBox_LostFocus" PreviewKeyDown="SpinBox_KeyDown" PreviewMouseWheel="SpinBox_MouseWheel"
-                                     ToolTip="Your ergo. Type a number or step it with -/+, the mouse wheel or the arrow keys, then press Enter, click Set or click anywhere else."/>
-                            <Button x:Name="ErgoUp" Content="+" Command="{Binding Ergo.UpCommand}" Focusable="False" Width="28" Padding="0,5" FontWeight="Bold" Margin="4,0,6,0"
-                                    ToolTip="Raise the number by the step amount."/>
-                            <Button Content="Set" Command="{Binding Ergo.SetCommand}" Focusable="False" Margin="0,0,10,0"
-                                    ToolTip="Apply the number in the box."/>
+                            <Grid Width="130" Height="26" Margin="0,0,10,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                <TextBox x:Name="ErgoBox" Tag="{Binding Ergo}" Text="{Binding Ergo.Edit, UpdateSourceTrigger=PropertyChanged}" MaxLength="9" Grid.RowSpan="2"
+                                         Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
+                                         LostKeyboardFocus="SpinBox_LostFocus" PreviewKeyDown="SpinBox_KeyDown" PreviewMouseWheel="SpinBox_MouseWheel"
+                                         ToolTip="Your ergo. The arrows change it right away (Shift for 10 steps). Click the box to use the mouse wheel, or type a value and press Enter."/>
+                                <RepeatButton x:Name="ErgoUp" Grid.Column="1" Content="▲" Tag="{Binding Ergo}" Click="SpinUp_Click" Style="{StaticResource SpinButton}"/>
+                                <RepeatButton x:Name="ErgoDown" Grid.Column="1" Grid.Row="1" Content="▼" Tag="{Binding Ergo}" Click="SpinDown_Click" Style="{StaticResource SpinButton}"/>
+                            </Grid>
                             <TextBlock Text="Step" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <TextBox Text="{Binding ErgoAmount, UpdateSourceTrigger=LostFocus}" Width="70" Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
                                      BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
-                                     ToolTip="How much -/+, the wheel and the arrow keys change the number. The Ergo up/down hotkeys use it too."/>
+                                     ToolTip="How much one arrow click or wheel notch changes your ergo. The Ergo up/down hotkeys use it too."/>
                         </WrapPanel>
 
                     </StackPanel>
