@@ -45,24 +45,34 @@ public sealed class CommandBlock
         {
             if (!_m.TryRead(processCommandFn + UFunction_Func, out ulong thunk) || thunk < moduleBase || thunk >= moduleBase + moduleSize)
                 return Fail(sb, $"thunk 0x{thunk:X} is outside the game module");
-            var t = new byte[0x300];
+            var t = new byte[0x1000];
             if (!_m.Read(thunk, t)) return Fail(sb, "couldn't read the thunk");
             sb.AppendLine($"thunk base+0x{thunk - moduleBase:X}");
-            sb.AppendLine(Hex(t, 0x300));
+            sb.AppendLine(Hex(t, 0x1000));
 
             var end = ThunkEnd(t);
-            var calls = new List<(int At, ulong Target, bool Tail)>();
-            for (var i = 0; i + 5 <= end; i++)
+            // The thunk keeps Context (rcx) in a register, reads each parameter (FFrame::Step and the property
+            // classes are calls too), then calls the implementation with rcx = Context. So the implementation is the
+            // last direct call that follows a "mov rcx, <that register>".
+            var thisReg = ThisRegister(t);
+            sb.AppendLine($"this register: {(thisReg < 0 ? "not found" : thisReg.ToString())}, thunk ends at +0x{end:X}");
+            if (thisReg < 0) return Fail(sb, "the thunk's Context register wasn't found");
+            var impl = (At: -1, Target: 0UL);
+            for (var i = 0x10; i + 3 <= end; i++)
             {
-                if (t[i] != 0xE8 && t[i] != 0xE9) continue;
-                var target = (ulong)((long)thunk + i + 5 + BitConverter.ToInt32(t, i + 1));
-                if (target < moduleBase || target >= moduleBase + moduleSize || (target & 0xF) != 0) continue;
-                if (t[i] == 0xE9 && !(i + 5 < t.Length && (t[i + 5] == 0xCC || i + 5 >= end))) continue; // only a tail jump
-                calls.Add((i, target, t[i] == 0xE9));
+                if (!(t[i] is 0x48 or 0x49) || t[i + 1] != 0x8B) continue;
+                var m = t[i + 2];
+                if (m >> 6 != 3 || ((m >> 3) & 7) != 1 || (m & 7) + (t[i] == 0x49 ? 8 : 0) != thisReg) continue;
+                for (var j = i + 3; j + 5 <= Math.Min(end, i + 0x30); j++)
+                {
+                    if (t[j] != 0xE8 && t[j] != 0xE9) continue;
+                    var target = (ulong)((long)thunk + j + 5 + BitConverter.ToInt32(t, j + 1));
+                    if (target < moduleBase || target >= moduleBase + moduleSize || (target & 0xF) != 0) continue;
+                    sb.AppendLine($"  candidate: mov rcx at +0x{i:X}, call at +0x{j:X} -> base+0x{target - moduleBase:X}");
+                    impl = (j, target);
+                    break;
+                }
             }
-            foreach (var c in calls) sb.AppendLine($"  {(c.Tail ? "jmp" : "call")} at +0x{c.At:X} -> base+0x{c.Target - moduleBase:X}");
-            // FFrame::Step and friends are called for each parameter; the implementation is called once, last.
-            var impl = calls.LastOrDefault(c => calls.Count(o => o.Target == c.Target) == 1);
             if (impl.Target == 0) return Fail(sb, "implementation call not found in the thunk");
             var byRef = R8IsPointer(t, impl.At);
             sb.AppendLine($"impl base+0x{impl.Target - moduleBase:X}, command {(byRef ? "by reference" : "by value")}");
@@ -140,6 +150,21 @@ public sealed class CommandBlock
         for (var i = 0; i < n; i += 16)
             sb.AppendLine($"  +{i:X3} " + string.Join(" ", b.Skip(i).Take(Math.Min(16, n - i)).Select(x => x.ToString("X2"))));
         return sb.ToString();
+    }
+
+    /// <summary>The register the thunk copies Context (rcx) into near its start: mov reg, rcx. -1 if none.</summary>
+    private static int ThisRegister(byte[] t)
+    {
+        for (var i = 0; i + 3 <= 0x60; i++)
+        {
+            if (!(t[i] is 0x48 or 0x4C) || t[i + 1] != 0x8B) continue;
+            var m = t[i + 2];
+            if (m >> 6 != 3 || (m & 7) != 1) continue;          // mod=3, rm=rcx
+            var reg = ((m >> 3) & 7) + (t[i] == 0x4C ? 8 : 0);
+            if (reg is 1 or 4 or 5) continue;                     // rcx itself, rsp, rbp
+            return reg;
+        }
+        return -1;
     }
 
     /// <summary>End of the thunk: the first ret or tail jump followed by int3 padding.</summary>
