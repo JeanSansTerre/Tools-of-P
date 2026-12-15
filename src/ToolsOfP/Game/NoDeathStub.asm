@@ -3,6 +3,7 @@
 ; Otherwise, for HP stats (type 1): All: No Damage (+0x198 nonzero) keeps the old value when it would drop,
 ; All: No Death (+0x18C nonzero) floors it at 1, and One-Shot Kill (+0x188 nonzero) sends any drop of an HP
 ; entry other than the player's (+0x190) straight to 0.
+; +0x1A0: a stat entry that may go up but never down (the player's poise, for Infinite Poise).
 ; +0x180: return address (the instruction after the patched 6 bytes).
 bits 64
 default rel
@@ -21,6 +22,13 @@ org 0
     mov eax, 1
     jmp .write
 .notlisted:
+    cmp rdi, [rel $$+0x1A0]     ; Infinite Poise: the player's poise entry never drops
+    jne .hp
+    cmp eax, [rdi+0x0C]
+    jge .write
+    mov eax, [rdi+0x0C]
+    jmp .write
+.hp:
     cmp byte [rdi+0x08], 1
     jne .write
     cmp dword [rel $$+0x198], 0

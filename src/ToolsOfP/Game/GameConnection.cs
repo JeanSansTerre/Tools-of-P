@@ -185,13 +185,14 @@ public sealed class GameConnection : IDisposable
         if (_player != 0)
         {
             // No Death: the code patch when it's available (the HP bar follows), else the cheat-flag fallback.
-            var patch = (NoDeath || BossesCantDie || OneShotKill || AllNoDamage || AllNoDeath) ? Patch() : _patch;
+            var patch = (NoDeath || BossesCantDie || OneShotKill || AllNoDamage || AllNoDeath || InfinitePoise) ? Patch() : _patch;
             var floor = patch is not null ? HpMode.Normal : HpMode.NoDeath;
             ApplyHpMode(_player, NoDamage ? HpMode.NoDamage : NoDeath ? floor : HpMode.Normal);
             foreach (var b in _bosses)
                 ApplyHpMode(b, BossesNoDamage ? HpMode.NoDamage : BossesCantDie ? floor : HpMode.Normal);
             patch?.SetOneShotKill(OneShotKill, Settled(_player) ? StatEntry(_player, Stat.Hp) : 0);
             patch?.SetAll(AllNoDamage, AllNoDeath);
+            patch?.SetKeep(InfinitePoise && Settled(_player) ? StatEntry(_player, Stat.Poise) : 0);
             ApplyAi(DisableAi && Settled(_player));
             if (patch is not null)
             {
@@ -208,7 +209,7 @@ public sealed class GameConnection : IDisposable
             Freeze(_player, Stat.Poise, Stat.PoiseMax, InfinitePoise && settled);
             ApplySuperArmor(InfinitePoise && settled ? _player : 0, now);
         }
-        else _patch?.SetOneShotKill(false, 0);
+        else { _patch?.SetOneShotKill(false, 0); _patch?.SetKeep(0); }
 
         // Code patches work with or without a loaded save.
         Detour(InfiniteDurability, "Infinite Durability", DurabilityDetour);
@@ -435,7 +436,11 @@ public sealed class GameConnection : IDisposable
             _armorStates = states;
         }
         if (_armorOn != 0 && _armorOn != want && _armorOn == _player) StateCall(gt, _armorOn, "RemoveActionState"); // never call into a freed character
-        if (want != 0) StateCall(gt, want, "AddActionState");
+        if (want != 0)
+        {
+            StateCall(gt, want, "AddActionState");
+            if (_armorOn != want) ReportArmor(gt, want);
+        }
         _armorOn = want;
         _nextArmor = now.AddSeconds(2);
     }
@@ -450,7 +455,23 @@ public sealed class GameConnection : IDisposable
             {
                 state.CopyTo(buf, p("State").Offset);
                 BitConverter.TryWriteBytes(buf.AsSpan(p("Instigator").Offset), character);
+                buf[p("ImmuneSourceType").Offset] = 1; // ELImmuneSourceType::Character
             });
+    }
+
+    /// <summary>Says on the status line whether the game now reports the super-armor states (FindActionState).</summary>
+    private void ReportArmor(GameThread gt, ulong character)
+    {
+        var mgr = _ue!.P(character + Offsets.Character_ActMgrComponent);
+        var fn = gt.Function("LActMgrComponent", "FindActionState");
+        var ret = fn == 0 ? null : gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        if (mgr == 0 || ret is null || _armorStates is null) return;
+        var found = _armorStates.Select(st =>
+        {
+            var r = gt.Call(mgr, fn, (b, p) => st.CopyTo(b, p("State").Offset));
+            return $"{_ue.Name(BitConverter.ToInt32(st, 0))} {(r is null ? "?" : r[ret.Offset] != 0 ? "on" : "off")}";
+        });
+        Message?.Invoke("Infinite Poise: " + string.Join(", ", found) + ".");
     }
 
     private readonly Dictionary<ulong, int> _durabilityHeld = new();
@@ -646,13 +667,10 @@ public sealed class GameConnection : IDisposable
         // ULWorldSystem::OpenWorldFromMapType(Lobby). Calling the callback itself did nothing: it checks which popup
         // button was pressed. 1.0.16's ULGameInstance::MainProcess_PlayExit broke running and lock-on: never use it.
         var ue = _ue!;
-        var data = ue.FindInstances("LGameDataSystem").FirstOrDefault();
         var world = ue.FindInstances("LWorldSystem").FirstOrDefault();
-        var save = gt.Function("LGameDataSystem", "SaveGameDataFromUI_BeforeLeaveGame");
         var open = gt.Function("LWorldSystem", "OpenWorldFromMapType");
-        if (data == 0 || world == 0 || save == 0 || open == 0) { Message?.Invoke("Quitout: the game's quit functions weren't found."); return; }
-        if (gt.Call(data, save, (b, p) => { b[p("IsAsyncSave").Offset] = 0; b[p("NormalShutDown").Offset] = 1; }) is null)
-        { Message?.Invoke("Quitout: saving failed: " + gt.LastError); return; }
+        if (world == 0 || open == 0) { Message?.Invoke("Quitout: the game's quit functions weren't found."); return; }
+        // No save first: JeanSansTerre wants an instant quitout (the game autosaves anyway).
         var ok = gt.Call(world, open, (b, p) => { b[p("TargetMapType").Offset] = 1; b[p("bShowLoadingScreen").Offset] = 1; }) is not null; // ELWorldMapType::Lobby
         Message?.Invoke(ok ? "Quitting to the title screen..." : "Quitout failed: " + gt.LastError);
     });

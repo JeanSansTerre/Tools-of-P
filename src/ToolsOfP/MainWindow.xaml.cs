@@ -14,6 +14,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _vm = new MainViewModel();
         DataContext = _vm;
+        PreviewMouseDown += Window_PreviewMouseDown;
 
         var s = _vm.Settings;
         if (s.WindowLeft is { } l && s.WindowTop is { } t
@@ -34,8 +35,28 @@ public partial class MainWindow : Window
 
     private void ErgoBox_GotFocus(object sender, KeyboardFocusChangedEventArgs e) { }
 
-    // Keep a typed or stepped number when focus moves to the Set or -/+ buttons; Set or Escape go back to live.
-    private void ErgoBox_LostFocus(object sender, KeyboardFocusChangedEventArgs e) { }
+    // WPF keeps a text box focused when you click on empty space; drop the focus so the ergo box applies.
+    private void Window_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!ErgoBox.IsKeyboardFocusWithin) return;
+        if (e.OriginalSource is DependencyObject d && IsInside(d, ErgoBox)) return;
+        Keyboard.ClearFocus();
+    }
+
+    private static bool IsInside(DependencyObject d, DependencyObject parent)
+    {
+        for (var x = d; x is not null; x = x is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                 ? System.Windows.Media.VisualTreeHelper.GetParent(x) : LogicalTreeHelper.GetParent(x))
+            if (x == parent) return true;
+        return false;
+    }
+
+    // Clicking away applies a typed or stepped number (JeanSansTerre). The -/+ and Set buttons don't take focus.
+    private void ErgoBox_LostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (_vm.ErgoEditing && _vm.SetErgoCommand.CanExecute(null)) _vm.SetErgoCommand.Execute(null);
+        _vm.ErgoEditing = false;
+    }
 
     private void ErgoBox_KeyDown(object sender, KeyEventArgs e)
     {

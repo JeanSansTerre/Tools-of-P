@@ -1,7 +1,6 @@
-Test build: Quitout for real, Disable AI, All: No Death / No Damage.
+Test build: instant Quitout, Infinite Poise second try, ergo box applies on click-away.
 
-- Quitout: now does exactly what the game's own "Return to title" does after you confirm: saves, then loads the title screen (found from your ToolsOfP-quitout.txt).
-- Disable AI: enemies stop acting (the game's own AI switch).
-- All: No Death: you and every enemy take damage but stop at 1 HP.
-- All: No Damage: nobody loses HP.
-- From 1.0.22-23: Infinite Poise super armor, Refill HP with No Damage, ergo spin box with Set.
+- Quitout: no longer saves first, it goes straight to the title screen.
+- Infinite Poise: your poise can no longer drop at all (blocked where the game writes it). The status line also says whether the game accepted the super-armor state.
+- Ergo box: clicking anywhere else applies the number, like Enter or Set.
+- From 1.0.24: Disable AI, All: No Death, All: No Damage.
