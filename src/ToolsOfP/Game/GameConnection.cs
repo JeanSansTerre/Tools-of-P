@@ -161,7 +161,8 @@ public sealed class GameConnection : IDisposable
         var ue = _ue!;
         var now = DateTime.UtcNow;
 
-        if (_player == 0 || !ue.IsA(ue.ClassOf(_player), Offsets.PlayerClass))
+        if (now < _pauseUntil) _player = 0; // quitting: leave the old world alone until it's gone
+        else if (_player == 0 || !ue.IsA(ue.ClassOf(_player), Offsets.PlayerClass))
         {
             _player = 0;
             if (now >= _nextPlayerSearch)
@@ -384,6 +385,31 @@ public sealed class GameConnection : IDisposable
     }
 
     private DateTime _redrawHpAt;
+    private DateTime _pauseUntil;
+
+    /// <summary>Takes every cheat off the current characters and forgets them, before their world goes away.</summary>
+    private void ReleaseCharacters()
+    {
+        foreach (var key in _frozen.Keys.ToList()) Freeze(key.Item1, key.Item2, MaxOf(key.Item2), false);
+        foreach (var c in _hpModes.Keys.ToList()) ApplyHpMode(c, HpMode.Normal);
+        _patch?.SetProtected(Array.Empty<ulong>());
+        _patch?.SetOneShotKill(false, 0);
+        _patch?.SetKeep(0);
+        if (_armorOn != 0 && _gt is not null && _armorOn == _player) StateCall(_gt, _armorOn, "RemoveActionState");
+        _armorOn = 0;
+        _durabilityHeld.Clear();
+        _weapons = new();
+        _hpModes.Clear();
+        _firstSeen.Clear();
+        _frozen.Clear();
+        _player = 0;
+        _bosses = new();
+    }
+
+    private static Stat MaxOf(Stat s) => s switch
+    {
+        Stat.Stamina => Stat.StaminaMax, Stat.Fable => Stat.FableMax, Stat.Legion => Stat.LegionMax, Stat.Poise => Stat.PoiseMax, _ => Stat.HpMax,
+    };
     private bool _aiDisabled;
     private ulong _aiPlayer;
 
@@ -620,6 +646,9 @@ public sealed class GameConnection : IDisposable
         var hpMax = StatValue(_player, Stat.HpMax);
         if (he != 0 && hpMax > 0 && _ue!.R<byte>(he + Offsets.StatData_AppliedCheat) != 0)
         {
+            // Lift the cheat switch for the refill so the game and its HP bar see a normal heal; the next worker
+            // step puts No Damage back, frozen at full HP.
+            _ue.W(he + Offsets.StatData_AppliedCheat, (byte)0);
             _ue.W(he + Offsets.StatData_ValueForCheat, hpMax);
             _ue.W(he + Offsets.StatData_Value, hpMax);
         }
@@ -679,6 +708,10 @@ public sealed class GameConnection : IDisposable
         var open = gt.Function("LWorldSystem", "OpenWorldFromMapType");
         if (world == 0 || open == 0) { Message?.Invoke("Quitout: the game's quit functions weren't found."); return; }
         // No save first: JeanSansTerre wants an instant quitout (the game autosaves anyway).
+        // Stop writing to the player first: the world (and its characters) is torn down right after this call, and
+        // writes into a freed character's stats crashed the game (JeanSansTerre, 1.0.26).
+        ReleaseCharacters();
+        _pauseUntil = DateTime.UtcNow.AddSeconds(8);
         var ok = gt.Call(world, open, (b, p) => { b[p("TargetMapType").Offset] = 1; b[p("bShowLoadingScreen").Offset] = 1; }) is not null; // ELWorldMapType::Lobby
         Message?.Invoke(ok ? "Quitting to the title screen..." : "Quitout failed: " + gt.LastError);
     });
