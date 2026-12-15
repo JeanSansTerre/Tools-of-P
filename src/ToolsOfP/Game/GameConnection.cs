@@ -137,6 +137,7 @@ public sealed class GameConnection : IDisposable
         _gtTried = false;
         _hpModes.Clear();
         _firstSeen.Clear();
+        _frozen.Clear();
         _memory = null;
         _ue = null;
         ProcessId = 0;
@@ -189,13 +190,11 @@ public sealed class GameConnection : IDisposable
                 patch.SetProtected(list);
             }
 
-            if (Settled(_player))
-            {
-                if (InfiniteStamina) Refill(_player, Stat.Stamina, Stat.StaminaMax);
-                if (InfiniteFable) Refill(_player, Stat.Fable, Stat.FableMax);
-                if (InfiniteLegion) Refill(_player, Stat.Legion, Stat.LegionMax);
-                if (InfinitePoise) Refill(_player, Stat.Poise, Stat.PoiseMax);
-            }
+            var settled = Settled(_player);
+            Freeze(_player, Stat.Stamina, Stat.StaminaMax, InfiniteStamina && settled);
+            Freeze(_player, Stat.Fable, Stat.FableMax, InfiniteFable && settled, highWater: true);
+            Freeze(_player, Stat.Legion, Stat.LegionMax, InfiniteLegion && settled);
+            Freeze(_player, Stat.Poise, Stat.PoiseMax, InfinitePoise && settled);
         }
         else _patch?.SetOneShotKill(false, 0);
 
@@ -325,13 +324,42 @@ public sealed class GameConnection : IDisposable
         return gt.RawCall(bc, character + Offsets.Character_DelegateUI_SetHP, p, rdxIsParams: true) is not null;
     }
 
-    /// <summary>Sets a stat back to its max when it dropped (same idea as the community CE table's timers).</summary>
-    private void Refill(ulong character, Stat stat, Stat maxStat)
+    private readonly Dictionary<(ulong, Stat), int> _frozen = new();
+
+    /// <summary>
+    /// Keeps a gauge full with the game's per-stat cheat flag (like No Damage on HP): the game then uses
+    /// Value_ForCheat, so the gauge never visibly drops. Refilling the value instead made the bar flicker (JeanSansTerre).
+    /// </summary>
+    /// <param name="highWater">Hold the highest value the game itself reached instead of the max stat. For Fable:
+    /// writing E_FRENZY_POINT_MAX made the Fable display disappear (JeanSansTerre, 1.0.16), so the max stat isn't a value
+    /// the HUD can show.</param>
+    private void Freeze(ulong character, Stat stat, Stat maxStat, bool on, bool highWater = false)
     {
-        var a = StatAddress(character, stat);
+        var key = (character, stat);
+        var had = _frozen.TryGetValue(key, out var held);
+        if (!on && !had) return; // never touch stats we didn't change
+        var e = StatEntry(character, stat);
+        if (e == 0) return;
+        var ue = _ue!;
         var max = StatValue(character, maxStat);
-        if (a == 0 || max <= 0) return;
-        if (_ue!.R<int>(a) < max) _ue.W(a, max);
+        var value = ue.R<int>(e + Offsets.StatData_Value);
+        if (on)
+        {
+            if (max <= 0) return;
+            // The real value still moves under the flag: gains raise the held level, uses don't lower it.
+            var target = highWater ? Math.Min(max, Math.Max(had ? held : 0, value)) : max;
+            if (value < target) ue.W(e + Offsets.StatData_Value, target);
+            if (ue.R<int>(e + Offsets.StatData_ValueForCheat) != target) ue.W(e + Offsets.StatData_ValueForCheat, target);
+            if (ue.R<byte>(e + Offsets.StatData_AppliedCheat) == 0) ue.W(e + Offsets.StatData_AppliedCheat, (byte)1);
+            _frozen[key] = target;
+        }
+        else
+        {
+            ue.W(e + Offsets.StatData_AppliedCheat, (byte)0);
+            ue.W(e + Offsets.StatData_ValueForCheat, 0);
+            if (value < held) ue.W(e + Offsets.StatData_Value, held); // leave the gauge where it was held
+            _frozen.Remove(key);
+        }
     }
 
     /// <summary>Turns a code patch on or off, finding it the first time it's needed.</summary>
@@ -475,17 +503,42 @@ public sealed class GameConnection : IDisposable
         if (_player == 0) { Message?.Invoke("Load a save first."); return; }
         var gt = Gt();
         if (gt is null) { Message?.Invoke("Quitout isn't available: " + _gameThreadInfo); return; }
-        // 1) The settings menu's own "Return to title" callback, when the menu widget is alive.
-        var widget = _ue!.FindInstances("UIW_Setting_C").FirstOrDefault();
-        var fn = widget != 0 ? gt.Function("UIW_Setting_C", "CallbackGoTitle") : 0;
-        if (widget != 0 && fn != 0 && gt.Call(widget, fn) is not null) { Message?.Invoke("Quitting to the title screen..."); return; }
-
-        // 2) Otherwise the game instance's native "end play" step (ULGameInstance::MainProcess_PlayExit).
-        var instance = _ue.FindInstances("LGameInstance").FirstOrDefault();
-        var exit = instance != 0 ? gt.Function("LGameInstance", "MainProcess_PlayExit") : 0;
-        if (instance == 0 || exit == 0) { Message?.Invoke("Quitout: the game's quit function wasn't found."); return; }
-        Message?.Invoke(gt.Call(instance, exit) is not null ? "Quitting to the title screen..." : "Quitout failed: " + gt.LastError);
+        // The options menu's own "Return to title" callback (UIW_Setting_C::CallbackGoTitle), the same path as
+        // the in-game menu. 1.0.16 fell back to ULGameInstance::MainProcess_PlayExit, which left the player unable to
+        // run or lock on (JeanSansTerre): never call that.
+        var ue = _ue!;
+        var widget = ue.FindInstances("UIW_Setting_C").FirstOrDefault();
+        if (widget == 0) widget = CreateWidget(gt, "UIW_Setting_C");
+        var fn = gt.Function("UIW_Setting_C", "CallbackGoTitle");
+        if (widget == 0 || fn == 0) { Message?.Invoke("Quitout: open the game's Options menu once, close it, then try again."); return; }
+        Message?.Invoke(gt.Call(widget, fn) is not null ? "Quitting to the title screen..." : "Quitout failed: " + gt.LastError);
     });
+
+    /// <summary>Creates a widget of a loaded widget blueprint class (UWidgetBlueprintLibrary::Create), without showing it.</summary>
+    private ulong CreateWidget(GameThread gt, string className)
+    {
+        var ue = _ue!;
+        ulong cls = 0, lib = 0;
+        foreach (var o in ue.Objects())
+        {
+            var n = ue.ObjName(o);
+            if (cls == 0 && n == className && ue.ObjName(ue.ClassOf(o)) == "WidgetBlueprintGeneratedClass") cls = o;
+            else if (lib == 0 && n == "Default__WidgetBlueprintLibrary") lib = o;
+            if (cls != 0 && lib != 0) break;
+        }
+        var create = gt.Function("WidgetBlueprintLibrary", "Create");
+        var pc = ue.FindInstances("PlayerController").FirstOrDefault();
+        if (cls == 0 || lib == 0 || create == 0 || pc == 0) return 0;
+        var ret = gt.Parameters(create).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        if (ret is null) return 0;
+        var r = gt.Call(lib, create, (b, p) =>
+        {
+            BitConverter.TryWriteBytes(b.AsSpan(p("WorldContextObject").Offset), _player);
+            BitConverter.TryWriteBytes(b.AsSpan(p("WidgetType").Offset), cls);
+            BitConverter.TryWriteBytes(b.AsSpan(p("OwningPlayer").Offset), pc);
+        });
+        return r is null ? 0 : BitConverter.ToUInt64(r, ret.Offset);
+    }
 
     // ---------- Commands (queue with Enqueue) ----------
 

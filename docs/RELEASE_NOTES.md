@@ -1,8 +1,7 @@
-Test build: Infinite Items, Infinite Poise, One-Shot Kill.
+Test build: Quitout fix, steady stamina and Fable.
 
-- Infinite Items: using an item doesn't lower its count (picking items up still works).
-- Infinite Poise: your poise is refilled as soon as it drops.
-- One-Shot Kill: any hit kills any enemy. Bosses: No Death still keeps a boss at 1 HP.
-- All the Infinite toggles are now grouped together on the Cheats tab.
+- Quitout: removed the fallback that left your character unable to run or lock on. Quitout now always uses the Options menu's own "Return to title", creating that menu in the background if needed.
+- Infinite Stamina, Legion and Poise: the gauge no longer drops and refills (no more flicker). They use the game's own per-stat cheat switch, like No Damage.
+- Infinite Fable: the gauge never goes down but no longer jumps to a value the HUD can't show. It holds the highest level you reached and can still fill up.
 
-Earlier in this round: Infinite Stamina, Fable, Legion and Durability, the ergo box, and a Quitout that works without opening the menu first.
+Also in this round: Infinite Items, Infinite Poise, One-Shot Kill.
