@@ -8,10 +8,11 @@ public sealed class SpinValue : ViewModelBase
 {
     private readonly Func<int> _step;
     private readonly Action<long> _apply;
-    private readonly long _min, _max;
+    private readonly long _min;
+    private readonly Func<long> _max;
     private string _edit = "";
 
-    public SpinValue(Func<int> step, Action<long> apply, long min, long max, Func<bool> canApply)
+    public SpinValue(Func<int> step, Action<long> apply, long min, Func<long> max, Func<bool> canApply)
     {
         _step = step; _apply = apply; _min = min; _max = max;
         UpCommand = new RelayCommand(() => Step(+1));
@@ -33,7 +34,7 @@ public sealed class SpinValue : ViewModelBase
     public void Step(int sign)
     {
         if (!SetCommand.CanExecute(null)) return;
-        var v = Math.Clamp(Current() + sign * (long)_step(), _min, _max);
+        var v = Math.Clamp(Current() + sign * (long)_step(), _min, Math.Max(_min, _max()));
         Edit = v.ToString();
         Editing = false;
         _lastStep = DateTime.UtcNow;
@@ -43,7 +44,7 @@ public sealed class SpinValue : ViewModelBase
     /// <summary>Sends the number to the game (if it can take it) and goes back to showing the live value.</summary>
     public void Apply()
     {
-        if (Editing && SetCommand.CanExecute(null) && Edit.Any(char.IsDigit)) _apply(Math.Clamp(Current(), _min, _max));
+        if (Editing && SetCommand.CanExecute(null) && Edit.Any(char.IsDigit)) _apply(Math.Clamp(Current(), _min, Math.Max(_min, _max())));
         Editing = false;
     }
 

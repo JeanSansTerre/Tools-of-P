@@ -809,9 +809,9 @@ public sealed class GameConnection : IDisposable
         {
             // Lift the cheat switch for the refill so the game and its HP bar see a normal heal; the next worker
             // step puts No Damage back, frozen at full HP.
+            // Only lift the switch: if HP were already written to full, the game's heal below would do nothing and
+            // the HP bar would never hear about it (JeanSansTerre, 1.0.35).
             _ue.W(he + Offsets.StatData_AppliedCheat, (byte)0);
-            _ue.W(he + Offsets.StatData_ValueForCheat, hpMax);
-            _ue.W(he + Offsets.StatData_Value, hpMax);
         }
         _redrawHpAt = DateTime.UtcNow.AddMilliseconds(400); // redraw once more: the first redraw sometimes doesn't stick (JeanSansTerre, 1.0.25)
         var gt = Gt();
@@ -992,13 +992,16 @@ public sealed class GameConnection : IDisposable
             ue.W(e + Offsets.StatData_AppliedCheat, (byte)0);
             ue.W(e + Offsets.StatData_ValueForCheat, v);
         }
-        // Through the game first (ULStatComponent::RecoveryStat, the same path as a heal), so the HP bar follows.
-        var cur = ue.R<int>(e + Offsets.StatData_Value);
+        // The HP bar only follows the game's own heal (a written value or a delegate broadcast doesn't move it), so
+        // set HP to one below the target and heal 1 through ULStatComponent::RecoveryStat.
         var gt = Gt();
         var comp = ue.P(_player + Offsets.Character_StatComponent);
         var fn = gt?.Function("LStatComponent", "RecoveryStat") ?? 0;
-        if (gt is not null && fn != 0 && comp != 0 && v != cur)
-            gt.Call(comp, fn, (b, p) => { b[p("StatType").Offset] = (byte)Stat.Hp; BitConverter.TryWriteBytes(b.AsSpan(p("Amount").Offset), v - cur); });
+        if (gt is not null && fn != 0 && comp != 0 && v >= 2)
+        {
+            ue.W(e + Offsets.StatData_Value, v - 1);
+            gt.Call(comp, fn, (b, p) => { b[p("StatType").Offset] = (byte)Stat.Hp; BitConverter.TryWriteBytes(b.AsSpan(p("Amount").Offset), 1); });
+        }
         if (ue.R<int>(e + Offsets.StatData_Value) != v) ue.W(e + Offsets.StatData_Value, v); // e.g. if a negative amount was ignored
         RedrawHpBar(_player);
         _redrawHpAt = DateTime.UtcNow.AddMilliseconds(400);

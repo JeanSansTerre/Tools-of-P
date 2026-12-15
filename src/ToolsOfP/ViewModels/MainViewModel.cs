@@ -34,8 +34,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         QuitoutCommand = new RelayCommand(() => _game.Quitout(), () => InGame);
         AddErgoCommand = new RelayCommand(() => _game.AddErgo(Settings.ErgoAmount), () => InGame);
         SubErgoCommand = new RelayCommand(() => _game.AddErgo(-Settings.ErgoAmount), () => InGame);
-        Ergo = new SpinValue(() => Settings.ErgoAmount, v => _game.SetErgo((int)v), 0, 999_999_999, () => InGame);
-        Hp = new SpinValue(() => Settings.HpStep, v => _game.SetPlayerHp((int)v), 1, 999_999, () => InGame);
+        Ergo = new SpinValue(() => Settings.ErgoAmount, v => _game.SetErgo((int)v), 0, () => 999_999_999, () => InGame);
+        Hp = new SpinValue(() => Settings.HpStep, v => _game.SetPlayerHp((int)v), 1, () => _game.Snapshot.HpMax > 0 ? _game.Snapshot.HpMax : 999_999, () => InGame);
         DisableAllCommand = new RelayCommand(DisableAll);
         RecordActionsCommand = new RelayCommand(() => _game.RecordActions(), () => InGame);
         RepairWeaponCommand = new RelayCommand(() => _game.RepairWeapon(true), () => InGame);
