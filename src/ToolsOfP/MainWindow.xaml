@@ -112,7 +112,7 @@
                         <CheckBox Content="Infinite Items" IsChecked="{Binding InfiniteItems}" Margin="0,0,0,4"
                                   ToolTip="Using an item doesn't lower its count. Picking items up still works."/>
                         <CheckBox Content="Infinite Poise" IsChecked="{Binding InfinitePoise}" Margin="0,0,0,10"
-                                  ToolTip="Your poise is refilled as soon as it drops."/>
+                                  ToolTip="Enemy hits still deal damage but never stagger you or interrupt what you're doing."/>
 
                         <TextBlock Text="Everyone" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
                         <CheckBox Content="All: No Death" IsChecked="{Binding AllNoDeath}" Margin="0,0,0,4"

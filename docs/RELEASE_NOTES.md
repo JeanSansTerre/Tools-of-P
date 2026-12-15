@@ -1,4 +1,3 @@
-Test build: No Roll fix, Repair uses the game's own full restore.
+Test build: Infinite Poise no longer lets hits interrupt you.
 
-- No Roll: 1.0.42 hooked the wrong game function (your ToolsOfP-noroll.txt showed it). This build finds the right one, so the roll shouldn't start at all and no stamina is used. It still writes ToolsOfP-noroll.txt the first time you turn it on.
-- Repair: also runs the game's own full weapon restore (the one used when resting), which should stop the first hit from bouncing off.
+- Infinite Poise: now also makes your character immune to the game's hit reactions (flinch, knockback, knockdown, stagger). Hits still land and deal damage, but whatever you're doing keeps going. Grabs are not blocked.

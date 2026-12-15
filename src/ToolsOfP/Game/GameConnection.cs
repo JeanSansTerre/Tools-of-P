@@ -533,7 +533,12 @@ public sealed class GameConnection : IDisposable
     }
 
     // Infinite Poise: refilling the poise stat alone didn't stop staggers (JeanSansTerre, 1.0.18).
-    private readonly StateCheat _superArmor = new("Infinite Poise", "ActionState_SuperArmor", "ActionState_Immune_Tough");
+    private readonly StateCheat _superArmor = new("Infinite Poise",
+        "ActionState_SuperArmor", "ActionState_Immune_Tough",
+        // The hit reactions themselves (flinch, knockback, knockdown, stamp, stagger), so an attack still lands and
+        // deals damage but doesn't interrupt what you're doing (JeanSansTerre, 1.0.43). Grabs are left alone.
+        "ActionState_Immune_HitActionDMGStand", "ActionState_Immune_HitActionKnockBack",
+        "ActionState_Immune_HitActionDownAwayUp", "ActionState_Immune_HitActionDownDragStamp", "ActionState_Immune_Groggy");
     private IEnumerable<StateCheat> StateCheats => new[] { _superArmor };
 
     private CommandBlock? _cmdBlock;
