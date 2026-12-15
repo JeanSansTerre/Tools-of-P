@@ -10,7 +10,12 @@ public sealed record BossSnapshot(ulong Address, string Name, int Hp, int HpMax)
 public sealed record GameSnapshot(
     bool Attached, string Status, string Detail,
     bool InGame, int Hp, int HpMax, int Stamina, int StaminaMax, int Ergo, int HpCheatValue, bool HpCheatFlag,
-    IReadOnlyList<BossSnapshot> Bosses);
+    IReadOnlyList<BossSnapshot> Bosses)
+{
+    public int Level { get; init; }
+    /// <summary>Character (levelled) value of each ELFirstStat, indexed by the enum; -1 = unknown.</summary>
+    public int[] FirstStats { get; init; } = Array.Empty<int>();
+}
 
 /// <summary>
 /// Finds Lies of P from any PC store (every build's exe is named LOP-&lt;platform&gt;-Shipping), attaches,
@@ -252,7 +257,11 @@ public sealed class GameConnection : IDisposable
             ue.R<int>(ErgoAddress()),
             he != 0 ? ue.R<int>(he + Offsets.StatData_ValueForCheat) : 0,
             he != 0 && ue.R<byte>(he + Offsets.StatData_AppliedCheat) != 0,
-            bosses);
+            bosses)
+        {
+            Level = _ue!.R<int>(SaveAddress() + Offsets.SaveGame_Level),
+            FirstStats = Enumerable.Range(0, 8).Select(i => FirstStatEntry((FirstStat)i) is var e and not 0 ? ue.R<int>(e + Offsets.FirstStat_Character) : -1).ToArray(),
+        };
     }
 
     // ---------- Game data helpers (worker thread only) ----------
@@ -275,6 +284,36 @@ public sealed class GameConnection : IDisposable
     }
 
     private int StatValue(ulong character, Stat stat) => StatAddress(character, stat) is var a and not 0 ? _ue!.R<int>(a) : -1;
+
+    private ulong SaveAddress() => _ue!.P(_player + Offsets.PC_PlayingGameData);
+
+    /// <summary>The player's FLFirstStatData entry for a stat, or 0.</summary>
+    private ulong FirstStatEntry(FirstStat stat)
+    {
+        if (_player == 0 || stat == 0) return 0;
+        var ue = _ue!;
+        var data = ue.P(_player + Offsets.PC_FirstStatDataList);
+        var count = ue.R<int>(_player + Offsets.PC_FirstStatDataList + 8);
+        for (var i = 0; data != 0 && i < Math.Min(count, 16); i++)
+        {
+            var e = data + (ulong)(i * Offsets.FirstStat_Size);
+            if (ue.R<byte>(e) == (byte)stat) return e;
+        }
+        return 0;
+    }
+
+    /// <summary>The save data's copy of a stat (FirstStatSimpleList entry's value address), or 0.</summary>
+    private ulong SavedFirstStat(FirstStat stat)
+    {
+        var save = SaveAddress();
+        if (save == 0) return 0;
+        var ue = _ue!;
+        var data = ue.P(save + Offsets.SaveGame_FirstStats);
+        var count = ue.R<int>(save + Offsets.SaveGame_FirstStats + 8);
+        for (var i = 0; data != 0 && i < Math.Min(count, 16); i++)
+            if (ue.R<byte>(data + (ulong)(i * 8)) == (byte)stat) return data + (ulong)(i * 8) + 4;
+        return 0;
+    }
 
     private ulong ErgoAddress() => _ue!.P(_player + Offsets.PC_PlayingGameData) is var s and not 0 ? s + Offsets.SaveGame_Ergo : 0;
 
@@ -877,6 +916,75 @@ public sealed class GameConnection : IDisposable
         RedrawHpBar(_player);
         _redrawHpAt = DateTime.UtcNow.AddMilliseconds(400);
         Message?.Invoke(v == value ? $"HP set to {v}." : $"HP set to {v} (max {max}).");
+    });
+
+    /// <summary>
+    /// Sets a level-up stat. First through the game: the level-up screen tells the player about each change by
+    /// broadcasting ULEventDispatcherSystem::UIChangeFirstStat(stat, change). If the stat didn't move, the values are
+    /// written directly (the level, the character's list and the save's list). The level follows the change.
+    /// </summary>
+    public void SetFirstStat(FirstStat stat, int value) => Enqueue(() =>
+    {
+        var e = FirstStatEntry(stat);
+        var save = SaveAddress();
+        if (e == 0 || save == 0) { Message?.Invoke("Load a save first."); return; }
+        var ue = _ue!;
+        var cur = ue.R<int>(e + Offsets.FirstStat_Character);
+        value = Math.Clamp(value, 1, 99);
+        var delta = value - cur;
+        if (delta == 0) return;
+        var level = ue.R<int>(save + Offsets.SaveGame_Level);
+
+        var how = "game";
+        var gt = Gt();
+        var bc = Broadcast();
+        var dispatcher = ue.FindInstances("LEventDispatcherSystem").FirstOrDefault();
+        if (gt is not null && bc != 0 && dispatcher != 0)
+        {
+            var p = new byte[8];
+            p[0] = (byte)stat;
+            BitConverter.TryWriteBytes(p.AsSpan(4), delta);
+            gt.RawCall(bc, dispatcher + Offsets.EventDispatcher_UIChangeFirstStat, p, rdxIsParams: true);
+        }
+        if (ue.R<int>(e + Offsets.FirstStat_Character) != value)
+        {
+            how = "direct";
+            ue.W(e + Offsets.FirstStat_Character, value);
+            ue.W(e + Offsets.FirstStat_Total, ue.R<int>(e + Offsets.FirstStat_Total) + delta);
+            if (SavedFirstStat(stat) is var sv and not 0) ue.W(sv, value);
+        }
+        if (ue.R<int>(save + Offsets.SaveGame_Level) == level) ue.W(save + Offsets.SaveGame_Level, Math.Max(1, level + delta));
+        Message?.Invoke($"{stat} set to {value} ({how}).");
+    });
+
+    /// <summary>Repairs (full durability) or breaks (0) the weapon in your hands, through ULWeaponItem's own functions.</summary>
+    public void RepairWeapon(bool repair) => Enqueue(() =>
+    {
+        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        if (!repair && InfiniteDurability) { Message?.Invoke("Turn Infinite Durability off to break your weapon."); return; }
+        var gt = Gt();
+        if (gt is null) { Message?.Invoke("Weapons: " + _gameThreadInfo); return; }
+        var ue = _ue!;
+        var onHand = gt.Function("LWeaponItem", "IsOnHand");
+        var fn = repair ? gt.Function("LWeaponItem", "RestoreSharpness") : gt.Function("LWeaponItem", "SetSharpnessPoint");
+        var ret = onHand == 0 ? null : gt.Parameters(onHand).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        if (fn == 0 || ret is null) { Message?.Invoke("Weapons: the game's durability functions weren't found."); return; }
+        var done = 0;
+        foreach (var w in ue.FindInstances("LWeaponItem"))
+        {
+            var r = gt.Call(w, onHand);
+            if (r is null || r[ret.Offset] == 0) continue;
+            var before = ue.R<int>(w + Offsets.WeaponItem_SharpnessPoint);
+            if (repair)
+                gt.Call(w, fn, (b, p) => { BitConverter.TryWriteBytes(b.AsSpan(p("InPoint").Offset), 1_000_000); b[p("IsGrinding").Offset] = 0; });
+            else
+                gt.Call(w, fn, (b, p) => { BitConverter.TryWriteBytes(b.AsSpan(p("InSharpnessPoint").Offset), 0); b[p("IsGrinding").Offset] = 0; });
+            var after = ue.R<int>(w + Offsets.WeaponItem_SharpnessPoint);
+            if (repair && after > 100_000) ue.W(w + Offsets.WeaponItem_SharpnessPoint, before); // the game didn't cap it: undo
+            else if (_durabilityHeld.ContainsKey(w)) _durabilityHeld[w] = after;
+            done++;
+        }
+        Message?.Invoke(done == 0 ? "No weapon in your hands." : repair ? "Weapon repaired." : "Weapon broken.");
     });
 
     public void SetPlayerHpPercent(int percent) => Enqueue(() =>

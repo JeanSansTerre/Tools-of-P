@@ -150,6 +150,51 @@
                 </ScrollViewer>
             </TabItem>
 
+            <TabItem Header="Character">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="12,10">
+                        <TextBlock Margin="0,0,0,6">
+                            <Run Text="Level" Foreground="{StaticResource Muted}"/> <Run Text="{Binding LevelText, Mode=OneWay}" FontWeight="SemiBold"/>
+                        </TextBlock>
+                        <TextBlock Text="Stats" Foreground="{StaticResource Accent}" Margin="0,0,0,6"
+                                   ToolTip="Arrows change a stat right away. Click a box to use the mouse wheel, or type a value and press Enter. Your level follows."/>
+                        <ItemsControl ItemsSource="{Binding Stats}" Margin="0,0,0,10">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,2,12,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="86"/>
+                                            <ColumnDefinition Width="76"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                                        <Grid Grid.Column="1">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                            <TextBox Text="{Binding Box, UpdateSourceTrigger=PropertyChanged}" MaxLength="2" Grid.RowSpan="2" PreviewMouseWheel="Stat_Wheel"
+                                                     GotKeyboardFocus="Stat_GotFocus" LostKeyboardFocus="Stat_LostFocus" PreviewKeyDown="Stat_KeyDown"
+                                                     Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"/>
+                                            <RepeatButton Grid.Column="1" Content="▲" Click="Stat_Up" Style="{StaticResource SpinButton}"/>
+                                            <RepeatButton Grid.Column="1" Grid.Row="1" Content="▼" Click="Stat_Down" Style="{StaticResource SpinButton}"/>
+                                        </Grid>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="Weapon" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <Button Content="Repair" Command="{Binding RepairWeaponCommand}" Margin="0,0,6,0" MinWidth="80"
+                                    ToolTip="Restores the durability of the weapon in your hands."/>
+                            <Button Content="Break" Command="{Binding BreakWeaponCommand}" MinWidth="80"
+                                    ToolTip="Sets the durability of the weapon in your hands to 0."/>
+                        </WrapPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
             <TabItem Header="Bosses">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="12,10">

@@ -27,6 +27,14 @@ public static class Offsets
     // ULCharacterSaveGame::CharacterSaveData.AcquisitionSoul. ULGameDataSystem::GetCurrentErgo reads the
     // same save object, so this is the live ergo, not a copy.
     public const int SaveGame_Ergo = 0x60 + 0x44;
+    public const int SaveGame_Level = 0x60 + 0x40;              // FLCharacterSaveData::PlayerLevel
+    public const int SaveGame_FirstStats = 0x60 + 0x58;         // FLCharacterSaveData::FirstStatSimpleList (TArray<FLFirstStatSimpleData>, 8 bytes: type byte, int +4)
+
+    public const int PC_FirstStatDataList = 0x0FF8;             // ALPCCharacter::FirstStatDataList (TArray<FLFirstStatData>)
+    public const int FirstStat_Size = 0x18;                     // FLFirstStatData: StatType byte +0, DefaultStat +4, CharacterStat +8, EquipStat +C, BuffStat +10, TotalStat +14
+    public const int FirstStat_Character = 0x08;
+    public const int FirstStat_Total = 0x14;
+    public const int EventDispatcher_UIChangeFirstStat = 0x04A8; // ULEventDispatcherSystem::UIChangeFirstStat (multicast: ELFirstStat, int32 ChangeData)
 
     public const int WeaponItem_SharpnessPoint = 0x00DC;   // ULWeaponItem::SharpnessPoint (int, the durability gauge)
 
@@ -49,6 +57,12 @@ public enum Stat : byte
     PoiseMax = 76,      // E_TOUGH_POINT_MAX
     FablePerUnit = 132, // E_MAX_FRENZY_GAUGE_PER_UNIT
     FableUnits = 133,   // E_FRENZY_UNIT_COUNT
+}
+
+/// <summary>ELFirstStat (the level-up stats).</summary>
+public enum FirstStat : byte
+{
+    Vitality = 1, Vigor = 2, Tenacity = 3, Capacity = 4, Motivity = 5, Technique = 6, Advance = 7,
 }
 
 /// <summary>ENPCGradeType.</summary>

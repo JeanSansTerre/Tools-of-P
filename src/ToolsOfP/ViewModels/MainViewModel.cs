@@ -37,6 +37,14 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         Ergo = new SpinValue(() => Settings.ErgoAmount, v => _game.SetErgo((int)v), 0, 999_999_999, () => InGame);
         Hp = new SpinValue(() => Settings.HpStep, v => _game.SetPlayerHp((int)v), 1, 999_999, () => InGame);
         DisableAllCommand = new RelayCommand(DisableAll);
+        RepairWeaponCommand = new RelayCommand(() => _game.RepairWeapon(true), () => InGame);
+        BreakWeaponCommand = new RelayCommand(() => _game.RepairWeapon(false), () => InGame);
+        Stats = new[]
+        {
+            new StatRow("Vitality", FirstStat.Vitality), new StatRow("Vigor", FirstStat.Vigor),
+            new StatRow("Capacity", FirstStat.Capacity), new StatRow("Motivity", FirstStat.Motivity),
+            new StatRow("Technique", FirstStat.Technique), new StatRow("Advance", FirstStat.Advance),
+        };
         PlayerHpCommand = new RelayCommand(() => _game.RefillHp(), () => InGame);
         BossHpCommand = new RelayCommand(p => _game.SetBossHpPercent(int.Parse((string)p!)), _ => InGame);
         RecordHotkeyCommand = new RelayCommand(p => StartRecording(p as HotkeyActionViewModel));
@@ -110,6 +118,33 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public SpinValue Ergo { get; private set; } = null!;
     public SpinValue Hp { get; private set; } = null!;
     public RelayCommand DisableAllCommand { get; }
+    public RelayCommand RepairWeaponCommand { get; }
+    public RelayCommand BreakWeaponCommand { get; }
+
+    public IReadOnlyList<StatRow> Stats { get; }
+    private string _levelText = "-";
+    public string LevelText { get => _levelText; private set => Set(ref _levelText, value); }
+
+    /// <summary>Arrow or wheel on a stat: changes it in the game right away.</summary>
+    public void StepStat(StatRow row, int delta)
+    {
+        if (!InGame || row.Value < 0) { LastAction = "Load a save first."; return; }
+        row.Value = Math.Clamp(row.Value + delta, 1, 99);
+        row.Box = row.Value.ToString();
+        row.LastStep = DateTime.UtcNow;
+        _game.SetFirstStat(row.Stat, row.Value);
+    }
+
+    /// <summary>Enter in a stat box.</summary>
+    public void ApplyStatBox(StatRow row)
+    {
+        row.Editing = false;
+        if (!int.TryParse(row.Box.Trim(), out var v)) return;
+        row.Value = Math.Clamp(v, 1, 99);
+        row.Box = row.Value.ToString();
+        row.LastStep = DateTime.UtcNow;
+        _game.SetFirstStat(row.Stat, row.Value);
+    }
 
     public int HpStep
     {
@@ -247,6 +282,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             HpText = StaminaText = ErgoText = "-";
             Ergo.Show(null);
             Hp.Show(null);
+            LevelText = "-";
+            foreach (var r in Stats) { r.Value = -1; if (!r.Editing) r.Box = ""; }
             BossText = "No boss nearby";
             return;
         }
@@ -255,6 +292,13 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         ErgoText = s.Ergo.ToString("N0");
         Ergo.Show(s.Ergo);
         Hp.Show(s.Hp);
+        LevelText = s.Level > 0 ? s.Level.ToString() : "-";
+        foreach (var r in Stats)
+        {
+            if (r.Editing || DateTime.UtcNow - r.LastStep < TimeSpan.FromMilliseconds(800)) continue;
+            r.Value = (int)r.Stat < s.FirstStats.Length ? s.FirstStats[(int)r.Stat] : -1;
+            r.Box = r.Value >= 0 ? r.Value.ToString() : "";
+        }
         BossText = s.Bosses.Count == 0 ? "No boss nearby"
             : string.Join("\n", s.Bosses.Select(b => $"{b.Name}: {b.Hp} / {b.HpMax}"));
     }
