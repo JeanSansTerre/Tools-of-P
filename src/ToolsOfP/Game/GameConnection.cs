@@ -217,6 +217,12 @@ public sealed class GameConnection : IDisposable
         HoldDurability(InfiniteDurability && _player != 0, now);
         Detour(InfiniteItems, "Infinite Items", ItemsDetour);
 
+        if (_redrawHpAt != default && now >= _redrawHpAt)
+        {
+            _redrawHpAt = default;
+            if (_player != 0) RedrawHpBar(_player);
+        }
+
         if (now >= _nextSnapshot)
         {
             _nextSnapshot = now.AddMilliseconds(200);
@@ -377,6 +383,7 @@ public sealed class GameConnection : IDisposable
         }
     }
 
+    private DateTime _redrawHpAt;
     private bool _aiDisabled;
     private ulong _aiPlayer;
 
@@ -616,6 +623,7 @@ public sealed class GameConnection : IDisposable
             _ue.W(he + Offsets.StatData_ValueForCheat, hpMax);
             _ue.W(he + Offsets.StatData_Value, hpMax);
         }
+        _redrawHpAt = DateTime.UtcNow.AddMilliseconds(400); // redraw once more: the first redraw sometimes doesn't stick (JeanSansTerre, 1.0.25)
         var gt = Gt();
         var comp = _ue!.P(_player + Offsets.Character_StatComponent);
         var fn = gt?.Function("LStatComponent", "RecoveryMaxStat") ?? 0;
