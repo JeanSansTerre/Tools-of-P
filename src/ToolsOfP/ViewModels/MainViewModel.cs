@@ -41,11 +41,11 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         HotkeyActions = new List<HotkeyActionViewModel>
         {
-            new("Toggle.NoDamage", "No Damage (on / off)", () => NoDamage = !NoDamage),
-            new("Toggle.NoDeath", "No Death (on / off)", () => NoDeath = !NoDeath),
-            new("Toggle.GodMode", "Keep HP full (on / off)", () => GodMode = !GodMode),
-            new("Toggle.BossesNoDamage", "Bosses: No Damage (on / off)", () => BossesNoDamage = !BossesNoDamage),
-            new("Toggle.BossesCantDie", "Bosses: No Death (on / off)", () => BossesCantDie = !BossesCantDie),
+            new("Toggle.NoDamage", "No Damage", () => NoDamage = !NoDamage),
+            new("Toggle.NoDeath", "No Death", () => NoDeath = !NoDeath),
+            new("Toggle.GodMode", "Keep HP full", () => GodMode = !GodMode),
+            new("Toggle.BossesNoDamage", "Bosses: No Damage", () => BossesNoDamage = !BossesNoDamage),
+            new("Toggle.BossesCantDie", "Bosses: No Death", () => BossesCantDie = !BossesCantDie),
             new("AddErgo", "Add ergo", () => _game.AddErgo(Settings.ErgoAmount)),
             new("PlayerHp.100", "Refill your HP", () => _game.RefillHp()),
             new("BossHp.100", "Boss HP: full", () => _game.SetBossHpPercent(100)),
