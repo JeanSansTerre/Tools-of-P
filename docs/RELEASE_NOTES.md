@@ -1,4 +1,6 @@
-Test build: Infinite Durability third try, Quitout report.
+Test build: Infinite Poise, Refill HP with No Damage.
 
-- Infinite Durability: on top of the two code patches, the tool now holds every weapon's durability at its highest value since you turned it on. Grinding still raises it.
-- Quitout: the first time you press it, the tool writes ToolsOfP-quitout.txt next to the exe. It lists what the game's "Return to title" code calls, so the next build can call the right thing.
+- Infinite Poise: now also gives you the game's own super-armor state, so hits shouldn't stagger you.
+- Refill HP now works while No Damage is on.
+- Infinite Durability (from 1.0.20): holds every weapon's durability at its highest value since you turned it on.
+- Quitout (from 1.0.20): the first press writes ToolsOfP-quitout.txt next to the exe.

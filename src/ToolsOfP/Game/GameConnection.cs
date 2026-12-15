@@ -140,6 +140,9 @@ public sealed class GameConnection : IDisposable
         _frozen.Clear();
         _durabilityHeld.Clear();
         _weapons = new();
+        _armorOn = 0;
+        _armorStates = null;
+        _armorFailed = false;
         _memory = null;
         _ue = null;
         ProcessId = 0;
@@ -197,6 +200,7 @@ public sealed class GameConnection : IDisposable
             Freeze(_player, Stat.Fable, Stat.FableMax, InfiniteFable && settled, highWater: true);
             Freeze(_player, Stat.Legion, Stat.LegionMax, InfiniteLegion && settled);
             Freeze(_player, Stat.Poise, Stat.PoiseMax, InfinitePoise && settled);
+            ApplySuperArmor(InfinitePoise && settled ? _player : 0, now);
         }
         else _patch?.SetOneShotKill(false, 0);
 
@@ -366,6 +370,56 @@ public sealed class GameConnection : IDisposable
         }
     }
 
+    private ulong _armorOn;            // player the super-armor states were added to
+    private DateTime _nextArmor;
+    private List<byte[]>? _armorStates;  // FNames of the game's SuperArmor and Immune_Tough action states
+    private bool _armorFailed;
+
+    /// <summary>
+    /// Infinite Poise: refilling the poise stat alone didn't stop staggers (JeanSansTerre, 1.0.18). The game has action
+    /// states for that (ULActionState::ActionState_SuperArmor, ActionState_Immune_Tough); add them to the player's
+    /// ULActMgrComponent and re-add them every 2 s in case an action removes them.
+    /// </summary>
+    private void ApplySuperArmor(ulong want, DateTime now)
+    {
+        if (want == _armorOn && (want == 0 || now < _nextArmor)) return;
+        if (_armorFailed && want != 0) return;
+        var gt = Gt();
+        if (gt is null) return;
+        var ue = _ue!;
+        if (_armorStates is null && want != 0)
+        {
+            var cdo = ue.FindInstancesIncludingDefaults("LActionState").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
+            var states = new List<byte[]>();
+            foreach (var name in new[] { "ActionState_SuperArmor", "ActionState_Immune_Tough" })
+            {
+                var fn = gt.Function("LActionState", name);
+                var ret = fn == 0 ? null : gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+                var r = cdo == 0 || ret is null ? null : gt.Call(cdo, fn);
+                if (r is not null) states.Add(r.AsSpan(ret!.Offset, 8).ToArray());
+            }
+            if (states.Count == 0) { _armorFailed = true; Message?.Invoke("Infinite Poise: the game's super-armor state wasn't found."); return; }
+            _armorStates = states;
+        }
+        if (_armorOn != 0 && _armorOn != want && _armorOn == _player) StateCall(gt, _armorOn, "RemoveActionState"); // never call into a freed character
+        if (want != 0) StateCall(gt, want, "AddActionState");
+        _armorOn = want;
+        _nextArmor = now.AddSeconds(2);
+    }
+
+    private void StateCall(GameThread gt, ulong character, string function)
+    {
+        var mgr = _ue!.P(character + Offsets.Character_ActMgrComponent);
+        var fn = gt.Function("LActMgrComponent", function);
+        if (mgr == 0 || fn == 0 || _armorStates is null) return;
+        foreach (var state in _armorStates)
+            gt.Call(mgr, fn, (buf, p) =>
+            {
+                state.CopyTo(buf, p("State").Offset);
+                BitConverter.TryWriteBytes(buf.AsSpan(p("Instigator").Offset), character);
+            });
+    }
+
     private readonly Dictionary<ulong, int> _durabilityHeld = new();
     private List<ulong> _weapons = new();
     private DateTime _nextWeaponSearch;
@@ -500,6 +554,14 @@ public sealed class GameConnection : IDisposable
     public void RefillHp() => Enqueue(() =>
     {
         if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        // With No Damage (or the No Death fallback) the game shows the cheat value: refill that too (JeanSansTerre, 1.0.20).
+        var he = StatEntry(_player, Stat.Hp);
+        var hpMax = StatValue(_player, Stat.HpMax);
+        if (he != 0 && hpMax > 0 && _ue!.R<byte>(he + Offsets.StatData_AppliedCheat) != 0)
+        {
+            _ue.W(he + Offsets.StatData_ValueForCheat, hpMax);
+            _ue.W(he + Offsets.StatData_Value, hpMax);
+        }
         var gt = Gt();
         var comp = _ue!.P(_player + Offsets.Character_StatComponent);
         var fn = gt?.Function("LStatComponent", "RecoveryMaxStat") ?? 0;
