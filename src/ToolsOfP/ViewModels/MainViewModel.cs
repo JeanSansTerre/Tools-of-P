@@ -141,7 +141,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public void StepStat(StatRow row, int delta)
     {
         if (!InGame || row.Value < 0) { LastAction = "Load a save first."; return; }
-        row.Value = Math.Clamp(row.Value + delta, 1, 99);
+        row.Value = Math.Clamp(row.Value + delta, row.Min, 99);
         row.Box = row.Value.ToString();
         row.LastStep = DateTime.UtcNow;
         row.Debounce(() => { row.LastStep = DateTime.UtcNow; _game.SetFirstStat(row.Stat, row.Value); });
@@ -152,7 +152,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         row.Editing = false;
         if (!int.TryParse(row.Box.Trim(), out var v)) return;
-        row.Value = Math.Clamp(v, 1, 99);
+        row.Value = Math.Clamp(v, row.Min, 99);
         row.Box = row.Value.ToString();
         row.LastStep = DateTime.UtcNow;
         _game.SetFirstStat(row.Stat, row.Value);
@@ -334,6 +334,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             if (r.Editing || r.Pending || DateTime.UtcNow - r.LastStep < TimeSpan.FromMilliseconds(800)) continue;
             r.Value = (int)r.Stat < s.FirstStats.Length ? s.FirstStats[(int)r.Stat] : -1;
+            r.Min = (int)r.Stat < s.FirstStatMins.Length ? s.FirstStatMins[(int)r.Stat] : 1;
             r.Box = r.Value >= 0 ? r.Value.ToString() : "";
         }
         BossText = s.Bosses.Count == 0 ? "No boss nearby"

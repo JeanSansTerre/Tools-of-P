@@ -12,6 +12,8 @@ public sealed class StatRow(string name, FirstStat stat) : ViewModelBase
     public string Box { get => _box; set => Set(ref _box, value); }
     public bool Editing { get; set; }
     public int Value { get; set; } = -1;
+    /// <summary>Starting class value: the box doesn't go below it.</summary>
+    public int Min { get; set; } = 1;
     public DateTime LastStep { get; set; }
 
     private System.Windows.Threading.DispatcherTimer? _settle;

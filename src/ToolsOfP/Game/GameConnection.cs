@@ -15,6 +15,8 @@ public sealed record GameSnapshot(
     public int Level { get; init; }
     /// <summary>Character (levelled) value of each ELFirstStat, indexed by the enum; -1 = unknown.</summary>
     public int[] FirstStats { get; init; } = Array.Empty<int>();
+    /// <summary>Lowest value of each ELFirstStat: the starting class value (DefaultStat); 1 = unknown.</summary>
+    public int[] FirstStatMins { get; init; } = Array.Empty<int>();
 }
 
 /// <summary>
@@ -283,6 +285,7 @@ public sealed class GameConnection : IDisposable
         {
             Level = _ue!.R<int>(SaveAddress() + Offsets.SaveGame_Level),
             FirstStats = Enumerable.Range(0, 8).Select(i => FirstStatValue((FirstStat)i)).ToArray(),
+            FirstStatMins = Enumerable.Range(0, 8).Select(i => FirstStatEntry((FirstStat)i) is var e and not 0 ? Math.Max(1, ue.R<int>(e + 4)) : 1).ToArray(),
         };
     }
 
