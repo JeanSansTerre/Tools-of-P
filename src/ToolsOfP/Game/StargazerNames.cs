@@ -58,6 +58,8 @@ public static class StargazerNames
         ["LD_CultureStreet_Opera_S"] = "Estella Opera House Entrance",
         ["LD_CultureStreet_Opera_BossRoom"] = "Estella Opera House Stage",
         ["LD_Arcade_S"] = "Lorenzini Arcade",
+        ["LD_ExhibitionHall_Plaza"] = "Grand Exhibition Gallery",
+        ["LD_ExhibitionHall_BossRoom"] = "Grand Exhibition Conference Room",
         ["LD_ExhibitionHall_Pieta"] = "Saintess of Mercy Statue",
         ["LD_Puppet_Grave_S"] = "Barren Swamp Entrance",
         ["LD_Puppet_Grave_Swamp"] = "Barren Swamp",
@@ -148,6 +150,7 @@ public static class StargazerNames
     {
         "LD_Station_BossRoom",
         "LD_OldTown_Bridge",
+        "LD_ExhibitionHall_Center", // same place as Plaza
     };
 
     public static bool IsTest(string code, string chapter) =>
