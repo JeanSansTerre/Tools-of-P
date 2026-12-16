@@ -306,6 +306,29 @@
                                 </Grid>
                             </DockPanel>
                         </TabItem>
+                        <TabItem Header="Custom">
+                            <DockPanel Margin="4,8">
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                                    <Button DockPanel.Dock="Right" Content="Save here" Command="{Binding SaveCustomCommand}" Margin="6,0,0,0" MinWidth="80"
+                                            ToolTip="Saves where your character stands now, under the name on the left."/>
+                                    <TextBox Text="{Binding CustomWarpName, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"
+                                             ToolTip="Name of the new spot. Left empty, it's called Spot 1, Spot 2..."/>
+                                </DockPanel>
+                                <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                                    <Button DockPanel.Dock="Left" Content="Warp" Command="{Binding WarpCustomCommand}" MinWidth="80"/>
+                                    <Button DockPanel.Dock="Right" Content="Delete" Command="{Binding DeleteCustomCommand}" Margin="6,0,0,0"/>
+                                    <ContentControl Style="{StaticResource Info}" Content="How it works" Margin="8,0,0,0"
+                                                    Tag="Double-click a spot to warp there. A spot only works in the area where you saved it: in another area, warp to a Stargazer there first."/>
+                                </DockPanel>
+                                <ListBox ItemsSource="{Binding CustomWarps}" SelectedItem="{Binding SelectedCustom}" MouseDoubleClick="CustomWarp_DoubleClick">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}" ToolTip="{Binding Level}"/>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
+                        </TabItem>
                     </TabControl>
                 </DockPanel>
             </TabItem>

@@ -84,6 +84,11 @@ public partial class MainWindow : Window
         if (_vm.WarpCommand.CanExecute(group)) _vm.WarpCommand.Execute(group);
     }
 
+    private void CustomWarp_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_vm.WarpCustomCommand.CanExecute(null)) _vm.WarpCustomCommand.Execute(null);
+    }
+
     private void Stat_Up(object sender, RoutedEventArgs e) { if (RowOf(sender) is { } r) _vm.StepStat(r, +1); }
     private void Stat_Down(object sender, RoutedEventArgs e) { if (RowOf(sender) is { } r) _vm.StepStat(r, -1); }
     // The wheel only changes a stat once its box is clicked, so scrolling the page doesn't level you up.

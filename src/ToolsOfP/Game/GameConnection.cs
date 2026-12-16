@@ -1208,6 +1208,62 @@ public sealed class GameConnection : IDisposable
         Message?.Invoke(r is null ? "Warp failed: " + gt.LastError : $"Warping to {warp.Name}...");
     });
 
+    private const ulong WorldCurrentLevelName = 0x104; // ULWorldSystem::CurrentLevelName (FName)
+
+    /// <summary>Reads where the player stands (location, yaw and level) to save it as a custom warp.</summary>
+    public void ReadCustomWarp(string name, Action<Settings.CustomWarp> done) => Enqueue(() =>
+    {
+        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        var gt = Gt();
+        if (gt is null) { Message?.Invoke("Warps: " + _gameThreadInfo); return; }
+        var ue = _ue!;
+        var world = ue.FindInstances("LWorldSystem").FirstOrDefault();
+        var getLoc = gt.Function("Actor", "K2_GetActorLocation");
+        var getRot = gt.Function("Actor", "K2_GetActorRotation");
+        var locRet = getLoc == 0 ? null : gt.Parameters(getLoc).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        var rotRet = getRot == 0 ? null : gt.Parameters(getRot).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        var l = locRet is null ? null : gt.Call(_player, getLoc);
+        var r = rotRet is null ? null : gt.Call(_player, getRot);
+        if (world == 0 || l is null) { Message?.Invoke("Couldn't read your position: " + gt.LastError); return; }
+        var w = new Settings.CustomWarp
+        {
+            Name = name,
+            Level = NameOf(ue.R<ulong>(world + WorldCurrentLevelName)),
+            X = BitConverter.ToSingle(l, locRet!.Offset),
+            Y = BitConverter.ToSingle(l, locRet.Offset + 4),
+            Z = BitConverter.ToSingle(l, locRet.Offset + 8),
+            Yaw = r is null ? 0 : BitConverter.ToSingle(r, rotRet!.Offset + 4), // FRotator: Pitch, Yaw, Roll
+        };
+        done(w);
+        Message?.Invoke($"Saved {name}.");
+    });
+
+    /// <summary>Moves the player to a saved spot (AActor::K2_TeleportTo). Only within the level the player is in.</summary>
+    public void WarpToCustom(Settings.CustomWarp warp) => Enqueue(() =>
+    {
+        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        var gt = Gt();
+        if (gt is null) { Message?.Invoke("Warps: " + _gameThreadInfo); return; }
+        var ue = _ue!;
+        var world = ue.FindInstances("LWorldSystem").FirstOrDefault();
+        var level = world == 0 ? "" : NameOf(ue.R<ulong>(world + WorldCurrentLevelName));
+        if (warp.Level.Length > 0 && level.Length > 0 && !level.Equals(warp.Level, StringComparison.OrdinalIgnoreCase))
+        {
+            Message?.Invoke($"{warp.Name} is in another area ({warp.Level}). Warp to a Stargazer there first.");
+            return;
+        }
+        var tp = gt.Function("Actor", "K2_TeleportTo");
+        var r = tp == 0 ? null : gt.Call(_player, tp, (b, p) =>
+        {
+            var loc = p("DestLocation").Offset;
+            BitConverter.TryWriteBytes(b.AsSpan(loc), warp.X);
+            BitConverter.TryWriteBytes(b.AsSpan(loc + 4), warp.Y);
+            BitConverter.TryWriteBytes(b.AsSpan(loc + 8), warp.Z);
+            BitConverter.TryWriteBytes(b.AsSpan(p("DestRotation").Offset + 4), warp.Yaw);
+        });
+        Message?.Invoke(r is null ? "Warp failed: " + gt.LastError : $"Warped to {warp.Name}.");
+    });
+
     /// <summary>
     /// Writes what a blueprint function's bytecode refers to (called functions, objects, names, strings), to see what
     /// the game really does in it. Returns the file name, or null if it couldn't be written.

@@ -12,6 +12,18 @@ public sealed class HotkeyBinding
     public bool Shift { get; set; }
 }
 
+/// <summary>A warp spot the user saved on the Warps > Custom tab.</summary>
+public sealed class CustomWarp
+{
+    public string Name { get; set; } = "";
+    /// <summary>The game's persistent level (ULWorldSystem::CurrentLevelName) the spot is in.</summary>
+    public string Level { get; set; } = "";
+    public float X { get; set; }
+    public float Y { get; set; }
+    public float Z { get; set; }
+    public float Yaw { get; set; }
+}
+
 public sealed class AppSettings
 {
     /// <summary>GitHub token for updates while the repo is private, encrypted for this Windows user (DPAPI).</summary>
@@ -33,6 +45,8 @@ public sealed class AppSettings
     public double? WindowTop { get; set; }
     public double? WindowWidth { get; set; }
     public double? WindowHeight { get; set; }
+
+    public List<CustomWarp> CustomWarps { get; set; } = new();
 
     /// <summary>Action id -> key. No defaults: the user picks every key.</summary>
     public Dictionary<string, HotkeyBinding> Hotkeys { get; set; } = new();

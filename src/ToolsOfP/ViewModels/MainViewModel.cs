@@ -60,6 +60,25 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _game.Message += m => App.Current?.Dispatcher.BeginInvoke(() => LastAction = m);
         _game.StargazersChanged += () => App.Current?.Dispatcher.BeginInvoke(RefreshWarpCategories);
         LoadWarpsCommand = new RelayCommand(() => _game.LoadStargazers(), () => InGame);
+        CustomWarps = new System.Collections.ObjectModel.ObservableCollection<CustomWarp>(Settings.CustomWarps);
+        SaveCustomCommand = new RelayCommand(() =>
+        {
+            var name = string.IsNullOrWhiteSpace(CustomWarpName) ? $"Spot {CustomWarps.Count + 1}" : CustomWarpName.Trim();
+            _game.ReadCustomWarp(name, w => App.Current?.Dispatcher.BeginInvoke(() =>
+            {
+                CustomWarps.Add(w);
+                SaveCustomWarps();
+                SelectedCustom = w;
+                CustomWarpName = "";
+            }));
+        }, () => InGame);
+        WarpCustomCommand = new RelayCommand(() => { if (SelectedCustom is { } w) _game.WarpToCustom(w); }, () => InGame && SelectedCustom is not null);
+        DeleteCustomCommand = new RelayCommand(() =>
+        {
+            if (SelectedCustom is not { } w) return;
+            CustomWarps.Remove(w);
+            SaveCustomWarps();
+        }, () => SelectedCustom is not null);
         WarpCommand = new RelayCommand(o => { if ((o as WarpGroup)?.Selected is { } w) _game.WarpToStargazer(w); }, o => InGame && (o as WarpGroup)?.Selected is not null);
 
         HotkeyActions = new List<HotkeyActionViewModel>
@@ -255,6 +274,25 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public WarpGroup MainWarps { get; } = new();
     public WarpGroup DlcWarps { get; } = new();
     public WarpGroup BossWarpGroup { get; } = new();
+
+    /// <summary>Warps > Custom: spots the user saved, kept in the settings file.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<CustomWarp> CustomWarps { get; }
+    private CustomWarp? _selectedCustom;
+    public CustomWarp? SelectedCustom
+    {
+        get => _selectedCustom;
+        set { if (Set(ref _selectedCustom, value)) System.Windows.Input.CommandManager.InvalidateRequerySuggested(); }
+    }
+    private string _customWarpName = "";
+    public string CustomWarpName { get => _customWarpName; set => Set(ref _customWarpName, value); }
+    public RelayCommand SaveCustomCommand { get; }
+    public RelayCommand WarpCustomCommand { get; }
+    public RelayCommand DeleteCustomCommand { get; }
+    private void SaveCustomWarps()
+    {
+        Settings.CustomWarps = CustomWarps.ToList();
+        Settings.Save();
+    }
 
     private void RefreshWarpCategories()
     {
