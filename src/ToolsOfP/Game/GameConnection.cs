@@ -1330,99 +1330,42 @@ public sealed class GameConnection : IDisposable
         var oldSaved = saved == 0 ? 0 : ue.R<int>(saved);
         var level = ue.R<int>(save + Offsets.SaveGame_Level);
 
-        var how = "game";
-        var gt = Gt();
-        if (gt is not null)
-        {
-            if (delta > 0) GameChangeStat(gt, stat, delta);
-            else
-            {
-                // The game only raises stats, so lowering one goes through its own stat reset (back to the starting
-                // class values, RequestResetAllFirstStat), then raises every stat back to its target.
-                var targets = Enum.GetValues<FirstStat>().Where(f => f != 0).ToDictionary(f => f, FirstStatValue);
-                targets[stat] = value;
-                var reset = gt.Function("LPCCharacter", "RequestResetAllFirstStat");
-                if (reset != 0) gt.Call(_player, reset);
-                if (FirstStatValue(stat) < cur)
-                    foreach (var (f, target) in targets)
-                        if (target > 0 && FirstStatValue(f) is var now && now > 0 && target > now) GameChangeStat(gt, f, target - now);
-            }
-        }
-        if (FirstStatValue(stat) != value)
-        {
-            how = "direct";
-            ue.W(e + Offsets.FirstStat_Character, oldCharacter + delta);
-            ue.W(e + Offsets.FirstStat_Total, ue.R<int>(e + Offsets.FirstStat_Total) + delta);
-            if (saved != 0 && oldSaved > 0) ue.W(saved, oldSaved + delta); // the save keeps either the full value or the points put in
-        }
-        if (ue.R<int>(save + Offsets.SaveGame_Level) == level) ue.W(save + Offsets.SaveGame_Level, Math.Max(1, level + delta));
-        Message?.Invoke(how == "game" ? $"{stat} set to {value}{(asked < floor ? $" (it can't go below {floor}, your starting class value)" : "")}." : _statRoomMissing
-            ? $"{stat} set to {value}. For the other stats (defence, attack...) to follow, open the game's level-up screen at a Stargazer once, then set it again."
-            : $"{stat} set to {value}, but the game didn't take it (secondary stats won't follow).");
+        // Write the stat straight into the character's list (and the save's), then let the level-up screen's
+        // confirm (ALStatRoomPCCharacter::UIConfirmCharacterStat) recompute everything from it: JeanSansTerre's
+        // ToolsOfP-stats.txt (1.0.56) showed the confirm recomputes HP max etc. from the list, while its "change"
+        // step refuses outside the screen. Lowering works the same way.
+        ue.W(e + Offsets.FirstStat_Character, oldCharacter + delta);
+        ue.W(e + Offsets.FirstStat_Total, ue.R<int>(e + Offsets.FirstStat_Total) + delta);
+        if (saved != 0 && oldSaved > 0) ue.W(saved, oldSaved + delta); // the save keeps either the full value or the points put in
+        ue.W(save + Offsets.SaveGame_Level, Math.Max(1, level + delta));
+        var recomputed = Gt() is { } gt && RecomputeStats(gt);
+        var note = asked < floor ? $" (it can't go below {floor}, your starting class value)" : "";
+        Message?.Invoke(recomputed ? $"{stat} set to {value}{note}."
+            : _statRoomMissing ? $"{stat} set to {value}{note}. For defence, attack and the rest to follow, open the game's level-up screen at a Stargazer once, then set it again."
+            : $"{stat} set to {value}{note}, but the other stats couldn't be recomputed.");
     });
 
     /// <summary>
-    /// Raises a stat the way the level-up screen does: UIChangeFirstStat(stat, delta), then the confirm
-    /// (UIConfirmCharacterStat, from UIW_CharacterUpgrade_C::OnActivePopup in JeanSansTerre's ToolsOfP-levelup.txt), which
-    /// applies it and recomputes HP, stamina, attack... The ergo it charges is given back.
+    /// Recomputes the secondary stats from the level-up stats: the level-up screen's confirm on its preview character,
+    /// with its copy brought up to date and nothing pending. Returns false if the preview character doesn't exist yet.
     /// </summary>
-    private void GameChangeStat(GameThread gt, FirstStat stat, int delta)
+    private bool RecomputeStats(GameThread gt)
     {
         var ue = _ue!;
-        // Both steps belong to the level-up screen's preview character (ALStatRoomPCCharacter). Broadcasting the
-        // change event did nothing outside the screen (JeanSansTerre's ToolsOfP-stats.txt, 1.0.55: its raise list stayed
-        // empty), so its functions are called directly. It keeps its own copy of the stats: bring it up to date first.
         var room = ue.FindInstances("LStatRoomPCCharacter").FirstOrDefault();
-        if (room == 0) { _statRoomMissing = true; return; }
-        _statRoomMissing = false;
-        var change = gt.Function("LStatRoomPCCharacter", "UIChangeFirstStat");
+        _statRoomMissing = room == 0;
         var confirm = gt.Function("LStatRoomPCCharacter", "UIConfirmCharacterStat");
-        if (change == 0 || confirm == 0) return;
+        if (room == 0 || confirm == 0) return false;
         SyncStatRoom(room);
         var ergoAt = ErgoAddress();
         var ergo = ergoAt == 0 ? 0 : ue.R<int>(ergoAt);
-        var log = new System.Text.StringBuilder($"{stat} {delta:+0;-0}, ergo {ergo}\n");
-        StatLog(log, "before", room);
-        void Change() => gt.Call(room, change, (b, p) =>
-        {
-            b[p("FirstStat").Offset] = (byte)stat;
-            BitConverter.TryWriteBytes(b.AsSpan(p("ChangeData").Offset), delta);
-        });
-        Change();
-        StatLog(log, "after change", room);
-        var lent = false;
-        if (PendingRaise(room, stat) == 0 && ergoAt != 0)
-        {
-            // Refused: probably the cost. Lend the ergo (a lot more than the cost, not enough to overflow:
-            // 999,999,999 did, JeanSansTerre 1.0.53), and put yours back right after.
-            ue.W(ergoAt, ergo + 50_000_000);
-            lent = true;
-            SyncStatRoom(room);
-            Change();
-            StatLog(log, "after change with ergo", room);
-        }
-        gt.Call(room, confirm);
+        var log = new System.Text.StringBuilder();
+        StatLog(log, "before confirm", room);
+        var ok = gt.Call(room, confirm) is not null;
         StatLog(log, "after confirm", room);
-        if (ergoAt != 0 && (lent || ue.R<int>(ergoAt) != ergo))
-        {
-            ue.W(ergoAt, ergo);
-            Thread.Sleep(300); // in case the game writes the screen's ergo back a moment later
-            ue.W(ergoAt, ergo);
-            RedrawErgo(ergo);
-        }
-        StatLog(log, "end", room);
+        if (ergoAt != 0 && ue.R<int>(ergoAt) != ergo) { ue.W(ergoAt, ergo); RedrawErgo(ergo); }
         try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-stats.txt"), log.ToString()); } catch { }
-    }
-
-    /// <summary>The preview character's pending raise for a stat (WillRaiseFirstStatCounts, 8-byte entries).</summary>
-    private int PendingRaise(ulong room, FirstStat stat)
-    {
-        var ue = _ue!;
-        var data = ue.P(room + 0xF08);
-        var n = ue.R<int>(room + 0xF08 + 8);
-        for (var i = 0; data != 0 && i < Math.Min(n, 16); i++)
-            if (ue.R<byte>(data + (ulong)(i * 8)) == (byte)stat) return ue.R<int>(data + (ulong)(i * 8) + 4);
-        return 0;
+        return ok;
     }
 
     private bool _statRoomMissing;
