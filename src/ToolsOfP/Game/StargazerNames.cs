@@ -147,6 +147,7 @@ public static class StargazerNames
     private static readonly HashSet<string> Hidden = new(StringComparer.OrdinalIgnoreCase)
     {
         "LD_Station_BossRoom",
+        "LD_OldTown_Bridge",
     };
 
     public static bool IsTest(string code, string chapter) =>
