@@ -1103,7 +1103,7 @@ public sealed class GameConnection : IDisposable
             var code = ue.R<ulong>(e + 0x28);
             if ((uint)code == 0) continue;
             var codeName = NameOf(code);
-            var category = ue.R<int>(e + 0xA0);                         // _torsioncoil_category: the chapter
+            var category = StargazerNames.Category(codeName, ue.R<int>(e + 0xA0)); // _torsioncoil_category: the chapter
             var localText = ReadFString(ue.P(e + 0x30), ue.R<int>(e + 0x38)); // _local_text_name
             var gameName = Localize(ue.R<ulong>(e + 0x40), "");
             var chapterText = ReadFString(ue.P(e + 0xF0), ue.R<int>(e + 0xF8)); // _loading_charpter

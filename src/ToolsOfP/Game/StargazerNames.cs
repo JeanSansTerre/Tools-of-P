@@ -85,7 +85,8 @@ public static class StargazerNames
         ["LD_Monastery_B_BossRoom"] = "Arche Abbey Cradle of the Gods",
         ["LD_Monastery_B_HiddenBossRoom"] = "Under the Abyss",
         // Overture
-        ["DLC_LD_Krat_Zoo_FirstEntry"] = "Strange Forest",
+        ["DLC_LD_Krat_Zoo_Enter_2nd"] = "Strange Forest",
+        ["DLC_LD_Krat_Zoo_FirstEntry"] = "Strange Forest (first visit)",
         ["DLC_LD_Krat_Zoo_Main"] = "Hall of Adventure",
         ["DLC_LD_Krat_Zoo_RainForest"] = "Jungle Zone Walkway",
         ["DLC_LD_Krat_Zoo_Savana"] = "Savanna Experience Center",
@@ -160,8 +161,13 @@ public static class StargazerNames
         "LD_Underdark_Lab",
         "LD_Underdark_Ruin_S",
         "LD_Monastery_A_SeedRoom",
+        "DLC_LD_Winter_Sea_Boss",
         "LD_Underdark_S", // out of bounds when warping from another chapter (JeanSansTerre)
     };
+
+    /// <summary>Chapter fixes: the game files Strange Forest under chapter 0.</summary>
+    public static int Category(string code, int category) =>
+        code.Equals("DLC_LD_Krat_Zoo_Enter_2nd", StringComparison.OrdinalIgnoreCase) ? 12 : category;
 
     public static bool IsTest(string code, string chapter) =>
         code.StartsWith("Test", StringComparison.OrdinalIgnoreCase) || chapter.Equals("Test", StringComparison.OrdinalIgnoreCase) || Hidden.Contains(code);

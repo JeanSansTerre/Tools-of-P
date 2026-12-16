@@ -1,4 +1,4 @@
-Test build: Bosses warp tab, DLC Stargazer names.
+Test build: Stargazer names from JeanSansTerre.
 
-- Warps > Bosses: Main Game and DLC bosses on the left, bosses on the right. Each warp uses the spot the game's own Boss Challenge mode uses in front of the boss, loaded directly (no stop at a Stargazer). The arena's state (gate closed or already opened) follows your save for now.
-- Warps > DLC: chapters XII to XVI with the Overture Stargazer names. Test entries and duplicate "cleared" spots are hidden.
+- Warps: every Stargazer now has its in-game name, and the entries that aren't real Stargazers are gone. Relic of Trismegistus Entrance now uses the spot that lands on the Stargazer from any chapter. Strange Forest is filed under XII. Krat Zoo.
+- Warps > Bosses: warps in front of each boss at the spot the game's Boss Challenge mode uses.
