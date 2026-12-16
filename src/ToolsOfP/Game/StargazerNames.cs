@@ -60,7 +60,7 @@ public static class StargazerNames
         ["LD_CultureStreet_Opera_S"] = "Estella Opera House Entrance",
         ["LD_CultureStreet_Opera_BossRoom"] = "Estella Opera House Stage",
         ["LD_Arcade_S"] = "Lorenzini Arcade",
-        ["LD_ExhibitionHall_Plaza"] = "Grand Exhibition Gallery",
+        ["LD_ExhibitionHall_Center"] = "Grand Exhibition Gallery", // Plaza sent JeanSansTerre out of bounds
         ["LD_ExhibitionHall_BossRoom"] = "Grand Exhibition Conference Room",
         ["LD_ExhibitionHall_Pieta"] = "Saintess of Mercy Statue",
         ["LD_Puppet_Grave_S"] = "Barren Swamp Entrance",
@@ -159,7 +159,7 @@ public static class StargazerNames
     {
         "LD_Station_BossRoom",
         "LD_OldTown_Bridge",
-        "LD_ExhibitionHall_Center", // same place as Plaza
+        "LD_ExhibitionHall_Plaza", // out of bounds from another chapter (JeanSansTerre)
         "LD_Underdark_Lab",
         "LD_Underdark_Ruin_S",
         "LD_Monastery_A_SeedRoom",
