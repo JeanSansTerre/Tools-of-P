@@ -80,7 +80,8 @@ public partial class MainWindow : Window
     private static StatRow? RowOf(object sender) => (sender as FrameworkElement)?.DataContext as StatRow;
     private void WarpList_DoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (_vm.WarpCommand.CanExecute(null)) _vm.WarpCommand.Execute(null);
+        var group = (sender as FrameworkElement)?.DataContext;
+        if (_vm.WarpCommand.CanExecute(group)) _vm.WarpCommand.Execute(group);
     }
 
     private void Stat_Up(object sender, RoutedEventArgs e) { if (RowOf(sender) is { } r) _vm.StepStat(r, +1); }

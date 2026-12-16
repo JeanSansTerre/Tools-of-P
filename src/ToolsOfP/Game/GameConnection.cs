@@ -1084,22 +1084,29 @@ public sealed class GameConnection : IDisposable
         var ownsDlc = dlcCall is null ? menuCategories.Contains(1) : dlcCall[dlcRet!.Offset] != 0 || menuCategories.Contains(1);
         var rows = new List<(int Set, Warp W)>();
         var areaNames = new Dictionary<ulong, string>();
+        var diag = new System.Text.StringBuilder($"owns DLC {ownsDlc}, menu tabs {string.Join(",", menuCategories)}\n");
         for (var i = 0; tableData != 0 && i < Math.Min(tableCount, 2000); i++)
         {
             var e = tableData + (ulong)(i * 0x130);
             if (ue.R<byte>(e + 0x48) != 1) continue;                      // ELTeleportType::E_TORSIONCOIL_DEPLOY: a Stargazer
             var code = ue.R<ulong>(e + 0x28);
             if ((uint)code == 0) continue;
-            var category = ue.R<int>(e + 0xA0);
-            if (category > 0 && !ownsDlc) continue;
+            var category = ue.R<int>(e + 0xA0);                         // _torsioncoil_category
             var codeName = NameOf(code);
             var name = Localize(ue.R<ulong>(e + 0x40), Localize(code, codeName));
             var locCode = ue.R<ulong>(e + 0x54);                          // _location_code_name
-            if (!areaNames.TryGetValue(locCode, out var area)) areaNames[locCode] = area = (uint)locCode == 0 ? "Other" : Localize(locCode, NameOf(locCode));
-            if (category > 0) area += " (DLC)";
-            rows.Add((ue.R<int>(e + 0x9C), new Warp(code, codeName, name, category, activated.Contains(code), area)));
+            if (!areaNames.TryGetValue(locCode, out var location)) areaNames[locCode] = location = (uint)locCode == 0 ? "" : Localize(locCode, NameOf(locCode));
+            var chapter = ReadFString(ue.P(e + 0xF0), ue.R<int>(e + 0xF8)); // _loading_charpter
+            // The DLC's Stargazers: their code or location names say so.
+            var dlc = codeName.Contains("DLC", StringComparison.OrdinalIgnoreCase) || NameOf(locCode).Contains("DLC", StringComparison.OrdinalIgnoreCase);
+            if (dlc && !ownsDlc) continue;
+            var set = ue.R<int>(e + 0x9C);
+            diag.AppendLine($"{codeName}\t{name}\tloc {NameOf(locCode)} = {location}\tcategory {category}\tset {set}\tchapter '{chapter}'\tdlc {dlc}\tactive {activated.Contains(code)}");
+            var left = chapter.Length > 0 ? chapter : location.Length > 0 ? location : $"Category {category}";
+            rows.Add((category * 1000 + set, new Warp(code, codeName, name, dlc ? 1 : 0, activated.Contains(code), left)));
         }
-        if (rows.Count > 0) warps.AddRange(rows.OrderBy(r => r.W.Category).ThenBy(r => r.Set).Select(r => r.W));
+        try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-warps.txt"), diag.ToString()); } catch { }
+        if (rows.Count > 0) warps.AddRange(rows.OrderBy(r => r.Set).Select(r => r.W));
         else
             // No table: fall back to the menu list.
             for (var category = 0; category < 6; category++)

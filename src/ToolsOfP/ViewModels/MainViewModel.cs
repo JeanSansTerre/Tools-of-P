@@ -60,7 +60,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _game.Message += m => App.Current?.Dispatcher.BeginInvoke(() => LastAction = m);
         _game.StargazersChanged += () => App.Current?.Dispatcher.BeginInvoke(RefreshWarpCategories);
         LoadWarpsCommand = new RelayCommand(() => _game.LoadStargazers(), () => InGame);
-        WarpCommand = new RelayCommand(() => { if (SelectedWarp is { } w) _game.WarpToStargazer(w); }, () => InGame && SelectedWarp is not null);
+        WarpCommand = new RelayCommand(o => { if ((o as WarpGroup)?.Selected is { } w) _game.WarpToStargazer(w); }, o => InGame && (o as WarpGroup)?.Selected is not null);
 
         HotkeyActions = new List<HotkeyActionViewModel>
         {
@@ -251,31 +251,14 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand LoadWarpsCommand { get; }
     private bool _warpsRequested;
     public RelayCommand WarpCommand { get; }
-    private IReadOnlyList<string> _warpAreas = Array.Empty<string>();
-    private string? _warpArea;
-    private IReadOnlyList<GameConnection.Warp> _warpList = Array.Empty<GameConnection.Warp>();
-    private GameConnection.Warp? _selectedWarp;
-    /// <summary>Left list (Hunter's Practice Tool style): the game's areas, base game first, then the DLC.</summary>
-    public IReadOnlyList<string> WarpAreas { get => _warpAreas; private set => Set(ref _warpAreas, value); }
-    public string? WarpArea
-    {
-        get => _warpArea;
-        set { if (Set(ref _warpArea, value)) WarpList = _game.Stargazers.Where(w => w.Area == value).ToList(); }
-    }
-    /// <summary>Right list: the Stargazers of the selected area.</summary>
-    public IReadOnlyList<GameConnection.Warp> WarpList { get => _warpList; private set => Set(ref _warpList, value); }
-    public GameConnection.Warp? SelectedWarp
-    {
-        get => _selectedWarp;
-        set { if (Set(ref _selectedWarp, value)) CommandManager.InvalidateRequerySuggested(); }
-    }
+    /// <summary>Warps sub-tabs (JeanSansTerre): Main, DLC; chapters on the left, Stargazers on the right.</summary>
+    public WarpGroup MainWarps { get; } = new();
+    public WarpGroup DlcWarps { get; } = new();
 
     private void RefreshWarpCategories()
     {
-        WarpAreas = _game.Stargazers.Select(w => w.Area).Distinct().ToList();
-        var keep = WarpArea is not null && WarpAreas.Contains(WarpArea) ? WarpArea : WarpAreas.FirstOrDefault();
-        _warpArea = null;
-        WarpArea = keep;
+        MainWarps.Load(_game.Stargazers.Where(w => w.Category == 0).ToList());
+        DlcWarps.Load(_game.Stargazers.Where(w => w.Category != 0).ToList());
     }
     public RelayCommand LaunchCommand { get; }
     public RelayCommand PlayerHpCommand { get; }
