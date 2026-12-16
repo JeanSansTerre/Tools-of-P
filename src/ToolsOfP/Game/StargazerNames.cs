@@ -151,6 +151,9 @@ public static class StargazerNames
         "LD_Station_BossRoom",
         "LD_OldTown_Bridge",
         "LD_ExhibitionHall_Center", // same place as Plaza
+        "LD_Underdark_Lab",
+        "LD_Underdark_Ruin_S",
+        "LD_Underdark_Ruin_Enterance",
     };
 
     public static bool IsTest(string code, string chapter) =>
