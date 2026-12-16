@@ -159,11 +159,11 @@
                                    ToolTip="Arrows change a stat right away. Click a box to use the mouse wheel, or type a value and press Enter. Your level follows."/>
                         <ItemsControl ItemsSource="{Binding Stats}" Margin="0,0,0,10">
                             <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                                <ItemsPanelTemplate><WrapPanel Orientation="Vertical" Height="90"/></ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid Margin="0,2,12,2">
+                                    <Grid Margin="0,2,12,2" Height="26">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="86"/>
                                             <ColumnDefinition Width="76"/>
