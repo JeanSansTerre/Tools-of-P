@@ -1,4 +1,4 @@
-Test build: stat changes, another try.
+Test build: warp to any Stargazer, stat fix.
 
-- Character tab: your ToolsOfP-stats.txt showed the game ignored the stat change signal outside the level-up screen. The tool now calls the level-up preview's own functions directly. It only lends ergo if the game refuses the raise, and puts yours back right after. If your ergo was left at about 200 million by 1.0.55, set it back with the Ergo box.
-- Each change still writes ToolsOfP-stats.txt next to the tool.
+- Warps: the list now has every Stargazer in the game, read from the game's teleport table, not only the ones your save has activated. Activated ones warp the way the Stargazer menu does; the others use the game's own cheat teleport. Some may not load because of story progression (for example the Stargazers that get condemned): tell me which.
+- Character tab: the tool now calls the level-up preview's own functions directly (the change signal was ignored outside the level-up screen). It only lends ergo if the game refuses the raise, and puts yours back right after. If 1.0.55 left your ergo at about 200 million, set it back with the Ergo box.

@@ -1046,8 +1046,17 @@ public sealed class GameConnection : IDisposable
         var outParam = gt.Parameters(list).Params.FirstOrDefault(p => p.Name == "outTeleportLocationList");
         if (outParam is null) { Message?.Invoke("Warps: unexpected teleport list function."); return; }
 
-        var warps = new List<Warp>();
-        var seen = new HashSet<ulong>();
+        string Localize(ulong code, string fallback)
+        {
+            if (loc == 0 || locCdo == 0 || locRet is null || (uint)code == 0) return fallback;
+            var lr = gt.Call(locCdo, loc, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("CodeName").Offset), code));
+            var text = lr is null ? "" : ReadFString(BitConverter.ToUInt64(lr, locRet.Offset), BitConverter.ToInt32(lr, locRet.Offset + 8));
+            return text.Length > 0 && !text.Equals(NameOf(code), StringComparison.OrdinalIgnoreCase) ? text : fallback;
+        }
+
+        // Which Stargazers this save has activated: the game's own menu list (GetTeleportList per menu tab).
+        var activated = new HashSet<ulong>();
+        var menuCategories = new HashSet<int>();
         for (var category = 0; category < 6; category++)
         {
             var r = gt.Call(data, list, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("CategoryIndex").Offset), category));
@@ -1057,23 +1066,56 @@ public sealed class GameConnection : IDisposable
             for (var i = 0; arr != 0 && i < Math.Min(count, 200); i++)
             {
                 var e = arr + (ulong)(i * 0x20);                          // FLTeleportLocation
-                var code = ue.R<ulong>(e);
-                if ((uint)code == 0 || !seen.Add(code)) continue;
-                var codeName = ue.Name((int)(uint)code) + ((code >> 32) is var n and > 0 ? "_" + (n - 1) : "");
-                var name = codeName;
-                if (loc != 0 && locCdo != 0 && locRet is not null)
-                {
-                    var lr = gt.Call(locCdo, loc, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("CodeName").Offset), code));
-                    if (lr is not null && ReadFString(BitConverter.ToUInt64(lr, locRet.Offset), BitConverter.ToInt32(lr, locRet.Offset + 8)) is { Length: > 0 } text
-                        && !text.Equals(codeName, StringComparison.OrdinalIgnoreCase)) name = text;
-                }
-                warps.Add(new Warp(code, codeName, name, category, ue.R<byte>(e + 8) != 0));
+                menuCategories.Add(category);
+                if (ue.R<byte>(e + 8) != 0) activated.Add(ue.R<ulong>(e));
             }
         }
+
+        // Every Stargazer, activated or not, from the game's teleport table (UTeleportObjectInfoAsset,
+        // FTeleportObjectInfo 0x130 each), so you can warp anywhere (JeanSansTerre, 1.0.54).
+        var warps = new List<Warp>();
+        var asset = ue.FindInstances("TeleportObjectInfoAsset").FirstOrDefault();
+        var tableData = asset == 0 ? 0 : ue.P(asset + 0x78 + 0x78);
+        var tableCount = asset == 0 ? 0 : ue.R<int>(asset + 0x78 + 0x80);
+        var world = ue.FindInstances("LWorldSystem").FirstOrDefault();
+        var dlcFn = gt.Function("LWorldSystem", "IsIncludeDLCMap");
+        var dlcRet = dlcFn == 0 ? null : gt.Parameters(dlcFn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        var dlcCall = world == 0 || dlcRet is null ? null : gt.Call(world, dlcFn);
+        var ownsDlc = dlcCall is null ? menuCategories.Contains(1) : dlcCall[dlcRet!.Offset] != 0 || menuCategories.Contains(1);
+        var rows = new List<(int Set, Warp W)>();
+        for (var i = 0; tableData != 0 && i < Math.Min(tableCount, 2000); i++)
+        {
+            var e = tableData + (ulong)(i * 0x130);
+            if (ue.R<byte>(e + 0x48) != 1) continue;                      // ELTeleportType::E_TORSIONCOIL_DEPLOY: a Stargazer
+            var code = ue.R<ulong>(e + 0x28);
+            if ((uint)code == 0) continue;
+            var category = ue.R<int>(e + 0xA0);
+            if (category > 0 && !ownsDlc) continue;
+            var codeName = NameOf(code);
+            var name = Localize(ue.R<ulong>(e + 0x40), Localize(code, codeName));
+            rows.Add((ue.R<int>(e + 0x9C), new Warp(code, codeName, name, category, activated.Contains(code))));
+        }
+        if (rows.Count > 0) warps.AddRange(rows.OrderBy(r => r.W.Category).ThenBy(r => r.Set).Select(r => r.W));
+        else
+            // No table: fall back to the menu list.
+            for (var category = 0; category < 6; category++)
+            {
+                var r = gt.Call(data, list, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("CategoryIndex").Offset), category));
+                if (r is null) break;
+                var arr = BitConverter.ToUInt64(r, outParam.Offset);
+                var count = BitConverter.ToInt32(r, outParam.Offset + 8);
+                for (var i = 0; arr != 0 && i < Math.Min(count, 200); i++)
+                {
+                    var code = ue.R<ulong>(arr + (ulong)(i * 0x20));
+                    if ((uint)code != 0) warps.Add(new Warp(code, NameOf(code), Localize(code, NameOf(code)), category, activated.Contains(code)));
+                }
+            }
         Stargazers = warps;
         StargazersChanged?.Invoke();
         Message?.Invoke(warps.Count == 0 ? "No Stargazers found." : $"{warps.Count} Stargazers found.");
     });
+
+    private string NameOf(ulong fname) => _ue!.Name((int)(uint)fname) + ((fname >> 32) is var n and > 0 ? "_" + (n - 1) : "");
 
     private string ReadFString(ulong data, int num)
     {
@@ -1097,7 +1139,8 @@ public sealed class GameConnection : IDisposable
         ReleaseCharacters(); // the world is torn down during the load: stop writing to it
         _pauseUntil = DateTime.UtcNow.AddSeconds(8);
         byte[]? r = null;
-        if (start != 0)
+        // An activated Stargazer: the menu's own warp. Any other: the world's teleport, as the game's cheat reason.
+        if (start != 0 && warp.Activated)
             r = gt.Call(player, start, (b, p) =>
             {
                 BitConverter.TryWriteBytes(b.AsSpan(p("TeleportTorsionCoil").Offset), warp.Code);
@@ -1111,7 +1154,7 @@ public sealed class GameConnection : IDisposable
                 r = gt.Call(world, tp, (b, p) =>
                 {
                     BitConverter.TryWriteBytes(b.AsSpan(p("TeleportCodeName").Offset), warp.Code);
-                    b[p("TeleportReason").Offset] = 2;
+                    b[p("TeleportReason").Offset] = (byte)(warp.Activated ? 2 : 11); // Stargazer / Cheat
                     b[p("bInGameLoadingScreen").Offset] = 1;
                 });
         }
