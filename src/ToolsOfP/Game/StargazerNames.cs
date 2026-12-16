@@ -72,7 +72,7 @@ public static class StargazerNames
         ["LD_Station_House"] = "Abandoned Apartment",
         ["LD_Station_Breakdown"] = "Collapsed Street",
         ["LD_Station_Street"] = "Krat Central Station Street",
-        ["LD_Underdark_S"] = "Relic of Trismegistus Entrance",
+        ["LD_Underdark_Ruin_Enterance"] = "Relic of Trismegistus Entrance", // lands on the Stargazer from any chapter (JeanSansTerre)
         ["LD_Underdark_Ruin_BossRoom"] = "Relic of Trismegistus Combat Field",
         ["LD_Monastery_A_BlackBeach"] = "Black Seaside",
         ["LD_Monastery_A_Enterance"] = "Arche Abbey Entrance",
@@ -153,7 +153,7 @@ public static class StargazerNames
         "LD_ExhibitionHall_Center", // same place as Plaza
         "LD_Underdark_Lab",
         "LD_Underdark_Ruin_S",
-        "LD_Underdark_Ruin_Enterance",
+        "LD_Underdark_S", // out of bounds when warping from another chapter (JeanSansTerre)
     };
 
     public static bool IsTest(string code, string chapter) =>
