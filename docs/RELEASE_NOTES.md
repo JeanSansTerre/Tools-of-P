@@ -1,4 +1,4 @@
-Test build: stat changes fix, Stargazer warps.
+Test build: stat changes, another try.
 
-- Character tab: 1.0.53 lent too much ergo for the raise and the game refused every change. Fixed. Each change also writes ToolsOfP-stats.txt next to the tool; if a change still isn't taken, please send it.
-- New Warps tab: lists every Stargazer from the game itself, split into the base game and the DLC (the DLC list only shows if you own it). Pick one and press Warp, or double-click it. Stargazers you haven't activated yet are greyed out.
+- Character tab: your ToolsOfP-stats.txt showed the game ignored the stat change signal outside the level-up screen. The tool now calls the level-up preview's own functions directly. It only lends ergo if the game refuses the raise, and puts yours back right after. If your ergo was left at about 200 million by 1.0.55, set it back with the Ergo box.
+- Each change still writes ToolsOfP-stats.txt next to the tool.

@@ -1315,32 +1315,60 @@ public sealed class GameConnection : IDisposable
     private void GameChangeStat(GameThread gt, FirstStat stat, int delta)
     {
         var ue = _ue!;
-        var bc = Broadcast();
-        var dispatcher = ue.FindInstances("LEventDispatcherSystem").FirstOrDefault();
-        if (bc == 0 || dispatcher == 0) return;
-        // Both events are handled by the level-up screen's preview character (ALStatRoomPCCharacter), which keeps its
-        // own copy of the stats from the last time the screen was open. Bring it up to date first, or the confirm
-        // applies stale numbers (JeanSansTerre, 1.0.50: Technique/Motivity didn't take).
+        // Both steps belong to the level-up screen's preview character (ALStatRoomPCCharacter). Broadcasting the
+        // change event did nothing outside the screen (JeanSansTerre's ToolsOfP-stats.txt, 1.0.55: its raise list stayed
+        // empty), so its functions are called directly. It keeps its own copy of the stats: bring it up to date first.
         var room = ue.FindInstances("LStatRoomPCCharacter").FirstOrDefault();
         if (room == 0) { _statRoomMissing = true; return; }
         _statRoomMissing = false;
+        var change = gt.Function("LStatRoomPCCharacter", "UIChangeFirstStat");
+        var confirm = gt.Function("LStatRoomPCCharacter", "UIConfirmCharacterStat");
+        if (change == 0 || confirm == 0) return;
         SyncStatRoom(room);
-        // The screen refuses a raise you can't pay for, so lend the ergo for it and put yours back afterwards.
         var ergoAt = ErgoAddress();
         var ergo = ergoAt == 0 ? 0 : ue.R<int>(ergoAt);
-        // 999,999,999 overflowed the screen's cost maths and every raise was refused (JeanSansTerre, 1.0.53).
-        if (ergoAt != 0) ue.W(ergoAt, Math.Max(ergo, 200_000_000));
-        var p = new byte[8];
-        p[0] = (byte)stat;
-        BitConverter.TryWriteBytes(p.AsSpan(4), delta);
         var log = new System.Text.StringBuilder($"{stat} {delta:+0;-0}, ergo {ergo}\n");
         StatLog(log, "before", room);
-        gt.RawCall(bc, dispatcher + Offsets.EventDispatcher_UIChangeFirstStat, p, rdxIsParams: true);
+        void Change() => gt.Call(room, change, (b, p) =>
+        {
+            b[p("FirstStat").Offset] = (byte)stat;
+            BitConverter.TryWriteBytes(b.AsSpan(p("ChangeData").Offset), delta);
+        });
+        Change();
         StatLog(log, "after change", room);
-        gt.RawCall(bc, dispatcher + Offsets.EventDispatcher_UIConfirmCharacterStat, new byte[8], rdxIsParams: true);
+        var lent = false;
+        if (PendingRaise(room, stat) == 0 && ergoAt != 0)
+        {
+            // Refused: probably the cost. Lend the ergo (a lot more than the cost, not enough to overflow:
+            // 999,999,999 did, JeanSansTerre 1.0.53), and put yours back right after.
+            ue.W(ergoAt, ergo + 50_000_000);
+            lent = true;
+            SyncStatRoom(room);
+            Change();
+            StatLog(log, "after change with ergo", room);
+        }
+        gt.Call(room, confirm);
         StatLog(log, "after confirm", room);
+        if (ergoAt != 0 && (lent || ue.R<int>(ergoAt) != ergo))
+        {
+            ue.W(ergoAt, ergo);
+            Thread.Sleep(300); // in case the game writes the screen's ergo back a moment later
+            ue.W(ergoAt, ergo);
+            RedrawErgo(ergo);
+        }
+        StatLog(log, "end", room);
         try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-stats.txt"), log.ToString()); } catch { }
-        if (ergoAt != 0) { ue.W(ergoAt, ergo); RedrawErgo(ergo); }
+    }
+
+    /// <summary>The preview character's pending raise for a stat (WillRaiseFirstStatCounts, 8-byte entries).</summary>
+    private int PendingRaise(ulong room, FirstStat stat)
+    {
+        var ue = _ue!;
+        var data = ue.P(room + 0xF08);
+        var n = ue.R<int>(room + 0xF08 + 8);
+        for (var i = 0; data != 0 && i < Math.Min(n, 16); i++)
+            if (ue.R<byte>(data + (ulong)(i * 8)) == (byte)stat) return ue.R<int>(data + (ulong)(i * 8) + 4);
+        return 0;
     }
 
     private bool _statRoomMissing;
