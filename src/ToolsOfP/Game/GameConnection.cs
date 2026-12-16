@@ -1129,7 +1129,7 @@ public sealed class GameConnection : IDisposable
                 bossRows.Add((i, new Warp(code, codeName, boss.Name, boss.Dlc ? 1 : 0, false, boss.Dlc ? "DLC" : "Main Game")));
                 continue;
             }
-            rows.Add(((dlc ? 100_000 : 0) + category * 1000 + i, new Warp(code, codeName, name, dlc ? 1 : 0, activated.Contains(code), StargazerNames.Chapter(category, dlc))));
+            rows.Add(((dlc ? 100_000 : 0) + category * 1000 + StargazerNames.Order(codeName, i), new Warp(code, codeName, name, dlc ? 1 : 0, activated.Contains(code), StargazerNames.Chapter(category, dlc))));
         }
         }
         try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-warps.txt"), diag.ToString()); } catch { }

@@ -87,8 +87,8 @@ public static class StargazerNames
         ["LD_Monastery_B_BossRoom"] = "Arche Abbey Cradle of the Gods",
         ["LD_Monastery_B_HiddenBossRoom"] = "Under the Abyss",
         // Overture
-        ["DLC_LD_Krat_Zoo_Enter_2nd"] = "Strange Forest",
-        ["DLC_LD_Krat_Zoo_FirstEntry"] = "Strange Forest (first visit)",
+        ["DLC_LD_Krat_Zoo_Enter_2nd"] = "DLC Entrance",
+        ["DLC_LD_Krat_Zoo_FirstEntry"] = "Strange Forest",
         ["DLC_LD_Krat_Zoo_Main"] = "Hall of Adventure",
         ["DLC_LD_Krat_Zoo_RainForest"] = "Jungle Zone Walkway",
         ["DLC_LD_Krat_Zoo_Savana"] = "Savanna Experience Center",
@@ -170,6 +170,10 @@ public static class StargazerNames
     /// <summary>Chapter fixes: the game files Strange Forest under chapter 0.</summary>
     public static int Category(string code, int category) =>
         code.Equals("DLC_LD_Krat_Zoo_Enter_2nd", StringComparison.OrdinalIgnoreCase) ? 12 : category;
+
+    /// <summary>Order fixes within a chapter: the DLC entrance goes first (JeanSansTerre).</summary>
+    public static int Order(string code, int index) =>
+        code.Equals("DLC_LD_Krat_Zoo_Enter_2nd", StringComparison.OrdinalIgnoreCase) ? -1 : index;
 
     public static bool IsTest(string code, string chapter) =>
         code.StartsWith("Test", StringComparison.OrdinalIgnoreCase) || chapter.Equals("Test", StringComparison.OrdinalIgnoreCase) || Hidden.Contains(code);
