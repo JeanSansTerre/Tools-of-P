@@ -1126,7 +1126,7 @@ public sealed class GameConnection : IDisposable
             if (StargazerNames.Bosses.TryGetValue(codeName, out var boss))
             {
                 // Boss Challenge entrances: the game's own spot in front of each boss (Bosses tab).
-                bossRows.Add((i, new Warp(code, codeName, boss.Name, boss.Dlc ? 1 : 0, false, boss.Dlc ? "DLC" : "Main Game")));
+                bossRows.Add((StargazerNames.Order(codeName, i), new Warp(code, codeName, boss.Name, boss.Dlc ? 1 : 0, false, boss.Dlc ? "DLC" : "Main Game")));
                 continue;
             }
             rows.Add(((dlc ? 100_000 : 0) + category * 1000 + StargazerNames.Order(codeName, i), new Warp(code, codeName, name, dlc ? 1 : 0, activated.Contains(code), StargazerNames.Chapter(category, dlc))));

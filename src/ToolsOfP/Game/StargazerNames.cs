@@ -173,7 +173,10 @@ public static class StargazerNames
 
     /// <summary>Order fixes within a chapter: the DLC entrance goes first (JeanSansTerre).</summary>
     public static int Order(string code, int index) =>
-        code.Equals("DLC_LD_Krat_Zoo_Enter_2nd", StringComparison.OrdinalIgnoreCase) ? -1 : index;
+        code.Equals("DLC_LD_Krat_Zoo_Enter_2nd", StringComparison.OrdinalIgnoreCase) ? -1
+        // The Two-Faced Overseer is the first DLC boss, before the Anguished Guardian (JeanSansTerre).
+        : code.Equals("DLC_BC_CH18_Boss", StringComparison.OrdinalIgnoreCase) ? -1
+        : index;
 
     public static bool IsTest(string code, string chapter) =>
         code.StartsWith("Test", StringComparison.OrdinalIgnoreCase) || chapter.Equals("Test", StringComparison.OrdinalIgnoreCase) || Hidden.Contains(code);
