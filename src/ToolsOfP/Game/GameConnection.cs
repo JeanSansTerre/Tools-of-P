@@ -1189,6 +1189,13 @@ public sealed class GameConnection : IDisposable
         {
             var world = ue.FindInstances("LWorldSystem").FirstOrDefault();
             var tp = gt.Function("LWorldSystem", "TeleportToObject");
+            // A boss gate in the level we're already in: the game's same-level move only finds spots that are
+            // streamed in, so it fails and leaves you where you were. Blank ULWorldSystem::CurrentLevelName (+0x104)
+            // so the game opens the level fully, as it does when the gate is in another level.
+            const ulong currentLevelName = 0x104;
+            var forceReload = world != 0 && warp.CodeName.StartsWith("DLC_BC_", StringComparison.OrdinalIgnoreCase);
+            var oldLevel = forceReload ? ue.R<ulong>(world + currentLevelName) : 0;
+            if (forceReload) _memory!.Write(world + currentLevelName, BitConverter.GetBytes(0UL));
             if (world != 0 && tp != 0)
                 r = gt.Call(world, tp, (b, p) =>
                 {
@@ -1196,6 +1203,7 @@ public sealed class GameConnection : IDisposable
                     b[p("TeleportReason").Offset] = (byte)(warp.Activated ? 2 : 11); // Stargazer / Cheat
                     b[p("bInGameLoadingScreen").Offset] = 1;
                 });
+            if (forceReload && r is null) _memory!.Write(world + currentLevelName, BitConverter.GetBytes(oldLevel));
         }
         Message?.Invoke(r is null ? "Warp failed: " + gt.LastError : $"Warping to {warp.Name}...");
     });
