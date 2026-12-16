@@ -35,6 +35,8 @@ public static class StargazerNames
     {
         ["LD_Hotel_Main"] = "Hotel Krat",
         ["LD_Hotel_I_Main"] = "Hotel Krat (later)",
+        ["LD_Station_Plaza"] = "Krat Central Station Plaza",
+        ["LD_Station_Festival"] = "Cerasani Alley",
         ["LD_Boutique_S"] = "Elysion Boulevard Entrance",
         ["LD_Boutique_Apt"] = "Inside the House on Elysion Boulevard",
         ["LD_TownHall_Road"] = "Krat City Hall",
@@ -141,6 +143,12 @@ public static class StargazerNames
         return System.Text.RegularExpressions.Regex.Replace(s, "(?<=[a-z])(?=[A-Z])", " ");
     }
 
+    /// <summary>Entries that aren't real Stargazers (JeanSansTerre).</summary>
+    private static readonly HashSet<string> Hidden = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "LD_Station_BossRoom",
+    };
+
     public static bool IsTest(string code, string chapter) =>
-        code.StartsWith("Test", StringComparison.OrdinalIgnoreCase) || chapter.Equals("Test", StringComparison.OrdinalIgnoreCase);
+        code.StartsWith("Test", StringComparison.OrdinalIgnoreCase) || chapter.Equals("Test", StringComparison.OrdinalIgnoreCase) || Hidden.Contains(code);
 }
