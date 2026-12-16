@@ -78,6 +78,11 @@ public partial class MainWindow : Window
     // ---------- Stat boxes (Character tab), Hunter's Practice Tool style ----------
 
     private static StatRow? RowOf(object sender) => (sender as FrameworkElement)?.DataContext as StatRow;
+    private void WarpList_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_vm.WarpCommand.CanExecute(null)) _vm.WarpCommand.Execute(null);
+    }
+
     private void Stat_Up(object sender, RoutedEventArgs e) { if (RowOf(sender) is { } r) _vm.StepStat(r, +1); }
     private void Stat_Down(object sender, RoutedEventArgs e) { if (RowOf(sender) is { } r) _vm.StepStat(r, -1); }
     // The wheel only changes a stat once its box is clicked, so scrolling the page doesn't level you up.

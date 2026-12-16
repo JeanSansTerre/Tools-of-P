@@ -1022,6 +1022,102 @@ public sealed class GameConnection : IDisposable
         Message?.Invoke(ok ? "Quitting to the title screen..." : "Quitout failed: " + gt.LastError);
     });
 
+    // ---------- Warps ----------
+
+    /// <summary>A Stargazer from the game's own teleport list (ULGameDataSystem::GetTeleportList).</summary>
+    public sealed record Warp(ulong Code, string CodeName, string Name, int Category, bool Activated);
+
+    public IReadOnlyList<Warp> Stargazers { get; private set; } = Array.Empty<Warp>();
+    public event Action? StargazersChanged;
+
+    /// <summary>Reads every Stargazer of every teleport menu tab (base game, DLC) with the game's own names.</summary>
+    public void LoadStargazers() => Enqueue(() =>
+    {
+        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        var gt = Gt();
+        if (gt is null) { Message?.Invoke("Warps: " + _gameThreadInfo); return; }
+        var ue = _ue!;
+        var data = ue.FindInstances("LGameDataSystem").FirstOrDefault();
+        var list = gt.Function("LGameDataSystem", "GetTeleportList");
+        if (data == 0 || list == 0) { Message?.Invoke("Warps: the game's teleport list wasn't found."); return; }
+        var loc = gt.Function("LTextLocalization", "GetGameStrWithName");
+        var locCdo = ue.FindInstancesIncludingDefaults("LTextLocalization").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
+        var locRet = loc == 0 ? null : gt.Parameters(loc).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        var outParam = gt.Parameters(list).Params.FirstOrDefault(p => p.Name == "outTeleportLocationList");
+        if (outParam is null) { Message?.Invoke("Warps: unexpected teleport list function."); return; }
+
+        var warps = new List<Warp>();
+        var seen = new HashSet<ulong>();
+        for (var category = 0; category < 6; category++)
+        {
+            var r = gt.Call(data, list, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("CategoryIndex").Offset), category));
+            if (r is null) break;
+            var arr = BitConverter.ToUInt64(r, outParam.Offset);
+            var count = BitConverter.ToInt32(r, outParam.Offset + 8);
+            for (var i = 0; arr != 0 && i < Math.Min(count, 200); i++)
+            {
+                var e = arr + (ulong)(i * 0x20);                          // FLTeleportLocation
+                var code = ue.R<ulong>(e);
+                if ((uint)code == 0 || !seen.Add(code)) continue;
+                var codeName = ue.Name((int)(uint)code) + ((code >> 32) is var n and > 0 ? "_" + (n - 1) : "");
+                var name = codeName;
+                if (loc != 0 && locCdo != 0 && locRet is not null)
+                {
+                    var lr = gt.Call(locCdo, loc, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("CodeName").Offset), code));
+                    if (lr is not null && ReadFString(BitConverter.ToUInt64(lr, locRet.Offset), BitConverter.ToInt32(lr, locRet.Offset + 8)) is { Length: > 0 } text
+                        && !text.Equals(codeName, StringComparison.OrdinalIgnoreCase)) name = text;
+                }
+                warps.Add(new Warp(code, codeName, name, category, ue.R<byte>(e + 8) != 0));
+            }
+        }
+        Stargazers = warps;
+        StargazersChanged?.Invoke();
+        Message?.Invoke(warps.Count == 0 ? "No Stargazers found." : $"{warps.Count} Stargazers found.");
+    });
+
+    private string ReadFString(ulong data, int num)
+    {
+        if (data == 0 || num <= 1 || num > 1000) return "";
+        var bytes = new byte[(num - 1) * 2];
+        return _memory!.Read(data, bytes) ? System.Text.Encoding.Unicode.GetString(bytes) : "";
+    }
+
+    /// <summary>
+    /// Warps to a Stargazer the way the Stargazer menu does: ALPCCharacter::ExecuteAction_TeleportStart(coil,
+    /// Stargazer), which plays the warp and loads the destination. Falls back to ULWorldSystem::TeleportToObject.
+    /// </summary>
+    public void WarpToStargazer(Warp warp) => Enqueue(() =>
+    {
+        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        var gt = Gt();
+        if (gt is null) { Message?.Invoke("Warps: " + _gameThreadInfo); return; }
+        var ue = _ue!;
+        var start = gt.Function("LPCCharacter", "ExecuteAction_TeleportStart");
+        var player = _player;
+        ReleaseCharacters(); // the world is torn down during the load: stop writing to it
+        _pauseUntil = DateTime.UtcNow.AddSeconds(8);
+        byte[]? r = null;
+        if (start != 0)
+            r = gt.Call(player, start, (b, p) =>
+            {
+                BitConverter.TryWriteBytes(b.AsSpan(p("TeleportTorsionCoil").Offset), warp.Code);
+                b[p("TeleportReason").Offset] = 2; // ELTeleportReason::Stargazer
+            });
+        if (r is null)
+        {
+            var world = ue.FindInstances("LWorldSystem").FirstOrDefault();
+            var tp = gt.Function("LWorldSystem", "TeleportToObject");
+            if (world != 0 && tp != 0)
+                r = gt.Call(world, tp, (b, p) =>
+                {
+                    BitConverter.TryWriteBytes(b.AsSpan(p("TeleportCodeName").Offset), warp.Code);
+                    b[p("TeleportReason").Offset] = 2;
+                    b[p("bInGameLoadingScreen").Offset] = 1;
+                });
+        }
+        Message?.Invoke(r is null ? "Warp failed: " + gt.LastError : $"Warping to {warp.Name}...");
+    });
+
     /// <summary>
     /// Writes what a blueprint function's bytecode refers to (called functions, objects, names, strings), to see what
     /// the game really does in it. Returns the file name, or null if it couldn't be written.

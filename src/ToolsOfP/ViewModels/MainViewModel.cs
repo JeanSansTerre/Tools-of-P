@@ -58,6 +58,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         ClearHotkeyCommand = new RelayCommand(p => ClearHotkey(p as HotkeyActionViewModel));
 
         _game.Message += m => App.Current?.Dispatcher.BeginInvoke(() => LastAction = m);
+        _game.StargazersChanged += () => App.Current?.Dispatcher.BeginInvoke(RefreshWarpCategories);
+        LoadWarpsCommand = new RelayCommand(() => _game.LoadStargazers(), () => InGame);
+        WarpCommand = new RelayCommand(() => { if (SelectedWarp is { } w) _game.WarpToStargazer(w); }, () => InGame && SelectedWarp is not null);
 
         HotkeyActions = new List<HotkeyActionViewModel>
         {
@@ -242,6 +245,39 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         set { _game.OneShotKill = Toggle(value, "One-Shot Kill"); OnPropertyChanged(); }
     }
     public RelayCommand QuitoutCommand { get; }
+
+    // ---------- Warps ----------
+
+    public RelayCommand LoadWarpsCommand { get; }
+    private bool _warpsRequested;
+    public RelayCommand WarpCommand { get; }
+    private IReadOnlyList<string> _warpCategories = Array.Empty<string>();
+    private string? _warpCategory;
+    private IReadOnlyList<GameConnection.Warp> _warpList = Array.Empty<GameConnection.Warp>();
+    private GameConnection.Warp? _selectedWarp;
+    public IReadOnlyList<string> WarpCategories { get => _warpCategories; private set => Set(ref _warpCategories, value); }
+    public string? WarpCategory
+    {
+        get => _warpCategory;
+        set { if (Set(ref _warpCategory, value)) WarpList = _game.Stargazers.Where(w => CategoryName(w.Category) == value).ToList(); }
+    }
+    public IReadOnlyList<GameConnection.Warp> WarpList { get => _warpList; private set => Set(ref _warpList, value); }
+    public GameConnection.Warp? SelectedWarp
+    {
+        get => _selectedWarp;
+        set { if (Set(ref _selectedWarp, value)) CommandManager.InvalidateRequerySuggested(); }
+    }
+
+    // The Stargazer menu's tabs: the base game first, then Overture (DLC) when you own it.
+    private static string CategoryName(int category) => category switch { 0 => "Base game", 1 => "DLC", _ => $"List {category + 1}" };
+
+    private void RefreshWarpCategories()
+    {
+        WarpCategories = _game.Stargazers.Select(w => w.Category).Distinct().OrderBy(c => c).Select(CategoryName).ToList();
+        var keep = WarpCategory is not null && WarpCategories.Contains(WarpCategory) ? WarpCategory : WarpCategories.FirstOrDefault();
+        _warpCategory = null;
+        WarpCategory = keep;
+    }
     public RelayCommand LaunchCommand { get; }
     public RelayCommand PlayerHpCommand { get; }
     public RelayCommand BossHpCommand { get; }
@@ -294,6 +330,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         StatusText = s.Status;
         StatusDetail = s.Detail;
         InGame = s.InGame;
+        if (s.InGame && !_warpsRequested) { _warpsRequested = true; _game.LoadStargazers(); }
+        if (!s.Attached) _warpsRequested = false;
         if (!s.InGame)
         {
             HpText = StaminaText = ErgoText = "-";

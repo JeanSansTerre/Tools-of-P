@@ -1,5 +1,4 @@
-Test build: secondary stats follow every stat change.
+Test build: Stargazer warps.
 
-- Character tab: the game applies a stat change through the level-up screen's preview character, which still had your stats from the last time the screen was open. The tool now brings it up to date first, and lends the ergo the raise costs (yours is put back), so defence, attack and the rest should follow. If the game's level-up screen hasn't been opened since the game started, the status line will ask you to open it once.
-- Lowering a stat goes through the game's own stat reset, then raises the others back. A stat can't go below your starting class value.
-- Launch game (top bar): starts Lies of P the way you started it last time (Steam, Game Pass, other stores).
+- New Warps tab: lists every Stargazer from the game itself, with the game's names, split into the base game and the DLC (the DLC list only shows up if you own it). Pick one and press Warp, or double-click it. Stargazers you haven't activated yet are greyed out but you can still try them. The list loads when you load a save; Load list reads it again.
+- Stats: lowering a stat goes through the game's own reset; secondary stats should follow.

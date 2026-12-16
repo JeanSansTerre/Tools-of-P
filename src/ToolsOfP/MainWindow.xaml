@@ -195,6 +195,34 @@
                 </ScrollViewer>
             </TabItem>
 
+            <TabItem Header="Warps">
+                <DockPanel Margin="12,10">
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button Content="Load list" Command="{Binding LoadWarpsCommand}" Margin="0,0,6,0" ToolTip="Read every Stargazer from the game."/>
+                        <ComboBox ItemsSource="{Binding WarpCategories}" SelectedItem="{Binding WarpCategory}" MinWidth="110" Margin="0,0,6,0"/>
+                        <Button Content="Warp" Command="{Binding WarpCommand}" MinWidth="70" ToolTip="Warp to the selected Stargazer, like the Stargazer menu does. Double-click a Stargazer to warp too."/>
+                    </WrapPanel>
+                    <ListBox ItemsSource="{Binding WarpList}" SelectedItem="{Binding SelectedWarp}" MouseDoubleClick="WarpList_DoubleClick"
+                             Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Name}" ToolTip="{Binding CodeName}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Activated}" Value="False">
+                                                    <Setter Property="Opacity" Value="0.6"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </TabItem>
+
             <TabItem Header="Bosses">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="12,10">
