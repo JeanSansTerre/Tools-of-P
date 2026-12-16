@@ -1036,6 +1036,31 @@ public sealed class GameConnection : IDisposable
     public event Action? StargazersChanged;
 
     /// <summary>Reads every Stargazer of every teleport menu tab (base game, DLC) with the game's own names.</summary>
+    // The last lists read from the game, so the Warps tab can show them while the game is closed or in the menu
+    // (JeanSansTerre). Codes are FName ids of that game session: cached rows get code 0 and can't warp until reloaded.
+    private sealed record WarpCache(List<Warp> Stargazers, List<Warp> Bosses);
+    private static string WarpCachePath => Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-warps.json");
+
+    private void SaveWarpCache()
+    {
+        try { File.WriteAllText(WarpCachePath, System.Text.Json.JsonSerializer.Serialize(new WarpCache(Stargazers.ToList(), BossWarps.ToList()))); }
+        catch { /* read-only folder: no cache */ }
+    }
+
+    /// <summary>Shows the warp lists from the last game session, if any. They can't be used until the game reloads them.</summary>
+    public void LoadWarpCache()
+    {
+        try
+        {
+            if (Stargazers.Count > 0 || !File.Exists(WarpCachePath)) return;
+            var c = System.Text.Json.JsonSerializer.Deserialize<WarpCache>(File.ReadAllText(WarpCachePath));
+            if (c is null) return;
+            Stargazers = c.Stargazers.Select(w => w with { Code = 0 }).ToList();
+            BossWarps = c.Bosses.Select(w => w with { Code = 0 }).ToList();
+        }
+        catch { /* bad cache: lists stay empty */ }
+    }
+
     public void LoadStargazers() => Enqueue(() =>
     {
         if (_player == 0) { Message?.Invoke("Load a save first."); return; }
@@ -1150,6 +1175,7 @@ public sealed class GameConnection : IDisposable
             }
         Stargazers = warps;
         BossWarps = bossRows.OrderBy(b => b.W.Category).ThenBy(b => b.Index).Select(b => b.W).ToList();
+        SaveWarpCache();
         StargazersChanged?.Invoke();
         Message?.Invoke(warps.Count == 0 ? "No Stargazers found." : $"{warps.Count} Stargazers found.");
     });
@@ -1170,6 +1196,7 @@ public sealed class GameConnection : IDisposable
     public void WarpToStargazer(Warp warp) => Enqueue(() =>
     {
         if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        if ((uint)warp.Code == 0) { Message?.Invoke("The warp list is still loading from the game. Try again in a moment."); return; }
         var gt = Gt();
         if (gt is null) { Message?.Invoke("Warps: " + _gameThreadInfo); return; }
         var ue = _ue!;

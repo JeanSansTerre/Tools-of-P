@@ -59,6 +59,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         _game.Message += m => App.Current?.Dispatcher.BeginInvoke(() => LastAction = m);
         _game.StargazersChanged += () => App.Current?.Dispatcher.BeginInvoke(RefreshWarpCategories);
+        _game.LoadWarpCache();
+        RefreshWarpCategories();
         LoadWarpsCommand = new RelayCommand(() => _game.LoadStargazers(), () => InGame);
         CustomWarps = new System.Collections.ObjectModel.ObservableCollection<CustomWarp>(Settings.CustomWarps);
         SaveCustomCommand = new RelayCommand(() =>
