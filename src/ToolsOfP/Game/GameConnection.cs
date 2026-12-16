@@ -1031,6 +1031,8 @@ public sealed class GameConnection : IDisposable
     public sealed record Warp(ulong Code, string CodeName, string Name, int Category, bool Activated, string Area = "");
 
     public IReadOnlyList<Warp> Stargazers { get; private set; } = Array.Empty<Warp>();
+    /// <summary>Boss entrances: the Boss Challenge teleport spots (Area = "Main Game" or "DLC").</summary>
+    public IReadOnlyList<Warp> BossWarps { get; private set; } = Array.Empty<Warp>();
     public event Action? StargazersChanged;
 
     /// <summary>Reads every Stargazer of every teleport menu tab (base game, DLC) with the game's own names.</summary>
@@ -1088,6 +1090,7 @@ public sealed class GameConnection : IDisposable
         var dlcCall = world == 0 || dlcRet is null ? null : gt.Call(world, dlcFn);
         var ownsDlc = dlcCall is null ? menuCategories.Contains(1) : dlcCall[dlcRet!.Offset] != 0 || menuCategories.Contains(1);
         var rows = new List<(int Set, Warp W)>();
+        var bossRows = new List<(int Index, Warp W)>();
         var areaNames = new Dictionary<ulong, string>();
         var diag = new System.Text.StringBuilder($"owns DLC {ownsDlc}, menu tabs {string.Join(",", menuCategories)}\n");
         foreach (var (tableData, tableCount, tableAsset) in tables)
@@ -1100,17 +1103,23 @@ public sealed class GameConnection : IDisposable
             var code = ue.R<ulong>(e + 0x28);
             if ((uint)code == 0) continue;
             var codeName = NameOf(code);
-            if (StargazerNames.IsTest(codeName)) continue;
             var category = ue.R<int>(e + 0xA0);                         // _torsioncoil_category: the chapter
             var localText = ReadFString(ue.P(e + 0x30), ue.R<int>(e + 0x38)); // _local_text_name
             var gameName = Localize(ue.R<ulong>(e + 0x40), "");
             var chapterText = ReadFString(ue.P(e + 0xF0), ue.R<int>(e + 0xF8)); // _loading_charpter
+            if (StargazerNames.IsTest(codeName, chapterText) || codeName.EndsWith("_Clear", StringComparison.OrdinalIgnoreCase)) continue;
             var dlc = codeName.Contains("DLC", StringComparison.OrdinalIgnoreCase) || chapterText.Contains("DLC", StringComparison.OrdinalIgnoreCase)
                       || ue.ObjName(tableAsset).Contains("DLC", StringComparison.OrdinalIgnoreCase);
             if (dlc && !ownsDlc) continue;
             var set = ue.R<int>(e + 0x9C);
             var name = gameName.Length > 0 ? gameName : StargazerNames.Name(codeName);
             diag.AppendLine($"{codeName}\tname '{localText}' / {NameOf(ue.R<ulong>(e + 0x40))} -> '{gameName}'\tcategory {category}\tset {set}\tchapter '{chapterText}'\tdlc {dlc}\tactive {activated.Contains(code)}");
+            if (StargazerNames.Bosses.TryGetValue(codeName, out var boss))
+            {
+                // Boss Challenge entrances: the game's own spot in front of each boss (Bosses tab).
+                bossRows.Add((i, new Warp(code, codeName, boss.Name, boss.Dlc ? 1 : 0, false, boss.Dlc ? "DLC" : "Main Game")));
+                continue;
+            }
             rows.Add(((dlc ? 100_000 : 0) + category * 1000 + i, new Warp(code, codeName, name, dlc ? 1 : 0, activated.Contains(code), StargazerNames.Chapter(category, dlc))));
         }
         }
@@ -1131,6 +1140,7 @@ public sealed class GameConnection : IDisposable
                 }
             }
         Stargazers = warps;
+        BossWarps = bossRows.OrderBy(b => b.W.Category).ThenBy(b => b.Index).Select(b => b.W).ToList();
         StargazersChanged?.Invoke();
         Message?.Invoke(warps.Count == 0 ? "No Stargazers found." : $"{warps.Count} Stargazers found.");
     });

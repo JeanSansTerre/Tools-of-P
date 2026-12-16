@@ -270,6 +270,42 @@
                                 </Grid>
                             </DockPanel>
                         </TabItem>
+                        <TabItem Header="Bosses" DataContext="{Binding BossWarpGroup}">
+                            <DockPanel Margin="4,8">
+                                <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                                    <Button DockPanel.Dock="Left" Content="Warp" Command="{Binding DataContext.WarpCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" MinWidth="80"/>
+                                    <Button DockPanel.Dock="Right" Content="Reload list" Command="{Binding DataContext.LoadWarpsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0"
+                                            ToolTip="Reads the warps from the game again."/>
+                                    <ContentControl Style="{StaticResource Info}" Content="How it works" Margin="8,0,0,0"
+                                                    Tag="Double-click a boss to warp in front of its arena, at the spot the game's Boss Challenge uses."/>
+                                </DockPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ListBox ItemsSource="{Binding Chapters}" SelectedItem="{Binding Chapter}"/>
+                                    <ListBox Grid.Column="2" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" MouseDoubleClick="WarpList_DoubleClick">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Name}" ToolTip="{Binding CodeName}">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Activated}" Value="False">
+                                                                    <Setter Property="Opacity" Value="0.6"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Grid>
+                            </DockPanel>
+                        </TabItem>
                     </TabControl>
                 </DockPanel>
             </TabItem>

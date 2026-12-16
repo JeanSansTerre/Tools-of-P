@@ -254,11 +254,13 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     /// <summary>Warps sub-tabs (JeanSansTerre): Main, DLC; chapters on the left, Stargazers on the right.</summary>
     public WarpGroup MainWarps { get; } = new();
     public WarpGroup DlcWarps { get; } = new();
+    public WarpGroup BossWarpGroup { get; } = new();
 
     private void RefreshWarpCategories()
     {
         MainWarps.Load(_game.Stargazers.Where(w => w.Category == 0).ToList());
         DlcWarps.Load(_game.Stargazers.Where(w => w.Category != 0).ToList());
+        BossWarpGroup.Load(_game.BossWarps);
     }
     public RelayCommand LaunchCommand { get; }
     public RelayCommand PlayerHpCommand { get; }

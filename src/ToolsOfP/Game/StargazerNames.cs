@@ -12,11 +12,13 @@ public static class StargazerNames
         "Hotel Krat", "Krat Central Station", "Elysion Boulevard", "Venigni Works", "St. Frangelico Cathedral",
         "Malum District", "Estella Opera House", "Grand Exhibition", "Barren Swamp", "Krat Central Station",
         "Relic of Trismegistus", "Arche Abbey",
+        // Overture (DLC)
+        "Krat Zoo", "Zelator Underground Facility", "Ancient Ruins Excavation Site", "Sea Cliffs", "Monad Charity House",
     };
 
     public static string Chapter(int category, bool dlc)
     {
-        if (dlc) return $"Overture {Roman(category)}".Trim();
+        if (dlc && category == 0) return "Overture";
         var name = category >= 0 && category < Chapters.Length ? Chapters[category] : $"Chapter {category}";
         return category == 0 ? name : $"{Roman(category)}. {name}";
     }
@@ -72,16 +74,73 @@ public static class StargazerNames
         ["LD_Monastery_A_Enterance"] = "Arche Abbey Entrance",
         ["LD_Monastery_A_OuterWall"] = "Arche Abbey Outer Wall",
         ["LD_Monastery_B_HiddenBossRoom"] = "Under the Abyss",
+        // Overture
+        ["DLC_LD_Krat_Zoo_FirstEntry"] = "Strange Forest",
+        ["DLC_LD_Krat_Zoo_Main"] = "Hall of Adventure",
+        ["DLC_LD_Krat_Zoo_RainForest"] = "Jungle Zone Walkway",
+        ["DLC_LD_Krat_Zoo_Savana"] = "Savanna Experience Center",
+        ["DLC_LD_Krat_Zoo_Swamp"] = "Greenhouse Outdoor Garden",
+        ["DLC_LD_Krat_Zoo_GreenHouse"] = "Greenhouse Interior",
+        ["DLC_LD_Krat_Zoo_BossRoom"] = "Markiona's Birdcage",
+        ["DLC_LD_Krat_Zoo_Garden"] = "Carnival Garden",
+        ["DLC_LD_Krat_Zoo_Tram"] = "Zoo Tram Station",
+        ["DLC_LD_Deserted_Hotel_Main"] = "Eventide Hotel Krat",
+        ["DLC_LD_Underground_Lab_Enterance"] = "Zelator Underground Facility",
+        ["DLC_LD_Underground_Lab_Control"] = "Security Area",
+        ["DLC_LD_Underground_Lab_ControlRoom"] = "Coolant Control Room",
+        ["DLC_LD_Underground_Lab_Laboratory"] = "Elixir Research Zone",
+        ["DLC_LD_Underground_Ruin_Enterance"] = "Ancient Ruins Excavation Site",
+        ["DLC_LD_Underground_Ruin_Mine"] = "Ergo Mining Site",
+        ["DLC_LD_Underground_Ruin_GreenHunter"] = "Closed Mine Tunnel",
+        ["DLC_LD_Underground_Ruin_Dock"] = "Pistris Harbor",
+        ["DLC_LD_Underground_Ruin_Boss"] = "Destroyed Tram Station",
+        ["DLC_LD_Underground_Ruin_BossRoom"] = "Sealed Arm of God's Altar",
+        ["DLC_LD_Winter_Sea_Enterance"] = "Sea Cliffs",
+        ["DLC_LD_Winter_Sea_Beach"] = "Archon Fleet Shipwreck",
+        ["DLC_LD_Winter_Sea_BeachCave"] = "Coastal Cave Hideout",
+        ["DLC_LD_Winter_Sea_WreckedShip"] = "Shipwreck Exterior",
+        ["DLC_LD_Winter_Sea_Whale"] = "Shipwreck Interior",
+        ["DLC_LD_Winter_Sea_FrozenSea"] = "Frozen Coast",
+        ["DLC_LD_Winter_Sea_LightHouse"] = "Krat Lighthouse",
+        ["DLC_LD_Winter_Sea_Forest"] = "Pleroma Forest Cave",
+        ["DLC_LD_Winter_Sea_Mansion"] = "Monad Charity House",
+        ["DLC_LD_Winter_Sea_Mansion_Basement"] = "Monad Charity House Cellar",
+        ["DLC_LD_Winter_Sea_Mansion_Library"] = "Valentinus's Study",
+        ["DLC_LD_Winter_Sea_Mansion_2F"] = "Rose Garden Entrance",
+    };
+
+    /// <summary>The Boss Challenge entrances (DLC_BC_CHxx_Boss): the game's own teleport spot in front of each boss.</summary>
+    public static readonly Dictionary<string, (string Name, bool Dlc)> Bosses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["DLC_BC_CH01_Boss"] = ("Parade Master", false),
+        ["DLC_BC_CH02_Boss"] = ("Scrapped Watchman", false),
+        ["DLC_BC_CH03_Boss"] = ("King's Flame, Fuoco", false),
+        ["DLC_BC_CH04_Boss"] = ("Fallen Archbishop Andreus", false),
+        ["DLC_BC_CH05_Boss"] = ("Eldest of the Black Rabbit Brotherhood", false),
+        ["DLC_BC_CH06_Boss"] = ("King of Puppets", false),
+        ["DLC_BC_CH07_Boss"] = ("Champion Victor", false),
+        ["DLC_BC_CH08_Boss"] = ("Green Monster of the Swamp", false),
+        ["DLC_BC_CH09_Boss"] = ("Corrupted Parade Master", false),
+        ["DLC_BC_CH11_Boss"] = ("Black Rabbit Brotherhood (rematch)", false),
+        ["DLC_BC_CH12_Boss"] = ("Laxasia the Complete", false),
+        ["DLC_BC_CH13_Boss"] = ("Simon Manus", false),
+        ["DLC_BC_CH14_Boss"] = ("Nameless Puppet", false),
+        ["DLC_BC_CH15_Boss"] = ("Markiona, Puppeteer of Death", true),
+        ["DLC_BC_CH16_Boss"] = ("Anguished Guardian of the Ruins", true),
+        ["DLC_BC_CH17_Boss"] = ("Arlecchino the Blood Artist", true),
+        ["DLC_BC_CH18_Boss"] = ("Two-Faced Overseer", true),
     };
 
     /// <summary>The English name, or a readable form of the game's code (LD_Station_Plaza: "Station Plaza").</summary>
     public static string Name(string code)
     {
         if (Known.TryGetValue(code, out var n)) return n;
-        var s = code.StartsWith("LD_", StringComparison.OrdinalIgnoreCase) ? code[3..] : code;
+        var s = code.StartsWith("DLC_", StringComparison.OrdinalIgnoreCase) ? code[4..] : code;
+        s = s.StartsWith("LD_", StringComparison.OrdinalIgnoreCase) ? s[3..] : s;
         s = s.Replace("Cathrdal", "Cathedral").Replace("Enterance", "Entrance").Replace('_', ' ');
         return System.Text.RegularExpressions.Regex.Replace(s, "(?<=[a-z])(?=[A-Z])", " ");
     }
 
-    public static bool IsTest(string code) => code.StartsWith("Test", StringComparison.OrdinalIgnoreCase);
+    public static bool IsTest(string code, string chapter) =>
+        code.StartsWith("Test", StringComparison.OrdinalIgnoreCase) || chapter.Equals("Test", StringComparison.OrdinalIgnoreCase);
 }
