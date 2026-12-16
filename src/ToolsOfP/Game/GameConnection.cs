@@ -1206,7 +1206,9 @@ public sealed class GameConnection : IDisposable
             if (saved != 0 && oldSaved > 0) ue.W(saved, oldSaved + delta); // the save keeps either the full value or the points put in
         }
         if (ue.R<int>(save + Offsets.SaveGame_Level) == level) ue.W(save + Offsets.SaveGame_Level, Math.Max(1, level + delta));
-        Message?.Invoke(how == "game" ? $"{stat} set to {value}{(asked < floor ? $" (it can't go below {floor}, your starting class value)" : "")}." : $"{stat} set to {value}, but the game didn't take it (secondary stats won't follow).");
+        Message?.Invoke(how == "game" ? $"{stat} set to {value}{(asked < floor ? $" (it can't go below {floor}, your starting class value)" : "")}." : _statRoomMissing
+            ? $"{stat} set to {value}. For the other stats (defence, attack...) to follow, open the game's level-up screen at a Stargazer once, then set it again."
+            : $"{stat} set to {value}, but the game didn't take it (secondary stats won't follow).");
     });
 
     /// <summary>
@@ -1220,14 +1222,47 @@ public sealed class GameConnection : IDisposable
         var bc = Broadcast();
         var dispatcher = ue.FindInstances("LEventDispatcherSystem").FirstOrDefault();
         if (bc == 0 || dispatcher == 0) return;
+        // Both events are handled by the level-up screen's preview character (ALStatRoomPCCharacter), which keeps its
+        // own copy of the stats from the last time the screen was open. Bring it up to date first, or the confirm
+        // applies stale numbers (JeanSansTerre, 1.0.50: Technique/Motivity didn't take).
+        var room = ue.FindInstances("LStatRoomPCCharacter").FirstOrDefault();
+        if (room == 0) { _statRoomMissing = true; return; }
+        _statRoomMissing = false;
+        SyncStatRoom(room);
+        // The screen refuses a raise you can't pay for, so lend the ergo for it and put yours back afterwards.
+        var ergoAt = ErgoAddress();
+        var ergo = ergoAt == 0 ? 0 : ue.R<int>(ergoAt);
+        if (ergoAt != 0) ue.W(ergoAt, 999_999_999);
         var p = new byte[8];
         p[0] = (byte)stat;
         BitConverter.TryWriteBytes(p.AsSpan(4), delta);
         gt.RawCall(bc, dispatcher + Offsets.EventDispatcher_UIChangeFirstStat, p, rdxIsParams: true);
-        var ergoAt = ErgoAddress();
-        var ergo = ergoAt == 0 ? 0 : ue.R<int>(ergoAt);
         gt.RawCall(bc, dispatcher + Offsets.EventDispatcher_UIConfirmCharacterStat, new byte[8], rdxIsParams: true);
-        if (ergoAt != 0 && ue.R<int>(ergoAt) != ergo) { ue.W(ergoAt, ergo); RedrawErgo(ergo); }
+        if (ergoAt != 0) { ue.W(ergoAt, ergo); RedrawErgo(ergo); }
+    }
+
+    private bool _statRoomMissing;
+
+    /// <summary>Copies the player's stats into the preview character's SimulateFirstStatDataList (+0xEF8) and
+    /// empties its pending raises (WillRaiseFirstStatCounts, +0xF08).</summary>
+    private void SyncStatRoom(ulong room)
+    {
+        var ue = _ue!;
+        var src = ue.P(_player + Offsets.PC_FirstStatDataList);
+        var srcCount = ue.R<int>(_player + Offsets.PC_FirstStatDataList + 8);
+        var dst = ue.P(room + 0xEF8);
+        var dstCount = ue.R<int>(room + 0xEF8 + 8);
+        var entry = new byte[Offsets.FirstStat_Size];
+        for (var i = 0; src != 0 && i < Math.Min(srcCount, 16); i++)
+        {
+            if (!_memory!.Read(src + (ulong)(i * Offsets.FirstStat_Size), entry)) continue;
+            for (var j = 0; dst != 0 && j < Math.Min(dstCount, 16); j++)
+            {
+                var d = dst + (ulong)(j * Offsets.FirstStat_Size);
+                if (ue.R<byte>(d) == entry[0]) { _memory.Write(d, entry); break; }
+            }
+        }
+        ue.W(room + 0xF08 + 8, 0);
     }
 
     private bool _levelUpDumped;
