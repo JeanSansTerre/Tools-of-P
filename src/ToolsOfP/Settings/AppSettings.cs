@@ -20,6 +20,8 @@ public sealed class AppSettings
     /// <summary>Update from the rolling "latest-test" pre-release instead of the latest release.</summary>
     public bool TestBuilds { get; set; }
     public bool AlwaysOnTop { get; set; } = true;
+    public string? GameExe { get; set; }
+    public string? GameAumid { get; set; }
     public bool HotkeysEnabled { get; set; } = true;
     public bool HotkeysOnlyWhenGameFocused { get; set; } = true;
     /// <summary>Ergo added by the "Add ergo" button and hotkey.</summary>

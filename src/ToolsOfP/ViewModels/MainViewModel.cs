@@ -32,6 +32,11 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         SaveTokenCommand = new RelayCommand(SaveToken);
         DiagnoseCommand = new RelayCommand(() => { LastAction = "Testing game functions..."; _game.DiagnoseGameFunctions(); }, () => IsAttached);
         QuitoutCommand = new RelayCommand(() => _game.Quitout(), () => InGame);
+        LaunchCommand = new RelayCommand(() =>
+        {
+            try { LastAction = GameLauncher.Launch(Settings.GameExe, Settings.GameAumid); }
+            catch (Exception ex) { LastAction = "Couldn't start the game: " + ex.Message; }
+        }, () => !IsAttached);
         AddErgoCommand = new RelayCommand(() => _game.AddErgo(Settings.ErgoAmount), () => InGame);
         SubErgoCommand = new RelayCommand(() => _game.AddErgo(-Settings.ErgoAmount), () => InGame);
         Ergo = new SpinValue(() => Settings.ErgoAmount, v => _game.SetErgo((int)v), 0, () => 999_999_999, () => InGame);
@@ -237,6 +242,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         set { _game.OneShotKill = Toggle(value, "One-Shot Kill"); OnPropertyChanged(); }
     }
     public RelayCommand QuitoutCommand { get; }
+    public RelayCommand LaunchCommand { get; }
     public RelayCommand PlayerHpCommand { get; }
     public RelayCommand BossHpCommand { get; }
 
@@ -277,7 +283,14 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         if (NoDeath != _game.NoDeath) OnPropertyChanged(nameof(NoDeath));
         if (DisableAi != _game.DisableAi) OnPropertyChanged(nameof(DisableAi));
         var s = _game.Snapshot;
+        if (IsAttached != s.Attached) CommandManager.InvalidateRequerySuggested();
         IsAttached = s.Attached;
+        if (s.Attached && _game.GameExe is { Length: > 0 } exe && (exe != Settings.GameExe || _game.GameAumid != Settings.GameAumid))
+        {
+            Settings.GameExe = exe;
+            Settings.GameAumid = _game.GameAumid;
+            Settings.Save();
+        }
         StatusText = s.Status;
         StatusDetail = s.Detail;
         InGame = s.InGame;

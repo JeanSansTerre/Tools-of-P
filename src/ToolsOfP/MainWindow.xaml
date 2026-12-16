@@ -46,6 +46,7 @@
                     <TextBlock Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusDetail}" VerticalAlignment="Center"/>
                 </DockPanel>
                 <WrapPanel Margin="0,8,0,0">
+                    <Button Content="Launch game" Command="{Binding LaunchCommand}" Margin="0,0,6,0" ToolTip="Start Lies of P the way you started it last time (Steam, Game Pass...)."/>
                     <Button Content="Quitout" Command="{Binding QuitoutCommand}" Margin="0,0,6,0" ToolTip="Quit to the title screen, like the game's menu does."/>
                     <Button Content="Disable all" Command="{Binding DisableAllCommand}" Margin="0,0,10,0" ToolTip="Turn every cheat off."/>
                     <CheckBox Content="Always on top" IsChecked="{Binding AlwaysOnTop}" VerticalAlignment="Center"/>

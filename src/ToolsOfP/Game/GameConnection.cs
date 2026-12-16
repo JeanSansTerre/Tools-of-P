@@ -73,6 +73,10 @@ public sealed class GameConnection : IDisposable
 
     public void Enqueue(Action command) => _commands.Enqueue(command);
 
+    /// <summary>How the attached game was started, so the Launch button can start it the same way next time.</summary>
+    public string? GameExe { get; private set; }
+    public string? GameAumid { get; private set; }
+
     public static Process? FindGame() =>
         Process.GetProcesses().FirstOrDefault(p =>
             p.ProcessName.StartsWith("LOP-", StringComparison.OrdinalIgnoreCase) &&
@@ -127,6 +131,7 @@ public sealed class GameConnection : IDisposable
         }
         _ue = ue;
         ProcessId = game.Id;
+        try { (GameExe, GameAumid) = GameLauncher.Describe(game); } catch { }
         _status = $"Attached: {game.ProcessName}.exe ({store})";
         _detail = $"{file}\nVersion {ver.FileVersion}, {new FileInfo(file).Length:N0} bytes\n" +
                   $"GUObjectArray base+0x{ue.ObjectArray - ue.ModuleBase:X} ({ue.NumObjects:N0} objects), FNamePool base+0x{ue.NamePool - ue.ModuleBase:X}";
