@@ -1181,6 +1181,13 @@ public sealed class GameConnection : IDisposable
             p[0] = (byte)stat;
             BitConverter.TryWriteBytes(p.AsSpan(4), delta);
             gt.RawCall(bc, dispatcher + Offsets.EventDispatcher_UIChangeFirstStat, p, rdxIsParams: true);
+            // The level-up screen's confirm (UIW_CharacterUpgrade_C::OnActivePopup, JeanSansTerre's ToolsOfP-levelup.txt)
+            // broadcasts UIConfirmCharacterStat; that's what applies the change and recomputes HP, stamina, attack...
+            // It also charges the level-up cost, which is given back below.
+            var ergoAt = ErgoAddress();
+            var ergo = ergoAt == 0 ? 0 : ue.R<int>(ergoAt);
+            gt.RawCall(bc, dispatcher + Offsets.EventDispatcher_UIConfirmCharacterStat, new byte[8], rdxIsParams: true);
+            if (ergoAt != 0 && ue.R<int>(ergoAt) != ergo) { ue.W(ergoAt, ergo); RedrawErgo(ergo); }
         }
         if (FirstStatValue(stat) != value)
         {
@@ -1190,8 +1197,7 @@ public sealed class GameConnection : IDisposable
             if (saved != 0 && oldSaved > 0) ue.W(saved, oldSaved + delta); // the save keeps either the full value or the points put in
         }
         if (ue.R<int>(save + Offsets.SaveGame_Level) == level) ue.W(save + Offsets.SaveGame_Level, Math.Max(1, level + delta));
-        Message?.Invoke($"{stat} set to {value} ({how}).");
-        DumpLevelUpScript();
+        Message?.Invoke(how == "game" ? $"{stat} set to {value}." : $"{stat} set to {value}, but the game didn't take it (secondary stats won't follow).");
     });
 
     private bool _levelUpDumped;

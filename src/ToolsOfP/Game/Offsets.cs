@@ -34,6 +34,7 @@ public static class Offsets
     public const int FirstStat_Size = 0x18;                     // FLFirstStatData: StatType byte +0, DefaultStat +4, CharacterStat +8, EquipStat +C, BuffStat +10, TotalStat +14
     public const int FirstStat_Character = 0x08;
     public const int FirstStat_Total = 0x14;
+    public const int EventDispatcher_UIConfirmCharacterStat = 0x0498; // multicast, no params: the level-up screen's confirm
     public const int EventDispatcher_UIChangeFirstStat = 0x04A8; // ULEventDispatcherSystem::UIChangeFirstStat (multicast: ELFirstStat, int32 ChangeData)
 
     public const int WeaponItem_SharpnessPoint = 0x00DC;   // ULWeaponItem::SharpnessPoint (int, the durability gauge)
