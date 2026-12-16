@@ -136,7 +136,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         row.Value = Math.Clamp(row.Value + delta, 1, 99);
         row.Box = row.Value.ToString();
         row.LastStep = DateTime.UtcNow;
-        _game.SetFirstStat(row.Stat, row.Value);
+        row.Debounce(() => { row.LastStep = DateTime.UtcNow; _game.SetFirstStat(row.Stat, row.Value); });
     }
 
     /// <summary>Enter in a stat box.</summary>
@@ -299,7 +299,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         LevelText = s.Level > 0 ? s.Level.ToString() : "-";
         foreach (var r in Stats)
         {
-            if (r.Editing || DateTime.UtcNow - r.LastStep < TimeSpan.FromMilliseconds(800)) continue;
+            if (r.Editing || r.Pending || DateTime.UtcNow - r.LastStep < TimeSpan.FromMilliseconds(800)) continue;
             r.Value = (int)r.Stat < s.FirstStats.Length ? s.FirstStats[(int)r.Stat] : -1;
             r.Box = r.Value >= 0 ? r.Value.ToString() : "";
         }

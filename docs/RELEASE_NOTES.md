@@ -1,3 +1,3 @@
-Test build: stat changes go through the game's level-up confirm.
+Test build: stat boxes send one change.
 
-- Character tab: changing a stat now confirms it the way the game's level-up screen does, so HP, stamina, attack and the other secondary stats should follow. The ergo the game charges for it is given back. If the status line says the game didn't take the change, please tell me.
+- Character tab: the arrows, wheel and arrow keys now only change the box. The game gets a single change half a second after you stop, like the ergo and HP boxes.
