@@ -77,6 +77,12 @@ public static class StargazerNames
         ["LD_Monastery_A_BlackBeach"] = "Black Seaside",
         ["LD_Monastery_A_Enterance"] = "Arche Abbey Entrance",
         ["LD_Monastery_A_OuterWall"] = "Arche Abbey Outer Wall",
+        ["LD_Monastery_A_BrokenTower"] = "Arche Abbey Broken Rift",
+        ["LD_Monastery_A_BossRoomReady"] = "Arche Abbey Prayer Room",
+        ["LD_Monastery_A_BossRoom"] = "Ascension Bridge",
+        ["LD_Monastery_B_InnerTower"] = "Arche Abbey Upper Part - Inside",
+        ["LD_Monastery_B_6F"] = "Arche Abbey Upper Part - Internal Bridge",
+        ["LD_Monastery_B_BossRoom"] = "Arche Abbey Cradle of the Gods",
         ["LD_Monastery_B_HiddenBossRoom"] = "Under the Abyss",
         // Overture
         ["DLC_LD_Krat_Zoo_FirstEntry"] = "Strange Forest",
@@ -153,6 +159,7 @@ public static class StargazerNames
         "LD_ExhibitionHall_Center", // same place as Plaza
         "LD_Underdark_Lab",
         "LD_Underdark_Ruin_S",
+        "LD_Monastery_A_SeedRoom",
         "LD_Underdark_S", // out of bounds when warping from another chapter (JeanSansTerre)
     };
 
