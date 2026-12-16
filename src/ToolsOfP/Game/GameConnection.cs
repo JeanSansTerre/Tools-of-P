@@ -1025,7 +1025,7 @@ public sealed class GameConnection : IDisposable
     // ---------- Warps ----------
 
     /// <summary>A Stargazer from the game's own teleport list (ULGameDataSystem::GetTeleportList).</summary>
-    public sealed record Warp(ulong Code, string CodeName, string Name, int Category, bool Activated);
+    public sealed record Warp(ulong Code, string CodeName, string Name, int Category, bool Activated, string Area = "");
 
     public IReadOnlyList<Warp> Stargazers { get; private set; } = Array.Empty<Warp>();
     public event Action? StargazersChanged;
@@ -1083,6 +1083,7 @@ public sealed class GameConnection : IDisposable
         var dlcCall = world == 0 || dlcRet is null ? null : gt.Call(world, dlcFn);
         var ownsDlc = dlcCall is null ? menuCategories.Contains(1) : dlcCall[dlcRet!.Offset] != 0 || menuCategories.Contains(1);
         var rows = new List<(int Set, Warp W)>();
+        var areaNames = new Dictionary<ulong, string>();
         for (var i = 0; tableData != 0 && i < Math.Min(tableCount, 2000); i++)
         {
             var e = tableData + (ulong)(i * 0x130);
@@ -1093,7 +1094,10 @@ public sealed class GameConnection : IDisposable
             if (category > 0 && !ownsDlc) continue;
             var codeName = NameOf(code);
             var name = Localize(ue.R<ulong>(e + 0x40), Localize(code, codeName));
-            rows.Add((ue.R<int>(e + 0x9C), new Warp(code, codeName, name, category, activated.Contains(code))));
+            var locCode = ue.R<ulong>(e + 0x54);                          // _location_code_name
+            if (!areaNames.TryGetValue(locCode, out var area)) areaNames[locCode] = area = (uint)locCode == 0 ? "Other" : Localize(locCode, NameOf(locCode));
+            if (category > 0) area += " (DLC)";
+            rows.Add((ue.R<int>(e + 0x9C), new Warp(code, codeName, name, category, activated.Contains(code), area)));
         }
         if (rows.Count > 0) warps.AddRange(rows.OrderBy(r => r.W.Category).ThenBy(r => r.Set).Select(r => r.W));
         else
@@ -1107,7 +1111,7 @@ public sealed class GameConnection : IDisposable
                 for (var i = 0; arr != 0 && i < Math.Min(count, 200); i++)
                 {
                     var code = ue.R<ulong>(arr + (ulong)(i * 0x20));
-                    if ((uint)code != 0) warps.Add(new Warp(code, NameOf(code), Localize(code, NameOf(code)), category, activated.Contains(code)));
+                    if ((uint)code != 0) warps.Add(new Warp(code, NameOf(code), Localize(code, NameOf(code)), category, activated.Contains(code), category == 0 ? "Base game" : "DLC"));
                 }
             }
         Stargazers = warps;

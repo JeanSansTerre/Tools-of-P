@@ -251,16 +251,18 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand LoadWarpsCommand { get; }
     private bool _warpsRequested;
     public RelayCommand WarpCommand { get; }
-    private IReadOnlyList<string> _warpCategories = Array.Empty<string>();
-    private string? _warpCategory;
+    private IReadOnlyList<string> _warpAreas = Array.Empty<string>();
+    private string? _warpArea;
     private IReadOnlyList<GameConnection.Warp> _warpList = Array.Empty<GameConnection.Warp>();
     private GameConnection.Warp? _selectedWarp;
-    public IReadOnlyList<string> WarpCategories { get => _warpCategories; private set => Set(ref _warpCategories, value); }
-    public string? WarpCategory
+    /// <summary>Left list (Hunter's Practice Tool style): the game's areas, base game first, then the DLC.</summary>
+    public IReadOnlyList<string> WarpAreas { get => _warpAreas; private set => Set(ref _warpAreas, value); }
+    public string? WarpArea
     {
-        get => _warpCategory;
-        set { if (Set(ref _warpCategory, value)) WarpList = _game.Stargazers.Where(w => CategoryName(w.Category) == value).ToList(); }
+        get => _warpArea;
+        set { if (Set(ref _warpArea, value)) WarpList = _game.Stargazers.Where(w => w.Area == value).ToList(); }
     }
+    /// <summary>Right list: the Stargazers of the selected area.</summary>
     public IReadOnlyList<GameConnection.Warp> WarpList { get => _warpList; private set => Set(ref _warpList, value); }
     public GameConnection.Warp? SelectedWarp
     {
@@ -268,15 +270,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         set { if (Set(ref _selectedWarp, value)) CommandManager.InvalidateRequerySuggested(); }
     }
 
-    // The Stargazer menu's tabs: the base game first, then Overture (DLC) when you own it.
-    private static string CategoryName(int category) => category switch { 0 => "Base game", 1 => "DLC", _ => $"List {category + 1}" };
-
     private void RefreshWarpCategories()
     {
-        WarpCategories = _game.Stargazers.Select(w => w.Category).Distinct().OrderBy(c => c).Select(CategoryName).ToList();
-        var keep = WarpCategory is not null && WarpCategories.Contains(WarpCategory) ? WarpCategory : WarpCategories.FirstOrDefault();
-        _warpCategory = null;
-        WarpCategory = keep;
+        WarpAreas = _game.Stargazers.Select(w => w.Area).Distinct().ToList();
+        var keep = WarpArea is not null && WarpAreas.Contains(WarpArea) ? WarpArea : WarpAreas.FirstOrDefault();
+        _warpArea = null;
+        WarpArea = keep;
     }
     public RelayCommand LaunchCommand { get; }
     public RelayCommand PlayerHpCommand { get; }
