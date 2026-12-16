@@ -20,7 +20,9 @@ public static class StargazerNames
     {
         if (dlc && category == 0) return "Overture";
         var name = category >= 0 && category < Chapters.Length ? Chapters[category] : $"Chapter {category}";
-        return category == 0 ? name : $"{Roman(category)}. {name}";
+        // The DLC numbers its own chapters I to V (JeanSansTerre): table categories 12 to 16.
+        var number = dlc ? category - 11 : category;
+        return category == 0 ? name : $"{Roman(number)}. {name}";
     }
 
     public static string Roman(int n)
@@ -34,7 +36,7 @@ public static class StargazerNames
     private static readonly Dictionary<string, string> Known = new(StringComparer.OrdinalIgnoreCase)
     {
         ["LD_Hotel_Main"] = "Hotel Krat",
-        ["LD_Hotel_I_Main"] = "Hotel Krat (later)",
+        ["LD_Hotel_I_Main"] = "Hotel Krat (attacked)",
         ["LD_Station_Plaza"] = "Krat Central Station Plaza",
         ["LD_Station_Festival"] = "Cerasani Alley",
         ["LD_Boutique_S"] = "Elysion Boulevard Entrance",

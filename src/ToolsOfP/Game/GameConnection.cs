@@ -1089,10 +1089,18 @@ public sealed class GameConnection : IDisposable
         var dlcRet = dlcFn == 0 ? null : gt.Parameters(dlcFn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
         var dlcCall = world == 0 || dlcRet is null ? null : gt.Call(world, dlcFn);
         var ownsDlc = dlcCall is null ? menuCategories.Contains(1) : dlcCall[dlcRet!.Offset] != 0 || menuCategories.Contains(1);
+        // Hotel Krat: only the one the game itself sends you to now (GetCurrentHotelTosionCoil), so the tool never
+        // offers the regular hotel after it was attacked, or the attacked one before (JeanSansTerre: progression breaking).
+        var hotelFn = gt.Function("LGameDataSystem", "GetCurrentHotelTosionCoil");
+        var hotelRet = hotelFn == 0 ? null : gt.Parameters(hotelFn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        var hotelCall = hotelRet is null ? null : gt.Call(data, hotelFn, (b, p) => b[p("IsDLC").Offset] = 0);
+        var currentHotel = hotelCall is null ? "" : NameOf(BitConverter.ToUInt64(hotelCall, hotelRet!.Offset));
+        var hotels = new[] { "LD_Hotel_Main", "LD_Hotel_I_Main" };
         var rows = new List<(int Set, Warp W)>();
         var bossRows = new List<(int Index, Warp W)>();
         var areaNames = new Dictionary<ulong, string>();
         var diag = new System.Text.StringBuilder($"owns DLC {ownsDlc}, menu tabs {string.Join(",", menuCategories)}\n");
+        diag.AppendLine($"current hotel: {currentHotel}");
         foreach (var (tableData, tableCount, tableAsset) in tables)
         {
         diag.AppendLine($"table {ue.ObjName(tableAsset)}: {tableCount} entries");
@@ -1108,6 +1116,7 @@ public sealed class GameConnection : IDisposable
             var gameName = Localize(ue.R<ulong>(e + 0x40), "");
             var chapterText = ReadFString(ue.P(e + 0xF0), ue.R<int>(e + 0xF8)); // _loading_charpter
             if (StargazerNames.IsTest(codeName, chapterText) || codeName.EndsWith("_Clear", StringComparison.OrdinalIgnoreCase)) continue;
+            if (hotels.Contains(codeName) && hotels.Contains(currentHotel) && codeName != currentHotel) continue;
             var dlc = codeName.Contains("DLC", StringComparison.OrdinalIgnoreCase) || chapterText.Contains("DLC", StringComparison.OrdinalIgnoreCase)
                       || ue.ObjName(tableAsset).Contains("DLC", StringComparison.OrdinalIgnoreCase);
             if (dlc && !ownsDlc) continue;
