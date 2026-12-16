@@ -202,6 +202,23 @@ public sealed class GameConnection : IDisposable
             _bosses = ue.FindInstances(Offsets.NpcClass).Where(n => Grade(n) == NpcGrade.Boss).ToList();
         }
 
+        // A custom warp from another area: once the new world has a player (and a moment to settle), move there.
+        if (_pendingCustom is { } pending)
+        {
+            if (now > _pendingCustomUntil) { _pendingCustom = null; Message?.Invoke($"{pending.Name}: the area took too long to load."); }
+            else if (_player == 0) _pendingCustomReady = DateTime.MaxValue;
+            else if (_pendingCustomReady == DateTime.MaxValue) _pendingCustomReady = now.AddSeconds(2);
+            else if (now >= _pendingCustomReady)
+            {
+                var w = ue.FindInstances("LWorldSystem").FirstOrDefault();
+                if (w != 0 && NameOf(ue.R<ulong>(w + WorldCurrentLevelName)).Equals(pending.Level, StringComparison.OrdinalIgnoreCase))
+                {
+                    _pendingCustom = null;
+                    WarpToCustom(pending);
+                }
+            }
+        }
+
         while (_commands.TryDequeue(out var cmd))
         {
             try { cmd(); }
@@ -1052,13 +1069,37 @@ public sealed class GameConnection : IDisposable
     {
         try
         {
-            if (Stargazers.Count > 0 || !File.Exists(WarpCachePath)) return;
+            if (Stargazers.Count > 0) return;
+            if (!File.Exists(WarpCachePath)) { LoadDefaultWarps(); return; }
             var c = System.Text.Json.JsonSerializer.Deserialize<WarpCache>(File.ReadAllText(WarpCachePath));
             if (c is null) return;
             Stargazers = c.Stargazers.Select(w => w with { Code = 0 }).ToList();
             BossWarps = c.Bosses.Select(w => w with { Code = 0 }).ToList();
         }
-        catch { /* bad cache: lists stay empty */ }
+        catch { LoadDefaultWarps(); }
+    }
+
+    /// <summary>The built-in table (Game/DefaultWarps.cs), filtered and named as LoadStargazers does, for display only.</summary>
+    private void LoadDefaultWarps()
+    {
+        var rows = new List<(int Set, Warp W)>();
+        var bossRows = new List<(int Index, Warp W)>();
+        for (var i = 0; i < DefaultWarps.Table.Length; i++)
+        {
+            var (codeName, rawCategory, _, chapterText, dlc) = DefaultWarps.Table[i];
+            if (StargazerNames.IsTest(codeName, chapterText) || codeName.EndsWith("_Clear", StringComparison.OrdinalIgnoreCase)) continue;
+            if (codeName == "LD_Hotel_I_Main") continue; // which hotel is current is only known in game: show the regular one
+            var category = StargazerNames.Category(codeName, rawCategory);
+            if (StargazerNames.Bosses.TryGetValue(codeName, out var boss))
+            {
+                bossRows.Add((StargazerNames.BossOrder(codeName, i), new Warp(0, codeName, boss.Name, boss.Dlc ? 1 : 0, false, boss.Dlc ? "DLC" : "Main Game")));
+                continue;
+            }
+            rows.Add(((dlc ? 100_000 : 0) + category * 1000 + StargazerNames.Order(codeName, i),
+                new Warp(0, codeName, StargazerNames.Name(codeName), dlc ? 1 : 0, false, StargazerNames.Chapter(category, dlc))));
+        }
+        Stargazers = rows.OrderBy(r => r.Set).Select(r => r.W).ToList();
+        BossWarps = bossRows.OrderBy(b => b.W.Category).ThenBy(b => b.Index).Select(b => b.W).ToList();
     }
 
     public void LoadStargazers() => Enqueue(() =>
@@ -1235,6 +1276,8 @@ public sealed class GameConnection : IDisposable
         Message?.Invoke(r is null ? "Warp failed: " + gt.LastError : $"Warping to {warp.Name}...");
     });
 
+    private Settings.CustomWarp? _pendingCustom;   // a custom warp waiting for its area to finish loading
+    private DateTime _pendingCustomUntil, _pendingCustomReady;
     private const ulong WorldCurrentLevelName = 0x104; // ULWorldSystem::CurrentLevelName (FName)
 
     /// <summary>Reads where the player stands (location, yaw and level) to save it as a custom warp.</summary>
@@ -1252,6 +1295,20 @@ public sealed class GameConnection : IDisposable
         var l = locRet is null ? null : gt.Call(_player, getLoc);
         var r = rotRet is null ? null : gt.Call(_player, getRot);
         if (world == 0 || l is null) { Message?.Invoke("Couldn't read your position: " + gt.LastError); return; }
+        var px = BitConverter.ToSingle(l, locRet!.Offset); var py = BitConverter.ToSingle(l, locRet.Offset + 4); var pz = BitConverter.ToSingle(l, locRet.Offset + 8);
+        // The nearest Stargazer / boss gate spot in the loaded world: the area to load first from elsewhere.
+        var anchor = "";
+        var best = double.MaxValue;
+        foreach (var spot in ue.FindInstances("LTeleportObjectSpot").Take(200))
+        {
+            var codeName = NameOf(ue.R<ulong>(spot + 0x350));       // ALTeleportObjectSpot::TeleportObjectCodeName
+            if (codeName.Length == 0 || codeName == "None") continue;
+            var sl = gt.Call(spot, getLoc);
+            if (sl is null) continue;
+            double dx = BitConverter.ToSingle(sl, locRet.Offset) - px, dy = BitConverter.ToSingle(sl, locRet.Offset + 4) - py, dz = BitConverter.ToSingle(sl, locRet.Offset + 8) - pz;
+            var d = dx * dx + dy * dy + dz * dz;
+            if (d < best) { best = d; anchor = codeName; }
+        }
         var w = new Settings.CustomWarp
         {
             Name = name,
@@ -1260,6 +1317,7 @@ public sealed class GameConnection : IDisposable
             Y = BitConverter.ToSingle(l, locRet.Offset + 4),
             Z = BitConverter.ToSingle(l, locRet.Offset + 8),
             Yaw = r is null ? 0 : BitConverter.ToSingle(r, rotRet!.Offset + 4), // FRotator: Pitch, Yaw, Roll
+            Anchor = anchor,
         };
         done(w);
         Message?.Invoke($"Saved {name}.");
@@ -1276,7 +1334,29 @@ public sealed class GameConnection : IDisposable
         var level = world == 0 ? "" : NameOf(ue.R<ulong>(world + WorldCurrentLevelName));
         if (warp.Level.Length > 0 && level.Length > 0 && !level.Equals(warp.Level, StringComparison.OrdinalIgnoreCase))
         {
-            Message?.Invoke($"{warp.Name} is in another area ({warp.Level}). Warp to a Stargazer there first.");
+            // Another area: load the spot's nearest Stargazer / boss gate area, then move once the world is up.
+            var anchor = Stargazers.Concat(BossWarps).FirstOrDefault(w => (uint)w.Code != 0 && w.CodeName.Equals(warp.Anchor, StringComparison.OrdinalIgnoreCase));
+            var tpo = gt.Function("LWorldSystem", "TeleportToObject");
+            if (anchor is null || world == 0 || tpo == 0)
+            {
+                Message?.Invoke(warp.Anchor.Length == 0
+                    ? $"{warp.Name} is in another area. Save it again to warp there from anywhere, or warp to a Stargazer there first."
+                    : $"{warp.Name} is in another area, and its Stargazer wasn't found. Warp to a Stargazer there first.");
+                return;
+            }
+            ReleaseCharacters();
+            _pauseUntil = DateTime.UtcNow.AddSeconds(8);
+            var lr = gt.Call(world, tpo, (b, p) =>
+            {
+                BitConverter.TryWriteBytes(b.AsSpan(p("TeleportCodeName").Offset), anchor.Code);
+                b[p("TeleportReason").Offset] = 11; // Cheat
+                b[p("bInGameLoadingScreen").Offset] = 1;
+            });
+            if (lr is null) { Message?.Invoke("Warp failed: " + gt.LastError); return; }
+            _pendingCustom = warp;
+            _pendingCustomReady = DateTime.MaxValue;
+            _pendingCustomUntil = DateTime.UtcNow.AddSeconds(90);
+            Message?.Invoke($"Loading the area of {warp.Name}...");
             return;
         }
         var tp = gt.Function("Actor", "K2_TeleportTo");

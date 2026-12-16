@@ -22,6 +22,8 @@ public sealed class CustomWarp
     public float Y { get; set; }
     public float Z { get; set; }
     public float Yaw { get; set; }
+    /// <summary>The nearest Stargazer or boss gate when it was saved: loaded first when warping from another area.</summary>
+    public string Anchor { get; set; } = "";
 }
 
 public sealed class AppSettings
