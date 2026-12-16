@@ -1168,9 +1168,13 @@ public sealed class GameConnection : IDisposable
         var ue = _ue!;
         var cur = FirstStatValue(stat);
         if (cur <= 0) { Message?.Invoke($"{stat}: couldn't read the current value."); return; }
-        value = Math.Clamp(value, 1, 99);
+        // The game can't take a stat below its starting class value (CharacterStat would go negative); JeanSansTerre hit
+        // this lowering Capacity (1.0.50).
+        var floor = Math.Max(1, ue.R<int>(e + 4));
+        var asked = value;
+        value = Math.Clamp(value, floor, 99);
         var delta = value - cur;
-        if (delta == 0) return;
+        if (delta == 0) { if (asked < floor) Message?.Invoke($"{stat} can't go below {floor}, your starting class value."); return; }
         var oldCharacter = ue.R<int>(e + Offsets.FirstStat_Character);
         var saved = SavedFirstStat(stat);
         var oldSaved = saved == 0 ? 0 : ue.R<int>(saved);
@@ -1178,21 +1182,21 @@ public sealed class GameConnection : IDisposable
 
         var how = "game";
         var gt = Gt();
-        var bc = Broadcast();
-        var dispatcher = ue.FindInstances("LEventDispatcherSystem").FirstOrDefault();
-        if (gt is not null && bc != 0 && dispatcher != 0)
+        if (gt is not null)
         {
-            var p = new byte[8];
-            p[0] = (byte)stat;
-            BitConverter.TryWriteBytes(p.AsSpan(4), delta);
-            gt.RawCall(bc, dispatcher + Offsets.EventDispatcher_UIChangeFirstStat, p, rdxIsParams: true);
-            // The level-up screen's confirm (UIW_CharacterUpgrade_C::OnActivePopup, JeanSansTerre's ToolsOfP-levelup.txt)
-            // broadcasts UIConfirmCharacterStat; that's what applies the change and recomputes HP, stamina, attack...
-            // It also charges the level-up cost, which is given back below.
-            var ergoAt = ErgoAddress();
-            var ergo = ergoAt == 0 ? 0 : ue.R<int>(ergoAt);
-            gt.RawCall(bc, dispatcher + Offsets.EventDispatcher_UIConfirmCharacterStat, new byte[8], rdxIsParams: true);
-            if (ergoAt != 0 && ue.R<int>(ergoAt) != ergo) { ue.W(ergoAt, ergo); RedrawErgo(ergo); }
+            if (delta > 0) GameChangeStat(gt, stat, delta);
+            else
+            {
+                // The game only raises stats, so lowering one goes through its own stat reset (back to the starting
+                // class values, RequestResetAllFirstStat), then raises every stat back to its target.
+                var targets = Enum.GetValues<FirstStat>().Where(f => f != 0).ToDictionary(f => f, FirstStatValue);
+                targets[stat] = value;
+                var reset = gt.Function("LPCCharacter", "RequestResetAllFirstStat");
+                if (reset != 0) gt.Call(_player, reset);
+                if (FirstStatValue(stat) < cur)
+                    foreach (var (f, target) in targets)
+                        if (target > 0 && FirstStatValue(f) is var now && now > 0 && target > now) GameChangeStat(gt, f, target - now);
+            }
         }
         if (FirstStatValue(stat) != value)
         {
@@ -1202,8 +1206,29 @@ public sealed class GameConnection : IDisposable
             if (saved != 0 && oldSaved > 0) ue.W(saved, oldSaved + delta); // the save keeps either the full value or the points put in
         }
         if (ue.R<int>(save + Offsets.SaveGame_Level) == level) ue.W(save + Offsets.SaveGame_Level, Math.Max(1, level + delta));
-        Message?.Invoke(how == "game" ? $"{stat} set to {value}." : $"{stat} set to {value}, but the game didn't take it (secondary stats won't follow).");
+        Message?.Invoke(how == "game" ? $"{stat} set to {value}{(asked < floor ? $" (it can't go below {floor}, your starting class value)" : "")}." : $"{stat} set to {value}, but the game didn't take it (secondary stats won't follow).");
     });
+
+    /// <summary>
+    /// Raises a stat the way the level-up screen does: UIChangeFirstStat(stat, delta), then the confirm
+    /// (UIConfirmCharacterStat, from UIW_CharacterUpgrade_C::OnActivePopup in JeanSansTerre's ToolsOfP-levelup.txt), which
+    /// applies it and recomputes HP, stamina, attack... The ergo it charges is given back.
+    /// </summary>
+    private void GameChangeStat(GameThread gt, FirstStat stat, int delta)
+    {
+        var ue = _ue!;
+        var bc = Broadcast();
+        var dispatcher = ue.FindInstances("LEventDispatcherSystem").FirstOrDefault();
+        if (bc == 0 || dispatcher == 0) return;
+        var p = new byte[8];
+        p[0] = (byte)stat;
+        BitConverter.TryWriteBytes(p.AsSpan(4), delta);
+        gt.RawCall(bc, dispatcher + Offsets.EventDispatcher_UIChangeFirstStat, p, rdxIsParams: true);
+        var ergoAt = ErgoAddress();
+        var ergo = ergoAt == 0 ? 0 : ue.R<int>(ergoAt);
+        gt.RawCall(bc, dispatcher + Offsets.EventDispatcher_UIConfirmCharacterStat, new byte[8], rdxIsParams: true);
+        if (ergoAt != 0 && ue.R<int>(ergoAt) != ergo) { ue.W(ergoAt, ergo); RedrawErgo(ergo); }
+    }
 
     private bool _levelUpDumped;
 

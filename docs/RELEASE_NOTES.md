@@ -1,3 +1,4 @@
-Test build: Launch game button.
+Test build: lowering a stat.
 
-- Launch game (top bar): starts Lies of P the way you started it last time. Steam copies start through Steam, Game Pass / Microsoft Store copies through their app, other stores through the game's own launcher. Before the tool has seen the game once, it tries Steam.
+- Character tab: the game only ever raises stats, so lowering one didn't take. Lowering now goes through the game's own stat reset, then raises every stat back to where it was, except the one you lowered. A stat can't go below your starting class value.
+- Launch game (top bar): starts Lies of P the way you started it last time (Steam, Game Pass, other stores).
