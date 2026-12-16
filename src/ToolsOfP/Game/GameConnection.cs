@@ -1328,16 +1328,44 @@ public sealed class GameConnection : IDisposable
         // The screen refuses a raise you can't pay for, so lend the ergo for it and put yours back afterwards.
         var ergoAt = ErgoAddress();
         var ergo = ergoAt == 0 ? 0 : ue.R<int>(ergoAt);
-        if (ergoAt != 0) ue.W(ergoAt, 999_999_999);
+        // 999,999,999 overflowed the screen's cost maths and every raise was refused (JeanSansTerre, 1.0.53).
+        if (ergoAt != 0) ue.W(ergoAt, Math.Max(ergo, 200_000_000));
         var p = new byte[8];
         p[0] = (byte)stat;
         BitConverter.TryWriteBytes(p.AsSpan(4), delta);
+        var log = new System.Text.StringBuilder($"{stat} {delta:+0;-0}, ergo {ergo}\n");
+        StatLog(log, "before", room);
         gt.RawCall(bc, dispatcher + Offsets.EventDispatcher_UIChangeFirstStat, p, rdxIsParams: true);
+        StatLog(log, "after change", room);
         gt.RawCall(bc, dispatcher + Offsets.EventDispatcher_UIConfirmCharacterStat, new byte[8], rdxIsParams: true);
+        StatLog(log, "after confirm", room);
+        try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-stats.txt"), log.ToString()); } catch { }
         if (ergoAt != 0) { ue.W(ergoAt, ergo); RedrawErgo(ergo); }
     }
 
     private bool _statRoomMissing;
+
+    /// <summary>For ToolsOfP-stats.txt: the player's stats, the preview character's copy and its pending raises.</summary>
+    private void StatLog(System.Text.StringBuilder sb, string when, ulong room)
+    {
+        var ue = _ue!;
+        string List(ulong at, int stride, int fields)
+        {
+            var data = ue.P(at); var n = ue.R<int>(at + 8);
+            var parts = new List<string>();
+            for (var i = 0; data != 0 && i < Math.Min(n, 16); i++)
+            {
+                var e = data + (ulong)(i * stride);
+                parts.Add(ue.R<byte>(e) + ":" + string.Join("/", Enumerable.Range(1, fields).Select(f => ue.R<int>(e + (ulong)(f * 4)))));
+            }
+            return $"[{n}] " + string.Join(" ", parts);
+        }
+        sb.AppendLine($"{when}: level {ue.R<int>(SaveAddress() + Offsets.SaveGame_Level)}, ergo {ue.R<int>(ErgoAddress())}");
+        sb.AppendLine("  player " + List(_player + Offsets.PC_FirstStatDataList, Offsets.FirstStat_Size, 5));
+        sb.AppendLine("  room   " + List(room + 0xEF8, Offsets.FirstStat_Size, 5));
+        sb.AppendLine("  raise  " + List(room + 0xF08, 8, 1));
+        sb.AppendLine("  HP max " + StatValue(_player, Stat.HpMax));
+    }
 
     /// <summary>Copies the player's stats into the preview character's SimulateFirstStatDataList (+0xEF8) and
     /// empties its pending raises (WillRaiseFirstStatCounts, +0xF08).</summary>
