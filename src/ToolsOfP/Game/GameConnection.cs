@@ -1191,7 +1191,29 @@ public sealed class GameConnection : IDisposable
         }
         if (ue.R<int>(save + Offsets.SaveGame_Level) == level) ue.W(save + Offsets.SaveGame_Level, Math.Max(1, level + delta));
         Message?.Invoke($"{stat} set to {value} ({how}).");
+        DumpLevelUpScript();
     });
+
+    private bool _levelUpDumped;
+
+    /// <summary>
+    /// Writes ToolsOfP-levelup.txt once: the bytecode of the game's level-up screen (UIW_CharacterUpgrade_C), to see
+    /// what its "Upgrade" button calls so the secondary stats (HP, stamina, attack...) follow a stat change. The
+    /// class only exists once the level-up screen has been opened in this game session.
+    /// </summary>
+    private void DumpLevelUpScript()
+    {
+        if (_levelUpDumped) return;
+        var ue = _ue!;
+        var cls = ue.Objects().FirstOrDefault(o => ue.ObjName(o) == "UIW_CharacterUpgrade_C" && ue.ObjName(ue.ClassOf(o)).EndsWith("GeneratedClass"));
+        if (cls == 0) { Message?.Invoke("To help fix the secondary stats: open the game's level-up screen once (at a Stargazer), close it, then change a stat again."); return; }
+        var fns = new List<ulong>();
+        for (var f = ue.P(cls + 0x48); f != 0 && fns.Count < 200; f = ue.P(f + 0x28))
+            if (ue.ObjName(ue.ClassOf(f)) == "Function") fns.Add(f);
+        var file = WriteScriptReport(fns, "ToolsOfP-levelup.txt", 300, 1);
+        _levelUpDumped = file is not null;
+        if (file is not null) Message?.Invoke($"Wrote {file} next to the tool. Please send it so the secondary stats can follow.");
+    }
 
     /// <summary>Repairs (full durability) or breaks (0) the weapon in your hands, through ULWeaponItem's own functions.</summary>
     public void RepairWeapon(bool repair) => Enqueue(() =>
