@@ -54,6 +54,7 @@ public sealed class GameConnection : IDisposable
     public volatile bool InfiniteStamina;   // stamina refilled to max every step
     public volatile bool InfiniteFable;     // Fable gauge refilled to max every step
     public volatile bool InfiniteLegion;    // Legion arm gauge refilled to max every step
+    public volatile bool NoClip;            // no collision, flying movement; rise/sink with hotkeys
     /// <summary>Per ailment (index into ResistStats): its resistance held very high.</summary>
     public readonly bool[] AilmentImmune = new bool[ResistStats.Length];
     public bool NoAilments { set { for (var i = 0; i < AilmentImmune.Length; i++) AilmentImmune[i] = value; } }
@@ -177,7 +178,7 @@ public sealed class GameConnection : IDisposable
         _aiDisabled = false;
         _memory = null;
         _ue = null;
-        ProcessId = 0;
+        ProcessId = 0; _noClipPlayer = 0;
         _player = 0;
         _bosses = new();
     }
@@ -257,6 +258,7 @@ public sealed class GameConnection : IDisposable
             Freeze(_player, Stat.Legion, Stat.LegionMax, InfiniteLegion && settled);
             Freeze(_player, Stat.Poise, Stat.PoiseMax, InfinitePoise && settled);
             HoldResists(settled);
+            ApplyNoClip(NoClip && settled);
             ApplyStates(_superArmor, InfinitePoise && settled ? _player : 0, now);
             if (settled) ApplyNoRoll(NoRoll);
             if (NoRoll && settled && _cmdBlock is null) StopDodges(); // fallback when the command block couldn't be installed
@@ -549,6 +551,62 @@ public sealed class GameConnection : IDisposable
             try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-ailments.txt"), log.ToString()); } catch { }
         }
     }
+
+    // No Clip: AActor::SetActorEnableCollision(false) and UCharacterMovementComponent::SetMovementMode(MOVE_Flying),
+    // like the engine's Ghost cheat. ACharacter::CharacterMovement +0x248, MovementMode +0x168.
+    private ulong _noClipPlayer;
+
+    private void ApplyNoClip(bool on)
+    {
+        if (!on && _noClipPlayer == 0) return;
+        var gt = Gt();
+        if (gt is null) return;
+        var ue = _ue!;
+        var collision = gt.Function("Actor", "SetActorEnableCollision");
+        var mode = gt.Function("CharacterMovementComponent", "SetMovementMode");
+        if (on)
+        {
+            var move = ue.P(_player + 0x248);
+            if (_noClipPlayer != _player)
+            {
+                if (collision != 0) gt.Call(_player, collision, (b, p) => b[p("bNewActorEnableCollision").Offset] = 0);
+                _noClipPlayer = _player;
+            }
+            if (move != 0 && mode != 0 && ue.R<byte>(move + 0x168) != 5)
+                gt.Call(move, mode, (b, p) => b[p("NewMovementMode").Offset] = 5); // MOVE_Flying
+        }
+        else
+        {
+            if (_noClipPlayer == _player)
+            {
+                if (collision != 0) gt.Call(_player, collision, (b, p) => b[p("bNewActorEnableCollision").Offset] = 1);
+                var move = ue.P(_player + 0x248);
+                if (move != 0 && mode != 0) gt.Call(move, mode, (b, p) => b[p("NewMovementMode").Offset] = 3); // MOVE_Falling
+            }
+            _noClipPlayer = 0;
+        }
+    }
+
+    /// <summary>No Clip hotkeys: moves the player 1.5 m up (+1) or down (-1).</summary>
+    public void NoClipMove(int dir) => Enqueue(() =>
+    {
+        if (_player == 0 || !NoClip) return;
+        var gt = Gt();
+        if (gt is null) return;
+        var getLoc = gt.Function("Actor", "K2_GetActorLocation");
+        var set = gt.Function("Actor", "K2_SetActorLocation");
+        var ret = getLoc == 0 ? null : gt.Parameters(getLoc).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        var l = ret is null ? null : gt.Call(_player, getLoc);
+        if (l is null || set == 0) return;
+        var z = BitConverter.ToSingle(l, ret!.Offset + 8) + dir * 150f;
+        gt.Call(_player, set, (b, p) =>
+        {
+            var o = p("NewLocation").Offset;
+            Array.Copy(l, ret.Offset, b, o, 8);
+            BitConverter.TryWriteBytes(b.AsSpan(o + 8), z);
+            b[p("bTeleport").Offset] = 1;
+        });
+    });
 
     private DateTime _redrawHpAt;
     private DateTime _pauseUntil;
@@ -1946,7 +2004,7 @@ public sealed class GameConnection : IDisposable
     {
         BossesCantDie = NoDamage = BossesNoDamage = NoDeath = false;
         InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = OneShotKill = NoAilments = false;
-        AllNoDamage = AllNoDeath = DisableAi = NoRoll = false;
+        AllNoDamage = AllNoDeath = DisableAi = NoRoll = NoClip = false;
         Thread.Sleep(300); // the worker removes No Damage / No Death on its next steps
         _cts.Cancel();
         _thread.Join(1000);

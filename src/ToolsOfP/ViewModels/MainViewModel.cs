@@ -69,13 +69,13 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         LoadWarpsCommand = new RelayCommand(() => _game.LoadStargazers(), () => InGame);
         Ailments = new AilmentToggle[]
         {
-            new(this, 0, "Fire", "Fire never builds up on you (E_FIRE_DEBUFF_RESIST)."),
-            new(this, 1, "Electric Blitz", "Electric blitz never builds up on you (E_ELECTRIC_DEBUFF_RESIST)."),
-            new(this, 2, "Acid", "Acid never builds up on you (E_ACID_DEBUFF_RESIST)."),
-            new(this, 3, "Decay", "Decay never builds up on you. Game name: curse (E_CURSE_DEBUFF_RESIST)."),
-            new(this, 4, "Disruption", "Disruption never builds up on you. Game name: contamination (E_CONTAMINATION_DEBUFF_RESIST)."),
+            new(this, 0, "Overheat", "Overheat (fire) never builds up on you."),
+            new(this, 1, "Electric Shock", "Electric shock never builds up on you."),
+            new(this, 2, "Decay", "Decay (acid) never builds up on you."),
+            new(this, 3, "Corruption", "Corruption never builds up on you. My guess: the game calls it curse."),
+            new(this, 4, "Disruption", "Disruption never builds up on you. My guess: the game calls it contamination."),
             new(this, 5, "Break", "Break never builds up on you (E_BREAK_DEBUFF_RESIST)."),
-            new(this, 6, "Impact", "Unknown ailment the game calls impact (E_IMPACT_DEBUFF_RESIST)."),
+            new(this, 6, "Shock", "Shock never builds up on you. My guess: the game calls it impact."),
         };
         CustomWarps = new System.Collections.ObjectModel.ObservableCollection<CustomWarp>(Settings.CustomWarps);
         SaveCustomCommand = new RelayCommand(() =>
@@ -126,6 +126,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new("Toggle.OneShotKill", "One-Shot Kill", () => OneShotKill = !OneShotKill),
             new("Toggle.NoRoll", "No Roll", () => NoRoll = !NoRoll),
             new("Toggle.DisableAi", "Disable AI", () => DisableAi = !DisableAi),
+            new("Toggle.NoClip", "No Clip", () => NoClip = !NoClip),
+            new("NoClip.Up", "No Clip: rise", () => _game.NoClipMove(+1)),
+            new("NoClip.Down", "No Clip: sink", () => _game.NoClipMove(-1)),
             new("Toggle.AllNoDeath", "All: No Death", () => AllNoDeath = !AllNoDeath),
             new("Toggle.AllNoDamage", "All: No Damage", () => AllNoDamage = !AllNoDamage),
             new("AddErgo", "Ergo up", () => _game.AddErgo(Settings.ErgoAmount)),
@@ -218,7 +221,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         NoDamage = NoDeath = BossesNoDamage = BossesCantDie = false;
         InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = NoAilments = false;
-        OneShotKill = DisableAi = AllNoDeath = AllNoDamage = NoRoll = false;
+        OneShotKill = DisableAi = AllNoDeath = AllNoDamage = NoRoll = NoClip = false;
         LastAction = "All cheats off.";
     }
 
@@ -238,6 +241,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         get => _game.InfiniteFable;
         set { _game.InfiniteFable = Toggle(value, "Infinite Fable"); OnPropertyChanged(); }
+    }
+
+    public bool NoClip
+    {
+        get => _game.NoClip;
+        set { _game.NoClip = Toggle(value, "No Clip"); OnPropertyChanged(); }
     }
 
     /// <summary>One toggle per status ailment (JeanSansTerre).</summary>

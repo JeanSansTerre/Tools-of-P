@@ -1,6 +1,5 @@
-Test build: item spawning (first try).
+Test build: No Clip, ailment names.
 
-- New Items tab: categories on the left, items on the right, a search box on top. Pick an item, set the count, then press Give (or double-click the item).
-- The first time you load a save, the tool reads every item's English name from the game, one per frame. That can take half a minute, and the other cheats wait meanwhile. The names are then kept in ToolsOfP-items.json, so the list also shows with the game closed.
-- It writes ToolsOfP-items.txt (every item code, name and category). Please send it, along with anything that went wrong when giving items.
-- Warps > Custom: moves you to the spot after the load (no more crash). No Ailments: one toggle per ailment.
+- Cheats: "No Clip" turns off your collision and lets you fly. Bind the "No Clip: rise" and "No Clip: sink" hotkeys (Hotkeys tab) to go up and down 1.5 m per press. Turning it off drops you where you are.
+- No Ailments: toggles renamed after the wiki: Overheat, Electric Shock, Decay, Corruption, Disruption, Break, Shock. The last three are my guesses at which game stat is which.
+- Items tab: give yourself any item (1.0.80).

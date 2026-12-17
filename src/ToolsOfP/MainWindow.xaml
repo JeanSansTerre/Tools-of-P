@@ -133,6 +133,9 @@
                         <CheckBox Content="Infinite Poise" IsChecked="{Binding InfinitePoise}" Margin="0,0,0,10"
                                   ToolTip="Enemy hits still deal damage but never stagger you or interrupt what you're doing."/>
 
+                        <CheckBox Content="No Clip" IsChecked="{Binding NoClip}" Margin="0,0,0,10"
+                                  ToolTip="Walk and fly through walls and floors. Set the No Clip rise and sink hotkeys to go up and down."/>
+
                         <TextBlock Text="No Ailments" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
                         <ItemsControl ItemsSource="{Binding Ailments}" Margin="0,0,0,10">
                             <ItemsControl.ItemsPanel>
