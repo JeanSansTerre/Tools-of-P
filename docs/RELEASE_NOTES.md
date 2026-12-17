@@ -1,4 +1,4 @@
-Test build: Black Seaside.
+Test build: Stargazer arrival.
 
-- Warps: Black Seaside (XI) is only listed once your save has activated its Stargazer. Warping there earlier broke the character and crashed the game.
-- Warps: Stargazers you haven't activated now warp with the game's Stargazer arrival (no more walking around invisible before the arrival animation).
+- Warps: Stargazers you haven't activated now warp with the game's Stargazer arrival instead of the cheat one, which let you walk around invisible before the arrival animation.
+- Warps > Custom: warping to a spot loads the area and spawns you right at the spot (1.0.74). Please send ToolsOfP-customwarp.txt after a try.

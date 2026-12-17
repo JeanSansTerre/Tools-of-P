@@ -1187,7 +1187,6 @@ public sealed class GameConnection : IDisposable
             var dlc = codeName.Contains("DLC", StringComparison.OrdinalIgnoreCase) || chapterText.Contains("DLC", StringComparison.OrdinalIgnoreCase)
                       || ue.ObjName(tableAsset).Contains("DLC", StringComparison.OrdinalIgnoreCase);
             if (dlc && !ownsDlc) continue;
-            if (StargazerNames.NeedsActivation.Contains(codeName) && !activated.Contains(code)) continue;
             var set = ue.R<int>(e + 0x9C);
             var name = gameName.Length > 0 ? gameName : StargazerNames.Name(codeName);
             diag.AppendLine($"{codeName}\tname '{localText}' / {NameOf(ue.R<ulong>(e + 0x40))} -> '{gameName}'\tcategory {category}\tset {set}\tchapter '{chapterText}'\tdlc {dlc}\tactive {activated.Contains(code)}");
