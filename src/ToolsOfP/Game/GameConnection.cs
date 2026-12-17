@@ -1363,9 +1363,10 @@ public sealed class GameConnection : IDisposable
         ArmArrivalLock();
         byte[]? r = null;
         // An activated Stargazer: the menu's own warp. Any other: the world's teleport, as the game's cheat reason.
-        // Every Stargazer (activated or not): the menu's own warp, so the arrival plays as in the game. TeleportToObject
-        // let you move around invisible before the arrival animation (JeanSansTerre, 1.0.75 at Savanna Experience Center).
-        if (start != 0 && !warp.CodeName.StartsWith("DLC_BC_", StringComparison.OrdinalIgnoreCase))
+        // Activated Stargazers: the menu's own warp. Not activated: the world's teleport. The menu's warp to a
+        // Stargazer the save hasn't activated crashed the game (JeanSansTerre, 1.0.83+: Shipwreck, Coolant Control Room);
+        // the invisible walking it was meant to fix is now handled by the arrival lock.
+        if (start != 0 && warp.Activated)
             r = gt.Call(player, start, (b, p) =>
             {
                 BitConverter.TryWriteBytes(b.AsSpan(p("TeleportTorsionCoil").Offset), warp.Code);
