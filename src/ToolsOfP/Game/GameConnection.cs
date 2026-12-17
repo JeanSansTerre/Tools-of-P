@@ -1404,7 +1404,8 @@ public sealed class GameConnection : IDisposable
     private ulong _arrivalOldPlayer, _arrivalPlayer, _arrivalController;
     private bool _arrivalSawEnd;
 
-    private bool _arrivalSwitched;
+    private bool _arrivalSwitched, _arrivalHidden;
+    private readonly HashSet<string> _arrivalActions = new();
 
     /// <summary>Called by a warp: locks the current character's movement now (same-area warps keep it), and watches
     /// for the new character of a full load to lock it in turn.</summary>
@@ -1415,6 +1416,8 @@ public sealed class GameConnection : IDisposable
         _arrivalUntil = DateTime.UtcNow.AddSeconds(30);
         _arrivalPlayer = _arrivalController = 0;
         _arrivalFirstSeen = default;
+        _arrivalActions.Clear();
+        _arrivalHidden = false;
         _arrivalArmedAt = DateTime.UtcNow;
         try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-warplog.txt"), ""); } catch { }
         ArrivalLog("warp started");
@@ -1469,12 +1472,20 @@ public sealed class GameConnection : IDisposable
         for (var i = 0; data != 0 && i < Math.Min(count, 32); i++)
         {
             var a = ue.P(data + (ulong)(i * 8));
-            if (a != 0 && ue.ObjName(ue.ClassOf(a)) == "BP_Action_Teleport_End_C") ending = true;
+            if (a == 0) continue;
+            var cls = ue.ObjName(ue.ClassOf(a));
+            if (_arrivalActions.Add(cls)) ArrivalLog("action " + cls);
+            if (cls.StartsWith("BP_Action_Teleport", StringComparison.Ordinal)) ending = true;
         }
         if (ending && !_arrivalSawEnd) ArrivalLog("arrival animation");
         if (ending) _arrivalSawEnd = true;
+        // AActor::bHidden (bit 5 of +0x58): the character is hidden until it appears.
+        var hidden = (ue.R<byte>(_arrivalPlayer + 0x58) & 0x20) != 0;
+        if (hidden != _arrivalHidden) { _arrivalHidden = hidden; ArrivalLog(hidden ? "hidden" : "visible"); }
         var waited = now - _arrivalLockedAt;
-        if ((_arrivalSawEnd && !ending) || (!_arrivalSawEnd && waited > TimeSpan.FromSeconds(6)) || waited > TimeSpan.FromSeconds(15))
+        // Until the arrival animation has played; if it never shows, until 20 s (the 6 s of 1.0.88 ran out before
+        // the arrival at Greenhouse Interior, JeanSansTerre's log).
+        if ((_arrivalSawEnd && !ending) || waited > TimeSpan.FromSeconds(20))
         {
             UnlockArrival();
             _arrivalUntil = default;
