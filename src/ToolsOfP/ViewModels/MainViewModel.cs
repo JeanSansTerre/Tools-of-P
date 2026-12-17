@@ -62,6 +62,16 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _game.LoadWarpCache();
         RefreshWarpCategories();
         LoadWarpsCommand = new RelayCommand(() => _game.LoadStargazers(), () => InGame);
+        Ailments = new AilmentToggle[]
+        {
+            new(this, 0, "Fire", "Fire never builds up on you (E_FIRE_DEBUFF_RESIST)."),
+            new(this, 1, "Electric Blitz", "Electric blitz never builds up on you (E_ELECTRIC_DEBUFF_RESIST)."),
+            new(this, 2, "Acid", "Acid never builds up on you (E_ACID_DEBUFF_RESIST)."),
+            new(this, 3, "Decay", "Decay never builds up on you. Game name: curse (E_CURSE_DEBUFF_RESIST)."),
+            new(this, 4, "Disruption", "Disruption never builds up on you. Game name: contamination (E_CONTAMINATION_DEBUFF_RESIST)."),
+            new(this, 5, "Break", "Break never builds up on you (E_BREAK_DEBUFF_RESIST)."),
+            new(this, 6, "Impact", "Unknown ailment the game calls impact (E_IMPACT_DEBUFF_RESIST)."),
+        };
         CustomWarps = new System.Collections.ObjectModel.ObservableCollection<CustomWarp>(Settings.CustomWarps);
         SaveCustomCommand = new RelayCommand(() =>
         {
@@ -105,7 +115,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new("Toggle.InfiniteStamina", "Infinite Stamina", () => InfiniteStamina = !InfiniteStamina),
             new("Toggle.InfiniteFable", "Infinite Fable", () => InfiniteFable = !InfiniteFable),
             new("Toggle.InfiniteLegion", "Infinite Legion", () => InfiniteLegion = !InfiniteLegion),
-            new("Toggle.NoAilments", "No Ailments", () => NoAilments = !NoAilments),
             new("Toggle.InfiniteDurability", "Infinite Durability", () => InfiniteDurability = !InfiniteDurability),
             new("Toggle.InfiniteItems", "Infinite Items", () => InfiniteItems = !InfiniteItems),
             new("Toggle.InfinitePoise", "Infinite Poise", () => InfinitePoise = !InfinitePoise),
@@ -226,10 +235,22 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         set { _game.InfiniteFable = Toggle(value, "Infinite Fable"); OnPropertyChanged(); }
     }
 
-    public bool NoAilments
+    /// <summary>One toggle per status ailment (JeanSansTerre).</summary>
+    public sealed class AilmentToggle(MainViewModel vm, int index, string name, string tip) : ViewModelBase
     {
-        get => _game.NoAilments;
-        set { _game.NoAilments = Toggle(value, "No Ailments"); OnPropertyChanged(); }
+        public string Name { get; } = name;
+        public string Tip { get; } = tip;
+        public bool IsOn
+        {
+            get => vm._game.AilmentImmune[index];
+            set { vm._game.AilmentImmune[index] = vm.Toggle(value, "No " + Name); OnPropertyChanged(); }
+        }
+        public void Refresh() => OnPropertyChanged(nameof(IsOn));
+    }
+    public IReadOnlyList<AilmentToggle> Ailments { get; }
+    private bool NoAilments
+    {
+        set { _game.NoAilments = value; foreach (var a in Ailments) a.Refresh(); }
     }
     public bool InfiniteLegion
     {

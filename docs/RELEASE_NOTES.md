@@ -1,5 +1,4 @@
-Test build: No Ailments (first try).
+Test build: custom warp crash fix, ailment toggles.
 
-- Cheats > Infinite: "No Ailments" holds every status ailment resistance at a huge value, so fire, electric blitz, acid, decay, break and disruption should never build up on you.
-- The first time it's on, it writes ToolsOfP-ailments.txt (your real resistance values). Please send it, along with which ailments still built up.
-- Warps > Custom: ▲ ▼ to arrange spots, Rename to rename one.
+- Warps > Custom: no longer crashes during the load. The tool loads the Stargazer nearest the spot and moves you to the spot as soon as your character exists, while the loading screen is still up.
+- Cheats > No Ailments: one toggle per ailment (Fire, Electric Blitz, Acid, Decay, Disruption, Break, and Impact, which I don't know yet). Each holds that ailment's resistance at a huge value. The first time one is on, the tool writes ToolsOfP-ailments.txt: please send it, and tell me which ailments still build up.

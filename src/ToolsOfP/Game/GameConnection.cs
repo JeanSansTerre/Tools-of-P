@@ -54,7 +54,9 @@ public sealed class GameConnection : IDisposable
     public volatile bool InfiniteStamina;   // stamina refilled to max every step
     public volatile bool InfiniteFable;     // Fable gauge refilled to max every step
     public volatile bool InfiniteLegion;    // Legion arm gauge refilled to max every step
-    public volatile bool NoAilments;        // status ailment resistances held very high
+    /// <summary>Per ailment (index into ResistStats): its resistance held very high.</summary>
+    public readonly bool[] AilmentImmune = new bool[ResistStats.Length];
+    public bool NoAilments { set { for (var i = 0; i < AilmentImmune.Length; i++) AilmentImmune[i] = value; } }
     public volatile bool InfiniteDurability; // code patch: weapon durability can go up but never down
     public volatile bool InfiniteItems;     // code patch: item counts can go up but never down
     public volatile bool InfinitePoise;     // poise (tough point) refilled to max every step
@@ -208,7 +210,7 @@ public sealed class GameConnection : IDisposable
         {
             if (now > _pendingCustomUntil) { _pendingCustom = null; Message?.Invoke($"{pending.Name}: the area took too long to load."); }
             else if (_player == 0) _pendingCustomReady = DateTime.MaxValue;
-            else if (_pendingCustomReady == DateTime.MaxValue) _pendingCustomReady = now.AddSeconds(2);
+            else if (_pendingCustomReady == DateTime.MaxValue) _pendingCustomReady = now.AddSeconds(0.3);
             else if (now >= _pendingCustomReady)
             {
                 var w = ue.FindInstances("LWorldSystem").FirstOrDefault();
@@ -254,7 +256,7 @@ public sealed class GameConnection : IDisposable
             Freeze(_player, Stat.Fable, Stat.FableMax, InfiniteFable && settled, highWater: fableFull <= 0, maxOverride: fableFull);
             Freeze(_player, Stat.Legion, Stat.LegionMax, InfiniteLegion && settled);
             Freeze(_player, Stat.Poise, Stat.PoiseMax, InfinitePoise && settled);
-            HoldResists(NoAilments && settled);
+            HoldResists(settled);
             ApplyStates(_superArmor, InfinitePoise && settled ? _player : 0, now);
             if (settled) ApplyNoRoll(NoRoll);
             if (NoRoll && settled && _cmdBlock is null) StopDodges(); // fallback when the command block couldn't be installed
@@ -506,20 +508,22 @@ public sealed class GameConnection : IDisposable
 
     // Status ailment immunity: every ailment resistance held at a huge value with the per-stat cheat flag, so
     // build-up never fills the gauge. Writes ToolsOfP-ailments.txt the first time (values before, to check the scale).
-    private static readonly Stat[] ResistStats =
-        { Stat.FireResist, Stat.ElectricResist, Stat.AcidResist, Stat.CurseResist, Stat.ContaminationResist, Stat.ImpactResist, Stat.BreakResist };
+    public static readonly Stat[] ResistStats =
+        { Stat.FireResist, Stat.ElectricResist, Stat.AcidResist, Stat.CurseResist, Stat.ContaminationResist, Stat.BreakResist, Stat.ImpactResist };
     private const int ResistHeld = 99_999;
-    private bool _resistsHeld, _resistLogged;
+    private readonly bool[] _resistHeld = new bool[ResistStats.Length];
+    private bool _resistLogged;
 
-    private void HoldResists(bool on)
+    private void HoldResists(bool settled)
     {
-        if (!on && !_resistsHeld) return;
         var ue = _ue!;
-        System.Text.StringBuilder? log = on && !_resistLogged ? new() : null;
-        foreach (var stat in ResistStats)
+        var any = false;
+        for (var i = 0; i < ResistStats.Length; i++)
         {
-            var e = StatEntry(_player, stat);
-            log?.AppendLine($"{stat} ({(int)stat}): {(e == 0 ? "not found" : $"value {ue.R<int>(e + Offsets.StatData_Value)}, cheat {ue.R<byte>(e + Offsets.StatData_AppliedCheat)}")}");
+            var on = AilmentImmune[i] && settled;
+            any |= on;
+            if (!on && !_resistHeld[i]) continue;
+            var e = StatEntry(_player, ResistStats[i]);
             if (e == 0) continue;
             if (on)
             {
@@ -531,13 +535,19 @@ public sealed class GameConnection : IDisposable
                 ue.W(e + Offsets.StatData_AppliedCheat, (byte)0);
                 ue.W(e + Offsets.StatData_ValueForCheat, 0);
             }
+            _resistHeld[i] = on;
         }
-        if (log is not null)
+        if (any && !_resistLogged)
         {
             _resistLogged = true;
+            var log = new System.Text.StringBuilder();
+            foreach (var stat in ResistStats)
+            {
+                var e = StatEntry(_player, stat);
+                log.AppendLine($"{stat} ({(int)stat}): {(e == 0 ? "not found" : $"value {ue.R<int>(e + Offsets.StatData_Value)}, cheat {ue.R<byte>(e + Offsets.StatData_AppliedCheat)}")}");
+            }
             try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-ailments.txt"), log.ToString()); } catch { }
         }
-        _resistsHeld = on;
     }
 
     private DateTime _redrawHpAt;
@@ -1414,17 +1424,8 @@ public sealed class GameConnection : IDisposable
             Message?.Invoke("Warp failed: " + gt.LastError);
             return;
         }
-        log.AppendLine($"after teleport call: move target {NameOf(ue.R<ulong>(save + SaveMoveTarget))}, latest level {NameOf(ue.R<ulong>(save + SaveLatestLevel))}");
-        // Spawn at the spot: no Stargazer target, the spot as the latest position.
-        var half = warp.Yaw * Math.PI / 360.0;
-        ue.W(save + SaveMoveTarget, 0UL);
-        ue.W(save + SaveLatestTransform + 0x00, 0f);
-        ue.W(save + SaveLatestTransform + 0x04, 0f);
-        ue.W(save + SaveLatestTransform + 0x08, (float)Math.Sin(half));
-        ue.W(save + SaveLatestTransform + 0x0C, (float)Math.Cos(half));
-        ue.W(save + SaveLatestTransform + 0x10, warp.X);
-        ue.W(save + SaveLatestTransform + 0x14, warp.Y);
-        ue.W(save + SaveLatestTransform + 0x18, warp.Z);
+        // (1.0.74 wrote the spot into the save's LatestTransform and cleared the Stargazer target: the game crashed
+        // during the load, JeanSansTerre. Now the tool moves you as soon as the new world has a player, under the loading screen.)
         _customLog = log;
         _pendingCustom = warp;
         _pendingCustomReady = DateTime.MaxValue;
