@@ -229,6 +229,8 @@ public sealed class GameConnection : IDisposable
             }
         }
 
+        StepArrivalLock(now);
+
         while (_commands.TryDequeue(out var cmd))
         {
             try { cmd(); }
@@ -1358,6 +1360,7 @@ public sealed class GameConnection : IDisposable
         var player = _player;
         ReleaseCharacters(); // the world is torn down during the load: stop writing to it
         _pauseUntil = DateTime.UtcNow.AddSeconds(8);
+        ArmArrivalLock();
         byte[]? r = null;
         // An activated Stargazer: the menu's own warp. Any other: the world's teleport, as the game's cheat reason.
         // Every Stargazer (activated or not): the menu's own warp, so the arrival plays as in the game. TeleportToObject
@@ -1392,6 +1395,87 @@ public sealed class GameConnection : IDisposable
         }
         Message?.Invoke(r is null ? "Warp failed: " + gt.LastError : $"Warping to {warp.Name}...");
     });
+
+    // Arrival lock: after a warp, the new character ignores movement until the game's arrival animation
+    // (BP_Action_Teleport_End_C) has played. Some warps let you walk around invisible before it (JeanSansTerre:
+    // Savanna Experience Center, Greenhouse Interior).
+    private DateTime _arrivalUntil, _arrivalLockedAt, _arrivalNextCheck;
+    private ulong _arrivalOldPlayer, _arrivalPlayer, _arrivalController;
+    private bool _arrivalSawEnd;
+
+    private bool _arrivalSwitched;
+
+    /// <summary>Called by a warp: locks the current character's movement now (same-area warps keep it), and watches
+    /// for the new character of a full load to lock it in turn.</summary>
+    private void ArmArrivalLock()
+    {
+        _arrivalOldPlayer = _player;
+        _arrivalSwitched = false;
+        _arrivalUntil = DateTime.UtcNow.AddSeconds(30);
+        LockArrival(_player, DateTime.UtcNow);
+    }
+
+    private void LockArrival(ulong player, DateTime now)
+    {
+        _arrivalPlayer = player;
+        _arrivalController = 0;
+        _arrivalSawEnd = false;
+        _arrivalLockedAt = now;
+        var gt = Gt();
+        if (gt is null || player == 0) return;
+        var getCtrl = gt.Function("Pawn", "GetController");
+        var ret = getCtrl == 0 ? null : gt.Parameters(getCtrl).Params.FirstOrDefault(x => x.Name == "ReturnValue");
+        var r = ret is null ? null : gt.Call(player, getCtrl);
+        var ctrl = r is null ? 0 : BitConverter.ToUInt64(r, ret!.Offset);
+        var ignore = gt.Function("Controller", "SetIgnoreMoveInput");
+        if (ctrl != 0 && ignore != 0 && gt.Call(ctrl, ignore, (b, q) => b[q("bNewMoveInput").Offset] = 1) is not null) _arrivalController = ctrl;
+    }
+
+    private void StepArrivalLock(DateTime now)
+    {
+        if (_arrivalUntil == default || now < _arrivalNextCheck) return;
+        _arrivalNextCheck = now.AddMilliseconds(50);
+        var ue = _ue!;
+        if (now > _arrivalUntil) { UnlockArrival(); _arrivalUntil = default; return; }
+        if (!_arrivalSwitched)
+        {
+            var p = ue.FindInstances(Offsets.PlayerClass).FirstOrDefault(x => x != _arrivalOldPlayer);
+            if (p != 0)
+            {
+                UnlockArrival();
+                _arrivalSwitched = true;
+                LockArrival(p, now);
+                if (_arrivalController == 0) _arrivalSwitched = false; // not possessed yet: try again
+                return;
+            }
+        }
+        if (_arrivalController == 0) { if (_arrivalSwitched) _arrivalUntil = default; return; }
+        // Wait for the arrival animation to start and end (at most 6 s if it never shows, 15 s in all).
+        var mgr = ue.P(_arrivalPlayer + Offsets.Character_ActMgrComponent);
+        var data = ue.P(mgr + 0x2C8);                 // ULActMgrComponent::ActiveActionArray
+        var count = ue.R<int>(mgr + 0x2C8 + 8);
+        var ending = false;
+        for (var i = 0; data != 0 && i < Math.Min(count, 32); i++)
+        {
+            var a = ue.P(data + (ulong)(i * 8));
+            if (a != 0 && ue.ObjName(ue.ClassOf(a)) == "BP_Action_Teleport_End_C") ending = true;
+        }
+        if (ending) _arrivalSawEnd = true;
+        var waited = now - _arrivalLockedAt;
+        if ((_arrivalSawEnd && !ending) || (!_arrivalSawEnd && waited > TimeSpan.FromSeconds(6)) || waited > TimeSpan.FromSeconds(15))
+        {
+            UnlockArrival();
+            if (_arrivalSwitched || _arrivalSawEnd) _arrivalUntil = default; // done; else keep watching for a full load
+        }
+    }
+
+    private void UnlockArrival()
+    {
+        var gt = _arrivalController != 0 ? Gt() : null;
+        var reset = gt?.Function("Controller", "ResetIgnoreMoveInput") ?? 0;
+        if (gt is not null && reset != 0) gt.Call(_arrivalController, reset);
+        _arrivalController = 0;
+    }
 
     private Settings.CustomWarp? _pendingCustom;   // a custom warp waiting for its area to finish loading
     private DateTime _pendingCustomUntil, _pendingCustomReady, _pendingCustomNextCheck;
@@ -1579,6 +1663,7 @@ public sealed class GameConnection : IDisposable
         var log = new System.Text.StringBuilder($"{warp.Name}: level {warp.Level} (now {level}), anchor {warp.Anchor}\n");
         ReleaseCharacters();
         _pauseUntil = DateTime.UtcNow.AddSeconds(8);
+        ArmArrivalLock();
         // Same level: blank CurrentLevelName so the game does a full load, as for boss gates.
         if (sameLevel) ue.W(world + WorldCurrentLevelName, 0UL);
         var lr = gt.Call(world, tpo, (b, p) =>
