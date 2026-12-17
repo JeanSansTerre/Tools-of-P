@@ -1,5 +1,5 @@
-Test build: arrange custom warps.
+Test build: No Ailments (first try).
 
-- Warps > Custom: ▲ and ▼ move the selected spot up or down. To rename it, type the new name in the box and press Rename.
-- Warps: Black Seaside is listed again (your second try worked).
-- Warps: Stargazers you haven't activated warp with the game's Stargazer arrival (1.0.75).
+- Cheats > Infinite: "No Ailments" holds every status ailment resistance at a huge value, so fire, electric blitz, acid, decay, break and disruption should never build up on you.
+- The first time it's on, it writes ToolsOfP-ailments.txt (your real resistance values). Please send it, along with which ailments still built up.
+- Warps > Custom: ▲ ▼ to arrange spots, Rename to rename one.

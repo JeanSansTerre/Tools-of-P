@@ -54,6 +54,7 @@ public sealed class GameConnection : IDisposable
     public volatile bool InfiniteStamina;   // stamina refilled to max every step
     public volatile bool InfiniteFable;     // Fable gauge refilled to max every step
     public volatile bool InfiniteLegion;    // Legion arm gauge refilled to max every step
+    public volatile bool NoAilments;        // status ailment resistances held very high
     public volatile bool InfiniteDurability; // code patch: weapon durability can go up but never down
     public volatile bool InfiniteItems;     // code patch: item counts can go up but never down
     public volatile bool InfinitePoise;     // poise (tough point) refilled to max every step
@@ -253,6 +254,7 @@ public sealed class GameConnection : IDisposable
             Freeze(_player, Stat.Fable, Stat.FableMax, InfiniteFable && settled, highWater: fableFull <= 0, maxOverride: fableFull);
             Freeze(_player, Stat.Legion, Stat.LegionMax, InfiniteLegion && settled);
             Freeze(_player, Stat.Poise, Stat.PoiseMax, InfinitePoise && settled);
+            HoldResists(NoAilments && settled);
             ApplyStates(_superArmor, InfinitePoise && settled ? _player : 0, now);
             if (settled) ApplyNoRoll(NoRoll);
             if (NoRoll && settled && _cmdBlock is null) StopDodges(); // fallback when the command block couldn't be installed
@@ -500,6 +502,42 @@ public sealed class GameConnection : IDisposable
             if (value < held) ue.W(e + Offsets.StatData_Value, held); // leave the gauge where it was held
             _frozen.Remove(key);
         }
+    }
+
+    // Status ailment immunity: every ailment resistance held at a huge value with the per-stat cheat flag, so
+    // build-up never fills the gauge. Writes ToolsOfP-ailments.txt the first time (values before, to check the scale).
+    private static readonly Stat[] ResistStats =
+        { Stat.FireResist, Stat.ElectricResist, Stat.AcidResist, Stat.CurseResist, Stat.ContaminationResist, Stat.ImpactResist, Stat.BreakResist };
+    private const int ResistHeld = 99_999;
+    private bool _resistsHeld, _resistLogged;
+
+    private void HoldResists(bool on)
+    {
+        if (!on && !_resistsHeld) return;
+        var ue = _ue!;
+        System.Text.StringBuilder? log = on && !_resistLogged ? new() : null;
+        foreach (var stat in ResistStats)
+        {
+            var e = StatEntry(_player, stat);
+            log?.AppendLine($"{stat} ({(int)stat}): {(e == 0 ? "not found" : $"value {ue.R<int>(e + Offsets.StatData_Value)}, cheat {ue.R<byte>(e + Offsets.StatData_AppliedCheat)}")}");
+            if (e == 0) continue;
+            if (on)
+            {
+                if (ue.R<int>(e + Offsets.StatData_ValueForCheat) != ResistHeld) ue.W(e + Offsets.StatData_ValueForCheat, ResistHeld);
+                if (ue.R<byte>(e + Offsets.StatData_AppliedCheat) == 0) ue.W(e + Offsets.StatData_AppliedCheat, (byte)1);
+            }
+            else
+            {
+                ue.W(e + Offsets.StatData_AppliedCheat, (byte)0);
+                ue.W(e + Offsets.StatData_ValueForCheat, 0);
+            }
+        }
+        if (log is not null)
+        {
+            _resistLogged = true;
+            try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-ailments.txt"), log.ToString()); } catch { }
+        }
+        _resistsHeld = on;
     }
 
     private DateTime _redrawHpAt;
@@ -1804,7 +1842,7 @@ public sealed class GameConnection : IDisposable
     public void Dispose()
     {
         BossesCantDie = NoDamage = BossesNoDamage = NoDeath = false;
-        InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = OneShotKill = false;
+        InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = OneShotKill = NoAilments = false;
         AllNoDamage = AllNoDeath = DisableAi = NoRoll = false;
         Thread.Sleep(300); // the worker removes No Damage / No Death on its next steps
         _cts.Cancel();

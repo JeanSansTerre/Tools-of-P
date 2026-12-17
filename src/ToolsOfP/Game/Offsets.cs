@@ -56,6 +56,13 @@ public enum Stat : byte
     FableMax = 73,      // E_FRENZY_POINT_MAX
     LegionMax = 75,     // E_SLAVE_MAGAZINE_POINT_MAX
     PoiseMax = 76,      // E_TOUGH_POINT_MAX
+    FireResist = 122,           // E_FIRE_DEBUFF_RESIST
+    ElectricResist = 123,       // E_ELECTRIC_DEBUFF_RESIST
+    AcidResist = 124,           // E_ACID_DEBUFF_RESIST
+    CurseResist = 125,          // E_CURSE_DEBUFF_RESIST (Decay?)
+    ContaminationResist = 126,  // E_CONTAMINATION_DEBUFF_RESIST (Disruption?)
+    ImpactResist = 136,         // E_IMPACT_DEBUFF_RESIST
+    BreakResist = 137,          // E_BREAK_DEBUFF_RESIST
     FablePerUnit = 132, // E_MAX_FRENZY_GAUGE_PER_UNIT
     FableUnits = 133,   // E_FRENZY_UNIT_COUNT
 }

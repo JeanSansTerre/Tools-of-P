@@ -130,6 +130,8 @@
                                   ToolTip="Your weapons never lose durability. Grinding still works."/>
                         <CheckBox Content="Infinite Items" IsChecked="{Binding InfiniteItems}" Margin="0,0,0,4"
                                   ToolTip="Using an item doesn't lower its count. Picking items up still works."/>
+                        <CheckBox Content="No Ailments" IsChecked="{Binding NoAilments}" Margin="0,0,0,4"
+                                  ToolTip="Status ailments (fire, electric blitz, acid, decay, break, disruption) never build up on you."/>
                         <CheckBox Content="Infinite Poise" IsChecked="{Binding InfinitePoise}" Margin="0,0,0,10"
                                   ToolTip="Enemy hits still deal damage but never stagger you or interrupt what you're doing."/>
 

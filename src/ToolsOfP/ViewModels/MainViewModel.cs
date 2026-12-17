@@ -105,6 +105,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new("Toggle.InfiniteStamina", "Infinite Stamina", () => InfiniteStamina = !InfiniteStamina),
             new("Toggle.InfiniteFable", "Infinite Fable", () => InfiniteFable = !InfiniteFable),
             new("Toggle.InfiniteLegion", "Infinite Legion", () => InfiniteLegion = !InfiniteLegion),
+            new("Toggle.NoAilments", "No Ailments", () => NoAilments = !NoAilments),
             new("Toggle.InfiniteDurability", "Infinite Durability", () => InfiniteDurability = !InfiniteDurability),
             new("Toggle.InfiniteItems", "Infinite Items", () => InfiniteItems = !InfiniteItems),
             new("Toggle.InfinitePoise", "Infinite Poise", () => InfinitePoise = !InfinitePoise),
@@ -202,7 +203,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public void DisableAll()
     {
         NoDamage = NoDeath = BossesNoDamage = BossesCantDie = false;
-        InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = false;
+        InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = NoAilments = false;
         OneShotKill = DisableAi = AllNoDeath = AllNoDamage = NoRoll = false;
         LastAction = "All cheats off.";
     }
@@ -225,6 +226,11 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         set { _game.InfiniteFable = Toggle(value, "Infinite Fable"); OnPropertyChanged(); }
     }
 
+    public bool NoAilments
+    {
+        get => _game.NoAilments;
+        set { _game.NoAilments = Toggle(value, "No Ailments"); OnPropertyChanged(); }
+    }
     public bool InfiniteLegion
     {
         get => _game.InfiniteLegion;
