@@ -1,6 +1,6 @@
-Test build: item names.
+Test build: whole weapons, upgrade level, cranking.
 
-- Items: the ✕ button next to the search box (or Esc in the box) clears the search.
-- Items: the "Amulets" list was really the defense parts (frames, liners, converters): it is now called "Defense Parts", and the real amulets are under "Amulets". Press "Reload list" once.
-- Items: the game returns item names as text objects, which the tool couldn't read, so it showed internal names ("Slave Arm Acid Luncher"). It now converts them with the game's own text function. Press "Reload list" on the Items tab once: the names take a little longer to load this time. Please send ToolsOfP-items.txt again.
-- Warps: the movement block lasts until the arrival animation has played (20 s at most). The warp log records more detail.
+- Items > Weapons: every weapon, made from its blade and handle (the game's own CreateWeaponItem). Select one to see a Level drop-down (+0 to +10) and a Crank drop-down (None, Motivity, Technique, Advance).
+- The separate weapon parts are now listed under "Blades" and "Handles".
+- Press "Reload list" once on the Items tab.
+- Items: the ✕ button (or Esc) clears the search (1.0.94).

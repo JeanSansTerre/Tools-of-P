@@ -1519,7 +1519,11 @@ public sealed class GameConnection : IDisposable
     // ---------- Items ----------
 
     /// <summary>An item from the game's item table (UItemInfoAsset, FItemCommonInfo 0x1C0 each).</summary>
-    public sealed record Item(ulong Code, string CodeName, string Name, string Category, int MaxStack);
+    /// <param name="HandleCode">For a whole weapon: its handle (Code is then the blade), joined by CreateWeaponItem.</param>
+    public sealed record Item(ulong Code, string CodeName, string Name, string Category, int MaxStack, ulong HandleCode = 0, string HandleCodeName = "")
+    {
+        public bool IsWeapon => HandleCodeName.Length > 0;
+    }
     public IReadOnlyList<Item> Items { get; private set; } = Array.Empty<Item>();
     public event Action? ItemsChanged;
 
@@ -1573,11 +1577,22 @@ public sealed class GameConnection : IDisposable
                 }
                 if (name.Length == 0 || name.StartsWith("$*") || name.Contains("korean", StringComparison.OrdinalIgnoreCase)) name = StargazerNames.Name(codeName);
                 var category = first < ItemCategories.Length ? ItemCategories[first] : "Other";
+                if (first == 5) category = second is >= 25 and <= 27 ? "Handles" : second is >= 28 and <= 32 ? "Blades" : category;
                 log.AppendLine($"{codeName}\t{name}\tcat {first}/{second}\tstack {maxStack}");
                 items.Add(new Item(code, codeName, name, category, maxStack));
             }
         }
         try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-items.txt"), log.ToString()); } catch { }
+        // Whole weapons: every blade WP_PC_BLD_X with a handle WP_PC_HND_X (Lies of P has no ready-made weapon items).
+        var handles = items.Where(it => it.CodeName.StartsWith("WP_PC_HND_")).ToDictionary(it => it.CodeName["WP_PC_HND_".Length..]);
+        foreach (var blade in items.Where(it => it.CodeName.StartsWith("WP_PC_BLD_")).ToList())
+        {
+            var key = blade.CodeName["WP_PC_BLD_".Length..];
+            if (!handles.TryGetValue(key, out var handle)) continue;
+            var name = blade.Name.EndsWith(" Blade", StringComparison.OrdinalIgnoreCase) ? blade.Name[..^6] : blade.Name;
+            if (name.StartsWith("WP PC BLD ")) name = name[10..];
+            items.Add(new Item(blade.Code, "Weapon_" + key, name, "Weapons", 1, handle.Code, handle.CodeName));
+        }
         Items = items.OrderBy(it => it.Category).ThenBy(it => it.Name, StringComparer.OrdinalIgnoreCase).ToList();
         try { File.WriteAllText(ItemCachePath, System.Text.Json.JsonSerializer.Serialize(Items)); } catch { }
         ItemsChanged?.Invoke();
@@ -1592,13 +1607,13 @@ public sealed class GameConnection : IDisposable
         try
         {
             if (Items.Count > 0 || !File.Exists(ItemCachePath)) return;
-            Items = (System.Text.Json.JsonSerializer.Deserialize<List<Item>>(File.ReadAllText(ItemCachePath)) ?? new()).Select(i => i with { Code = 0 }).ToList();
+            Items = (System.Text.Json.JsonSerializer.Deserialize<List<Item>>(File.ReadAllText(ItemCachePath)) ?? new()).Select(i => i with { Code = 0, HandleCode = 0 }).ToList();
         }
         catch { }
     }
 
     /// <summary>Gives the player an item: ULItemSystem::CreateItem, ULItem::SetCount, ULPlayerInventory::AddItem.</summary>
-    public void GiveItem(Item item, int count) => Enqueue(() =>
+    public void GiveItem(Item item, int count, int upgrade = 0, int crank = 0) => Enqueue(() =>
     {
         if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         if ((uint)item.Code == 0) { Message?.Invoke("The item list is still loading from the game. Try again in a moment."); return; }
@@ -1614,18 +1629,50 @@ public sealed class GameConnection : IDisposable
         if (system == 0 || inventory == 0 || createRet is null || add == 0) { Message?.Invoke("Items: the game's item system wasn't found."); return; }
         count = Math.Clamp(count, 1, item.MaxStack > 1 ? item.MaxStack : 99);
         var given = 0;
+        var createWeapon = gt.Function("LItemSystem", "CreateWeaponItem");
+        var weaponRet = createWeapon == 0 ? null : gt.Parameters(createWeapon).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        var reinforce = gt.Function("LWeaponItem", "ReinforceBlade");
+        var reinforceItem = gt.Function("LItem", "Reinforce");
+        var changeCrank = gt.Function("LItemSystem", "ChangeCorrectionHandle");
         // Stackable: one item with the count. Not stackable (weapons, amulets...): one item each.
-        var copies = item.MaxStack > 1 ? 1 : count;
+        var copies = item.IsWeapon || item.MaxStack <= 1 ? count : 1;
         for (var n = 0; n < copies; n++)
         {
-            var r = gt.Call(system, create, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("CodeName").Offset), item.Code));
-            var obj = r is null ? 0 : BitConverter.ToUInt64(r, createRet.Offset);
+            ulong obj;
+            if (item.IsWeapon)
+            {
+                if (weaponRet is null || (uint)item.HandleCode == 0) break;
+                var w = gt.Call(system, createWeapon, (b, p) =>
+                {
+                    BitConverter.TryWriteBytes(b.AsSpan(p("HandleCodename").Offset), item.HandleCode);
+                    BitConverter.TryWriteBytes(b.AsSpan(p("BladeCodename").Offset), item.Code);
+                });
+                obj = w is null ? 0 : BitConverter.ToUInt64(w, weaponRet.Offset);
+            }
+            else
+            {
+                var r = gt.Call(system, create, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("CodeName").Offset), item.Code));
+                obj = r is null ? 0 : BitConverter.ToUInt64(r, createRet.Offset);
+            }
             if (obj == 0) break;
-            if (item.MaxStack > 1 && setCount != 0) gt.Call(obj, setCount, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("Count").Offset), count));
+            if (!item.IsWeapon && item.MaxStack > 1 && setCount != 0) gt.Call(obj, setCount, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("Count").Offset), count));
+            // Upgrade level: the game's own one-step reinforce, repeated (it stops at the weapon's max).
+            for (var u = 0; u < upgrade; u++)
+            {
+                var fn = item.IsWeapon && reinforce != 0 ? reinforce : reinforceItem;
+                if (fn == 0 || gt.Call(obj, fn) is null) break;
+            }
+            // Cranking: ULItemSystem::ChangeCorrectionHandle(E_MOTIVITY 1 / E_TECHNIQUE 2 / E_ADVANCE 3, weapon or handle).
+            if (crank is >= 1 and <= 3 && changeCrank != 0)
+                gt.Call(system, changeCrank, (b, p) =>
+                {
+                    b[p("Type").Offset] = (byte)crank;
+                    BitConverter.TryWriteBytes(b.AsSpan(p("HandleOrWeapon").Offset), obj);
+                });
             if (gt.Call(inventory, add, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("Item").Offset), obj)) is null) break;
             given++;
         }
-        Message?.Invoke(given == 0 ? $"Couldn't give {item.Name}: {gt.LastError}" : $"Gave {(item.MaxStack > 1 ? count : given)} × {item.Name}.");
+        Message?.Invoke(given == 0 ? $"Couldn't give {item.Name}: {gt.LastError}" : $"Gave {(copies == 1 ? count : given)} × {item.Name}{(upgrade > 0 ? $" +{upgrade}" : "")}.");
     });
 
     private const ulong WorldCurrentLevelName = 0x104; // ULWorldSystem::CurrentLevelName (FName)
