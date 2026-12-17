@@ -1560,6 +1560,7 @@ public sealed class GameConnection : IDisposable
                 var code = ue.R<ulong>(e + 0x28);
                 if ((uint)code == 0 || !seen.Add(code)) continue;
                 var codeName = NameOf(code);
+                if (codeName.StartsWith("Test_", StringComparison.OrdinalIgnoreCase)) continue; // cut content (JeanSansTerre)
                 var first = ue.R<byte>(e + 0x48);
                 var second = ue.R<byte>(e + 0x49);
                 var maxStack = Math.Max(1, ue.R<int>(e + 0x138));
@@ -1607,7 +1608,7 @@ public sealed class GameConnection : IDisposable
         try
         {
             if (Items.Count > 0 || !File.Exists(ItemCachePath)) return;
-            Items = (System.Text.Json.JsonSerializer.Deserialize<List<Item>>(File.ReadAllText(ItemCachePath)) ?? new()).Select(i => i with { Code = 0, HandleCode = 0 }).ToList();
+            Items = (System.Text.Json.JsonSerializer.Deserialize<List<Item>>(File.ReadAllText(ItemCachePath)) ?? new()).Where(i => !i.CodeName.StartsWith("Test_")).Select(i => i with { Code = 0, HandleCode = 0 }).ToList();
         }
         catch { }
     }
