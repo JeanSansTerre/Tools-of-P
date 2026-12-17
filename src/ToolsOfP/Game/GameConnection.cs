@@ -865,7 +865,7 @@ public sealed class GameConnection : IDisposable
     /// refers to: commands, action classes, action states. To find how to block the dodge before it starts.</summary>
     public void DumpComboTable() => Enqueue(() =>
     {
-        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         var ue = _ue!;
         var table = ue.P(ue.P(_player + Offsets.Character_ActMgrComponent) + 0xCD0); // ULActMgrComponent::CurrComboTable
         if (table == 0) { Message?.Invoke("Combo table not found."); return; }
@@ -889,7 +889,7 @@ public sealed class GameConnection : IDisposable
     /// <summary>For 20 s, notes the class of every action the player starts, then writes ToolsOfP-actions.txt.</summary>
     public void RecordActions() => Enqueue(() =>
     {
-        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         _recorded.Clear();
         _recordSeen.Clear();
         _recordUntil = DateTime.UtcNow.AddSeconds(20);
@@ -1080,7 +1080,7 @@ public sealed class GameConnection : IDisposable
     /// <summary>Refills HP through the game (the HP bar updates too); falls back to writing the value.</summary>
     public void RefillHp() => Enqueue(() =>
     {
-        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         // With No Damage (or the No Death fallback) the game shows the cheat value: refill that too (JeanSansTerre, 1.0.20).
         var he = StatEntry(_player, Stat.Hp);
         var hpMax = StatValue(_player, Stat.HpMax);
@@ -1136,7 +1136,7 @@ public sealed class GameConnection : IDisposable
     /// </summary>
     public void Quitout() => Enqueue(() =>
     {
-        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         var gt = Gt();
         if (gt is null) { Message?.Invoke("Quitout isn't available: " + _gameThreadInfo); return; }
         // What the Options menu's "Return to title" (UIW_Setting_C::CallbackGoTitle) does once you confirm, read from
@@ -1218,7 +1218,7 @@ public sealed class GameConnection : IDisposable
 
     public void LoadStargazers() => Enqueue(() =>
     {
-        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         var gt = Gt();
         if (gt is null) { Message?.Invoke("Warps: " + _gameThreadInfo); return; }
         var ue = _ue!;
@@ -1351,7 +1351,7 @@ public sealed class GameConnection : IDisposable
     public void WarpToStargazer(Warp warp) => Enqueue(() =>
     {
         if (MiniBosses.Find(warp.CodeName) is { } spot) { WarpToCustom(spot); return; }
-        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         if ((uint)warp.Code == 0) { Message?.Invoke("The warp list is still loading from the game. Try again in a moment."); return; }
         var gt = Gt();
         if (gt is null) { Message?.Invoke("Warps: " + _gameThreadInfo); return; }
@@ -1579,7 +1579,7 @@ public sealed class GameConnection : IDisposable
     /// <summary>Gives the player an item: ULItemSystem::CreateItem, ULItem::SetCount, ULPlayerInventory::AddItem.</summary>
     public void GiveItem(Item item, int count) => Enqueue(() =>
     {
-        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         if ((uint)item.Code == 0) { Message?.Invoke("The item list is still loading from the game. Try again in a moment."); return; }
         var gt = Gt();
         if (gt is null) { Message?.Invoke("Items: " + _gameThreadInfo); return; }
@@ -1612,7 +1612,7 @@ public sealed class GameConnection : IDisposable
     /// <summary>Reads where the player stands (location, yaw and level) to save it as a custom warp.</summary>
     public void ReadCustomWarp(string name, Action<Settings.CustomWarp> done) => Enqueue(() =>
     {
-        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         var gt = Gt();
         if (gt is null) { Message?.Invoke("Warps: " + _gameThreadInfo); return; }
         var ue = _ue!;
@@ -1667,7 +1667,7 @@ public sealed class GameConnection : IDisposable
     /// </summary>
     public void WarpToCustom(Settings.CustomWarp warp) => Enqueue(() =>
     {
-        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         var gt = Gt();
         if (gt is null) { Message?.Invoke("Warps: " + _gameThreadInfo); return; }
         var ue = _ue!;
@@ -2015,7 +2015,7 @@ public sealed class GameConnection : IDisposable
     /// <summary>Repairs (full durability) or breaks (0) the weapon in your hands, through ULWeaponItem's own functions.</summary>
     public void RepairWeapon(bool repair) => Enqueue(() =>
     {
-        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         if (!repair && InfiniteDurability) { Message?.Invoke("Turn Infinite Durability off to break your weapon."); return; }
         var gt = Gt();
         if (gt is null) { Message?.Invoke("Weapons: " + _gameThreadInfo); return; }
