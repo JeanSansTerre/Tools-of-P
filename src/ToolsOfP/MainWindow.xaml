@@ -356,8 +356,9 @@
                 <DockPanel Margin="16,12">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock DockPanel.Dock="Left" Text="Search" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <TextBox Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"
-                                 ToolTip="Search every category by name."/>
+                        <Button DockPanel.Dock="Right" Content="✕" Click="ClearItemSearch" Margin="6,0,0,0" MinWidth="28" ToolTip="Clear the search."/>
+                        <TextBox Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" KeyDown="ItemSearch_KeyDown"
+                                 ToolTip="Search every category by name. Esc clears it."/>
                     </DockPanel>
                     <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                         <Button DockPanel.Dock="Left" Content="Give" Command="{Binding DataContext.GiveItemCommand, RelativeSource={RelativeSource AncestorType=Window}}" MinWidth="80"/>

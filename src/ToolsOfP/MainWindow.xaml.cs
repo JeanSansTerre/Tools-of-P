@@ -84,6 +84,9 @@ public partial class MainWindow : Window
         if (_vm.WarpCommand.CanExecute(group)) _vm.WarpCommand.Execute(group);
     }
 
+    private void ClearItemSearch(object sender, RoutedEventArgs e) => _vm.ItemList.Filter = "";
+    private void ItemSearch_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Escape) _vm.ItemList.Filter = ""; }
+
     private void ItemList_DoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (_vm.GiveItemCommand.CanExecute(null)) _vm.GiveItemCommand.Execute(null);
