@@ -1412,7 +1412,9 @@ public sealed class GameConnection : IDisposable
         _arrivalOldPlayer = _player;
         _arrivalSwitched = false;
         _arrivalUntil = DateTime.UtcNow.AddSeconds(30);
-        LockArrival(_player, DateTime.UtcNow);
+        _arrivalPlayer = _arrivalController = 0;
+        // Never lock (or later unlock) the current character: a full load destroys it and its controller, and calling
+        // into them crashed the game (JeanSansTerre, 1.0.86 loading Savanna). Only the new character of the load is locked.
     }
 
     private void LockArrival(ulong player, DateTime now)
@@ -1442,14 +1444,13 @@ public sealed class GameConnection : IDisposable
             var p = ue.FindInstances(Offsets.PlayerClass).FirstOrDefault(x => x != _arrivalOldPlayer);
             if (p != 0)
             {
-                UnlockArrival();
                 _arrivalSwitched = true;
                 LockArrival(p, now);
                 if (_arrivalController == 0) _arrivalSwitched = false; // not possessed yet: try again
                 return;
             }
         }
-        if (_arrivalController == 0) { if (_arrivalSwitched) _arrivalUntil = default; return; }
+        if (_arrivalController == 0) { if (_arrivalSwitched) _arrivalUntil = default; return; } // waiting for the load
         // Wait for the arrival animation to start and end (at most 6 s if it never shows, 15 s in all).
         var mgr = ue.P(_arrivalPlayer + Offsets.Character_ActMgrComponent);
         var data = ue.P(mgr + 0x2C8);                 // ULActMgrComponent::ActiveActionArray
@@ -1465,7 +1466,7 @@ public sealed class GameConnection : IDisposable
         if ((_arrivalSawEnd && !ending) || (!_arrivalSawEnd && waited > TimeSpan.FromSeconds(6)) || waited > TimeSpan.FromSeconds(15))
         {
             UnlockArrival();
-            if (_arrivalSwitched || _arrivalSawEnd) _arrivalUntil = default; // done; else keep watching for a full load
+            _arrivalUntil = default;
         }
     }
 
