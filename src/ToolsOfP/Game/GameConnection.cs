@@ -207,19 +207,24 @@ public sealed class GameConnection : IDisposable
         }
 
         // A custom warp from another area: once the new world has a player (and a moment to settle), move there.
-        if (_pendingCustom is { } pending)
+        // A custom warp: as soon as the new world has a player, move it to the spot, while the loading screen is still
+        // up (JeanSansTerre saw the Stargazer first when this waited for the normal player search and the 8 s cheat pause).
+        if (_pendingCustom is { } pending && now >= _pendingCustomNextCheck)
         {
+            _pendingCustomNextCheck = now.AddMilliseconds(100);
             if (now > _pendingCustomUntil) { _pendingCustom = null; Message?.Invoke($"{pending.Name}: the area took too long to load."); }
-            else if (_player == 0) _pendingCustomReady = DateTime.MaxValue;
-            else if (_pendingCustomReady == DateTime.MaxValue) _pendingCustomReady = now.AddSeconds(0.3);
-            else if (now >= _pendingCustomReady)
+            else
             {
                 var w = ue.FindInstances("LWorldSystem").FirstOrDefault();
-                if (w != 0 && NameOf(ue.R<ulong>(w + WorldCurrentLevelName)).Equals(pending.Level, StringComparison.OrdinalIgnoreCase))
+                var p = w != 0 && NameOf(ue.R<ulong>(w + WorldCurrentLevelName)).Equals(pending.Level, StringComparison.OrdinalIgnoreCase)
+                    ? ue.FindInstances(Offsets.PlayerClass).FirstOrDefault(x => x != _pendingOldPlayer) : 0;
+                if (p == 0) _pendingCustomReady = DateTime.MaxValue;
+                else if (_pendingCustomReady == DateTime.MaxValue) _pendingCustomReady = now.AddSeconds(0.2);
+                else if (now >= _pendingCustomReady)
                 {
                     _pendingCustom = null;
                     var target = pending;
-                    Enqueue(() => MoveToCustom(target, 300)); // within 3 m: the spawn worked
+                    Enqueue(() => MoveToCustom(target, 300, p)); // within 3 m: the spawn worked
                 }
             }
         }
@@ -1355,7 +1360,9 @@ public sealed class GameConnection : IDisposable
         _pauseUntil = DateTime.UtcNow.AddSeconds(8);
         byte[]? r = null;
         // An activated Stargazer: the menu's own warp. Any other: the world's teleport, as the game's cheat reason.
-        if (start != 0 && warp.Activated)
+        // Every Stargazer (activated or not): the menu's own warp, so the arrival plays as in the game. TeleportToObject
+        // let you move around invisible before the arrival animation (JeanSansTerre, 1.0.75 at Savanna Experience Center).
+        if (start != 0 && !warp.CodeName.StartsWith("DLC_BC_", StringComparison.OrdinalIgnoreCase))
             r = gt.Call(player, start, (b, p) =>
             {
                 BitConverter.TryWriteBytes(b.AsSpan(p("TeleportTorsionCoil").Offset), warp.Code);
@@ -1387,7 +1394,8 @@ public sealed class GameConnection : IDisposable
     });
 
     private Settings.CustomWarp? _pendingCustom;   // a custom warp waiting for its area to finish loading
-    private DateTime _pendingCustomUntil, _pendingCustomReady;
+    private DateTime _pendingCustomUntil, _pendingCustomReady, _pendingCustomNextCheck;
+    private ulong _pendingOldPlayer;
     // ---------- Items ----------
 
     /// <summary>An item from the game's item table (UItemInfoAsset, FItemCommonInfo 0x1C0 each).</summary>
@@ -1588,6 +1596,7 @@ public sealed class GameConnection : IDisposable
         // (1.0.74 wrote the spot into the save's LatestTransform and cleared the Stargazer target: the game crashed
         // during the load, JeanSansTerre. Now the tool moves you as soon as the new world has a player, under the loading screen.)
         _customLog = log;
+        _pendingOldPlayer = _player;
         _pendingCustom = warp;
         _pendingCustomReady = DateTime.MaxValue;
         _pendingCustomUntil = DateTime.UtcNow.AddSeconds(90);
@@ -1597,13 +1606,14 @@ public sealed class GameConnection : IDisposable
     private System.Text.StringBuilder? _customLog;
 
     /// <summary>Moves the player to the spot (AActor::K2_TeleportTo) if they're more than `minDistance` units away.</summary>
-    private void MoveToCustom(Settings.CustomWarp warp, float minDistance)
+    private void MoveToCustom(Settings.CustomWarp warp, float minDistance, ulong player = 0)
     {
         var gt = Gt();
-        if (gt is null || _player == 0) return;
+        if (player == 0) player = _player;
+        if (gt is null || player == 0) return;
         var getLoc = gt.Function("Actor", "K2_GetActorLocation");
         var locRet = getLoc == 0 ? null : gt.Parameters(getLoc).Params.FirstOrDefault(p => p.Name == "ReturnValue");
-        var l = locRet is null ? null : gt.Call(_player, getLoc);
+        var l = locRet is null ? null : gt.Call(player, getLoc);
         double dist = -1;
         if (l is not null)
         {
@@ -1618,7 +1628,7 @@ public sealed class GameConnection : IDisposable
         }
         if (dist >= 0 && dist <= minDistance) { Message?.Invoke($"Warped to {warp.Name}."); return; }
         var tp = gt.Function("Actor", "K2_TeleportTo");
-        var r = tp == 0 ? null : gt.Call(_player, tp, (b, p) =>
+        var r = tp == 0 ? null : gt.Call(player, tp, (b, p) =>
         {
             var loc = p("DestLocation").Offset;
             BitConverter.TryWriteBytes(b.AsSpan(loc), warp.X);
