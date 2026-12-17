@@ -1413,6 +1413,10 @@ public sealed class GameConnection : IDisposable
         _arrivalSwitched = false;
         _arrivalUntil = DateTime.UtcNow.AddSeconds(30);
         _arrivalPlayer = _arrivalController = 0;
+        _arrivalFirstSeen = default;
+        _arrivalArmedAt = DateTime.UtcNow;
+        try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-warplog.txt"), ""); } catch { }
+        ArrivalLog("warp started");
         // Never lock (or later unlock) the current character: a full load destroys it and its controller, and calling
         // into them crashed the game (JeanSansTerre, 1.0.86 loading Savanna). Only the new character of the load is locked.
     }
@@ -1442,10 +1446,15 @@ public sealed class GameConnection : IDisposable
         if (!_arrivalSwitched)
         {
             var p = ue.FindInstances(Offsets.PlayerClass).FirstOrDefault(x => x != _arrivalOldPlayer);
-            if (p != 0)
+            if (p != 0 && _arrivalFirstSeen == default) { _arrivalFirstSeen = now; ArrivalLog($"new character {p:X}"); }
+            // Only once the new character is fully set up (stats loaded, 0.5 s old): calling into it earlier may have
+            // crashed the game (JeanSansTerre, 1.0.87 at Coolant Control Room).
+            if (p != 0 && now - _arrivalFirstSeen >= TimeSpan.FromMilliseconds(500) && StatValue(p, Stat.HpMax) > 1 && StatValue(p, Stat.Hp) > 0)
             {
+                ArrivalLog("locking movement");
                 _arrivalSwitched = true;
                 LockArrival(p, now);
+                ArrivalLog(_arrivalController != 0 ? "locked" : "no controller yet");
                 if (_arrivalController == 0) _arrivalSwitched = false; // not possessed yet: try again
                 return;
             }
@@ -1461,6 +1470,7 @@ public sealed class GameConnection : IDisposable
             var a = ue.P(data + (ulong)(i * 8));
             if (a != 0 && ue.ObjName(ue.ClassOf(a)) == "BP_Action_Teleport_End_C") ending = true;
         }
+        if (ending && !_arrivalSawEnd) ArrivalLog("arrival animation");
         if (ending) _arrivalSawEnd = true;
         var waited = now - _arrivalLockedAt;
         if ((_arrivalSawEnd && !ending) || (!_arrivalSawEnd && waited > TimeSpan.FromSeconds(6)) || waited > TimeSpan.FromSeconds(15))
@@ -1470,8 +1480,21 @@ public sealed class GameConnection : IDisposable
         }
     }
 
+    // Steps of the last warp with times, in ToolsOfP-warplog.txt: if the game crashes, the last line shows where.
+    private DateTime _arrivalFirstSeen, _arrivalArmedAt;
+    private void ArrivalLog(string step)
+    {
+        try
+        {
+            var path = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-warplog.txt");
+            File.AppendAllText(path, $"{(DateTime.UtcNow - _arrivalArmedAt).TotalSeconds,6:0.00}s {step}\r\n");
+        }
+        catch { }
+    }
+
     private void UnlockArrival()
     {
+        if (_arrivalController != 0) ArrivalLog("unlocking");
         var gt = _arrivalController != 0 ? Gt() : null;
         var reset = gt?.Function("Controller", "ResetIgnoreMoveInput") ?? 0;
         if (gt is not null && reset != 0) gt.Call(_arrivalController, reset);
