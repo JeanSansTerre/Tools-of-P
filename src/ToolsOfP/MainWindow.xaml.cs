@@ -84,6 +84,11 @@ public partial class MainWindow : Window
         if (_vm.WarpCommand.CanExecute(group)) _vm.WarpCommand.Execute(group);
     }
 
+    private void ItemList_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_vm.GiveItemCommand.CanExecute(null)) _vm.GiveItemCommand.Execute(null);
+    }
+
     private void CustomWarp_DoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (_vm.WarpCustomCommand.CanExecute(null)) _vm.WarpCustomCommand.Execute(null);

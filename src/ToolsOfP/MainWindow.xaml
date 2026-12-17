@@ -349,6 +349,41 @@
                 </DockPanel>
             </TabItem>
 
+            <TabItem Header="Items" DataContext="{Binding ItemList}">
+                <DockPanel Margin="16,12">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <TextBlock DockPanel.Dock="Left" Text="Search" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBox Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"
+                                 ToolTip="Search every category by name."/>
+                    </DockPanel>
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                        <Button DockPanel.Dock="Left" Content="Give" Command="{Binding DataContext.GiveItemCommand, RelativeSource={RelativeSource AncestorType=Window}}" MinWidth="80"/>
+                        <TextBlock DockPanel.Dock="Left" Text="Count" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                        <TextBox DockPanel.Dock="Left" Text="{Binding Count, UpdateSourceTrigger=PropertyChanged}" Width="60" VerticalContentAlignment="Center"
+                                 ToolTip="How many to give. Capped at the item's stack size."/>
+                        <Button DockPanel.Dock="Right" Content="Reload list" Command="{Binding DataContext.LoadItemsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0"
+                                ToolTip="Reads the items from the game again."/>
+                        <ContentControl Style="{StaticResource Info}" Content="How it works" Margin="8,0,0,0"
+                                        Tag="Double-click an item to give it to yourself. The list shows with the game closed, but giving needs a loaded save."/>
+                    </DockPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="2*"/>
+                        </Grid.ColumnDefinitions>
+                        <ListBox ItemsSource="{Binding Categories}" SelectedItem="{Binding Category}"/>
+                        <ListBox Grid.Column="2" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" MouseDoubleClick="ItemList_DoubleClick">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" ToolTip="{Binding CodeName}"/>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </DockPanel>
+            </TabItem>
+
             <TabItem Header="Bosses">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="12,10">

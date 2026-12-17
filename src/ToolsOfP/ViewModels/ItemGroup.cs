@@ -1,0 +1,41 @@
+using System.Windows.Input;
+using ToolsOfP.Game;
+
+namespace ToolsOfP.ViewModels;
+
+/// <summary>Items tab: categories on the left, the items of the selected category on the right.</summary>
+public sealed class ItemGroup : ViewModelBase
+{
+    private IReadOnlyList<GameConnection.Item> _all = Array.Empty<GameConnection.Item>();
+    private IReadOnlyList<string> _categories = Array.Empty<string>();
+    private string? _category;
+    private IReadOnlyList<GameConnection.Item> _items = Array.Empty<GameConnection.Item>();
+    private GameConnection.Item? _selected;
+    private string _filter = "";
+    private int _count = 1;
+
+    public IReadOnlyList<string> Categories { get => _categories; private set => Set(ref _categories, value); }
+    public string? Category { get => _category; set { if (Set(ref _category, value)) Refresh(); } }
+    public string Filter { get => _filter; set { if (Set(ref _filter, value)) Refresh(); } }
+    public IReadOnlyList<GameConnection.Item> Items { get => _items; private set => Set(ref _items, value); }
+    public GameConnection.Item? Selected
+    {
+        get => _selected;
+        set { if (Set(ref _selected, value)) CommandManager.InvalidateRequerySuggested(); }
+    }
+    public int Count { get => _count; set => Set(ref _count, Math.Clamp(value, 1, 9999)); }
+
+    private void Refresh() =>
+        Items = _all.Where(i => Filter.Length > 0
+                ? i.Name.Contains(Filter, StringComparison.OrdinalIgnoreCase) || i.CodeName.Contains(Filter, StringComparison.OrdinalIgnoreCase)
+                : i.Category == Category).ToList();
+
+    public void Load(IReadOnlyList<GameConnection.Item> items)
+    {
+        _all = items;
+        Categories = items.Select(i => i.Category).Distinct().ToList();
+        var keep = Category is not null && Categories.Contains(Category) ? Category : Categories.FirstOrDefault();
+        _category = null;
+        Category = keep;
+    }
+}

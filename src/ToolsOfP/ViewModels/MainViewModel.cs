@@ -60,6 +60,11 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _game.Message += m => App.Current?.Dispatcher.BeginInvoke(() => LastAction = m);
         _game.StargazersChanged += () => App.Current?.Dispatcher.BeginInvoke(RefreshWarpCategories);
         _game.LoadWarpCache();
+        _game.ItemsChanged += () => App.Current?.Dispatcher.BeginInvoke(() => ItemList.Load(_game.Items));
+        _game.LoadItemCache();
+        ItemList.Load(_game.Items);
+        GiveItemCommand = new RelayCommand(() => { if (ItemList.Selected is { } i) _game.GiveItem(i, ItemList.Count); }, () => InGame && ItemList.Selected is not null);
+        LoadItemsCommand = new RelayCommand(() => _game.LoadItems(), () => InGame);
         RefreshWarpCategories();
         LoadWarpsCommand = new RelayCommand(() => _game.LoadStargazers(), () => InGame);
         Ailments = new AilmentToggle[]
@@ -353,6 +358,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         Settings.Save();
     }
 
+    // ---------- Items ----------
+    public ItemGroup ItemList { get; } = new();
+    public RelayCommand GiveItemCommand { get; }
+    public RelayCommand LoadItemsCommand { get; }
+    private bool _itemsRequested;
+
     private void RefreshWarpCategories()
     {
         MainWarps.Load(_game.Stargazers.Where(w => w.Category == 0).ToList());
@@ -412,7 +423,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         StatusDetail = s.Detail;
         InGame = s.InGame;
         if (s.InGame && !_warpsRequested) { _warpsRequested = true; _game.LoadStargazers(); }
-        if (!s.Attached) _warpsRequested = false;
+        if (s.InGame && !_itemsRequested) { _itemsRequested = true; _game.LoadItems(); }
+        if (!s.Attached) _warpsRequested = _itemsRequested = false;
         if (!s.InGame)
         {
             HpText = StaminaText = ErgoText = "-";

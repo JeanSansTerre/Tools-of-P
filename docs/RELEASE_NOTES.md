@@ -1,4 +1,6 @@
-Test build: custom warp crash fix, ailment toggles.
+Test build: item spawning (first try).
 
-- Warps > Custom: no longer crashes during the load. The tool loads the Stargazer nearest the spot and moves you to the spot as soon as your character exists, while the loading screen is still up.
-- Cheats > No Ailments: one toggle per ailment (Fire, Electric Blitz, Acid, Decay, Disruption, Break, and Impact, which I don't know yet). Each holds that ailment's resistance at a huge value. The first time one is on, the tool writes ToolsOfP-ailments.txt: please send it, and tell me which ailments still build up.
+- New Items tab: categories on the left, items on the right, a search box on top. Pick an item, set the count, then press Give (or double-click the item).
+- The first time you load a save, the tool reads every item's English name from the game, one per frame. That can take half a minute, and the other cheats wait meanwhile. The names are then kept in ToolsOfP-items.json, so the list also shows with the game closed.
+- It writes ToolsOfP-items.txt (every item code, name and category). Please send it, along with anything that went wrong when giving items.
+- Warps > Custom: moves you to the spot after the load (no more crash). No Ailments: one toggle per ailment.

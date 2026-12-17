@@ -1329,6 +1329,108 @@ public sealed class GameConnection : IDisposable
 
     private Settings.CustomWarp? _pendingCustom;   // a custom warp waiting for its area to finish loading
     private DateTime _pendingCustomUntil, _pendingCustomReady;
+    // ---------- Items ----------
+
+    /// <summary>An item from the game's item table (UItemInfoAsset, FItemCommonInfo 0x1C0 each).</summary>
+    public sealed record Item(ulong Code, string CodeName, string Name, string Category, int MaxStack);
+    public IReadOnlyList<Item> Items { get; private set; } = Array.Empty<Item>();
+    public event Action? ItemsChanged;
+
+    private static readonly string[] ItemCategories =
+        { "Other", "Weapons", "Consumables", "Materials", "Collectibles", "Weapon Parts", "Legion Arms", "Amulets", "Costumes", "Gestures", "Key Items", "Gear" };
+
+    /// <summary>Reads every item the game knows, with its English name from the game's own item-name function.</summary>
+    public void LoadItems() => Enqueue(() =>
+    {
+        var gt = Gt();
+        if (gt is null) { Message?.Invoke("Items: " + _gameThreadInfo); return; }
+        var ue = _ue!;
+        var nameFn = gt.Function("ItemCommonInfoPtrFuncLibrary", "GetLocalTextItemNameLocalize");
+        var lib = ue.FindInstancesIncludingDefaults("ItemCommonInfoPtrFuncLibrary").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
+        var nameParams = nameFn == 0 ? null : gt.Parameters(nameFn).Params;
+        var ret = nameParams?.FirstOrDefault(p => p.Name == "ReturnValue");
+        var ptrParam = nameParams?.FirstOrDefault(p => p.Name != "ReturnValue");
+        var items = new List<Item>();
+        var seen = new HashSet<ulong>();
+        var cached = Items.Where(it => it.Name != StargazerNames.Name(it.CodeName)).GroupBy(it => it.CodeName).ToDictionary(g => g.Key, g => g.First().Name);
+        var log = new System.Text.StringBuilder($"name function {(nameFn != 0)}, library {(lib != 0)}, return {ret?.Name}, param {ptrParam?.Name}\n");
+        foreach (var asset in ue.FindInstances("ItemInfoAsset"))
+        {
+            var data = ue.P(asset + 0x78 + 0x78);          // FItemInfoDB::_ItemCommon_array
+            var count = ue.R<int>(asset + 0x78 + 0x80);
+            log.AppendLine($"table {ue.ObjName(asset)}: {count} items");
+            for (var i = 0; data != 0 && i < Math.Min(count, 5000); i++)
+            {
+                var e = data + (ulong)(i * 0x1C0);
+                var code = ue.R<ulong>(e + 0x28);
+                if ((uint)code == 0 || !seen.Add(code)) continue;
+                var codeName = NameOf(code);
+                var first = ue.R<byte>(e + 0x48);
+                var second = ue.R<byte>(e + 0x49);
+                var maxStack = Math.Max(1, ue.R<int>(e + 0x138));
+                var name = cached.TryGetValue(codeName, out var known) ? known : "";
+                if (name.Length == 0 && nameFn != 0 && lib != 0 && ret is not null && ptrParam is not null)
+                {
+                    var r = gt.Call(lib, nameFn, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(ptrParam.Offset), e));
+                    if (r is not null) name = ReadFString(BitConverter.ToUInt64(r, ret.Offset), BitConverter.ToInt32(r, ret.Offset + 8));
+                }
+                if (name.Length == 0 || name.StartsWith("$*") || name.Contains("korean", StringComparison.OrdinalIgnoreCase)) name = StargazerNames.Name(codeName);
+                var category = first < ItemCategories.Length ? ItemCategories[first] : "Other";
+                log.AppendLine($"{codeName}\t{name}\tcat {first}/{second}\tstack {maxStack}");
+                items.Add(new Item(code, codeName, name, category, maxStack));
+            }
+        }
+        try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-items.txt"), log.ToString()); } catch { }
+        Items = items.OrderBy(it => it.Category).ThenBy(it => it.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        try { File.WriteAllText(ItemCachePath, System.Text.Json.JsonSerializer.Serialize(Items)); } catch { }
+        ItemsChanged?.Invoke();
+        Message?.Invoke($"{items.Count} items found.");
+    });
+
+    private static string ItemCachePath => Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-items.json");
+
+    /// <summary>The item list from the last game session (names included), for display and to skip naming again.</summary>
+    public void LoadItemCache()
+    {
+        try
+        {
+            if (Items.Count > 0 || !File.Exists(ItemCachePath)) return;
+            Items = (System.Text.Json.JsonSerializer.Deserialize<List<Item>>(File.ReadAllText(ItemCachePath)) ?? new()).Select(i => i with { Code = 0 }).ToList();
+        }
+        catch { }
+    }
+
+    /// <summary>Gives the player an item: ULItemSystem::CreateItem, ULItem::SetCount, ULPlayerInventory::AddItem.</summary>
+    public void GiveItem(Item item, int count) => Enqueue(() =>
+    {
+        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        if ((uint)item.Code == 0) { Message?.Invoke("The item list is still loading from the game. Try again in a moment."); return; }
+        var gt = Gt();
+        if (gt is null) { Message?.Invoke("Items: " + _gameThreadInfo); return; }
+        var ue = _ue!;
+        var system = ue.FindInstances("LItemSystem").FirstOrDefault();
+        var create = gt.Function("LItemSystem", "CreateItem");
+        var add = gt.Function("LPlayerInventory", "AddItem");
+        var setCount = gt.Function("LItem", "SetCount");
+        var inventory = system == 0 ? 0 : ue.P(system + 0x180);   // ULItemSystem::PlayerInventory
+        var createRet = create == 0 ? null : gt.Parameters(create).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        if (system == 0 || inventory == 0 || createRet is null || add == 0) { Message?.Invoke("Items: the game's item system wasn't found."); return; }
+        count = Math.Clamp(count, 1, item.MaxStack > 1 ? item.MaxStack : 99);
+        var given = 0;
+        // Stackable: one item with the count. Not stackable (weapons, amulets...): one item each.
+        var copies = item.MaxStack > 1 ? 1 : count;
+        for (var n = 0; n < copies; n++)
+        {
+            var r = gt.Call(system, create, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("CodeName").Offset), item.Code));
+            var obj = r is null ? 0 : BitConverter.ToUInt64(r, createRet.Offset);
+            if (obj == 0) break;
+            if (item.MaxStack > 1 && setCount != 0) gt.Call(obj, setCount, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("Count").Offset), count));
+            if (gt.Call(inventory, add, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("Item").Offset), obj)) is null) break;
+            given++;
+        }
+        Message?.Invoke(given == 0 ? $"Couldn't give {item.Name}: {gt.LastError}" : $"Gave {(item.MaxStack > 1 ? count : given)} × {item.Name}.");
+    });
+
     private const ulong WorldCurrentLevelName = 0x104; // ULWorldSystem::CurrentLevelName (FName)
 
     /// <summary>Reads where the player stands (location, yaw and level) to save it as a custom warp.</summary>
