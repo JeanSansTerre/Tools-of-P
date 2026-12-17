@@ -214,7 +214,8 @@ public sealed class GameConnection : IDisposable
                 if (w != 0 && NameOf(ue.R<ulong>(w + WorldCurrentLevelName)).Equals(pending.Level, StringComparison.OrdinalIgnoreCase))
                 {
                     _pendingCustom = null;
-                    WarpToCustom(pending);
+                    var target = pending;
+                    Enqueue(() => MoveToCustom(target, 300)); // within 3 m: the spawn worked
                 }
             }
         }
@@ -1324,6 +1325,18 @@ public sealed class GameConnection : IDisposable
     });
 
     /// <summary>Moves the player to a saved spot (AActor::K2_TeleportTo). Only within the level the player is in.</summary>
+    // FLCharacterSaveData sits at PlayingGameData+0x60. On load the game spawns the player at MoveTargetTeleportObject
+    // if set, else at LatestTransform (ELSpawnTransformType 1, 2).
+    private const ulong SaveLatestTransform = 0x60 + 0x290;      // FTransform: rotation quat +0, translation +0x10
+    private const ulong SaveLatestLevel = 0x60 + 0x2F8;          // LatestPersistentLevelName
+    private const ulong SaveMoveTarget = 0x60 + 0x310;           // MoveTargetTeleportObject
+
+    /// <summary>
+    /// Warps to a saved spot with a load, spawning right there (JeanSansTerre: no stop at the Stargazer first). Loads the
+    /// spot's nearest Stargazer area with ULWorldSystem::TeleportToObject, then, while the area loads, clears the
+    /// Stargazer target and writes the spot into the save's LatestTransform, which the game spawns you at instead.
+    /// If you still land elsewhere, you're moved to the spot once the area is up.
+    /// </summary>
     public void WarpToCustom(Settings.CustomWarp warp) => Enqueue(() =>
     {
         if (_player == 0) { Message?.Invoke("Load a save first."); return; }
@@ -1332,33 +1345,76 @@ public sealed class GameConnection : IDisposable
         var ue = _ue!;
         var world = ue.FindInstances("LWorldSystem").FirstOrDefault();
         var level = world == 0 ? "" : NameOf(ue.R<ulong>(world + WorldCurrentLevelName));
-        if (warp.Level.Length > 0 && level.Length > 0 && !level.Equals(warp.Level, StringComparison.OrdinalIgnoreCase))
+        var sameLevel = warp.Level.Length == 0 || level.Equals(warp.Level, StringComparison.OrdinalIgnoreCase);
+        var anchor = Stargazers.Concat(BossWarps).FirstOrDefault(w => (uint)w.Code != 0 && w.CodeName.Equals(warp.Anchor, StringComparison.OrdinalIgnoreCase));
+        var tpo = gt.Function("LWorldSystem", "TeleportToObject");
+        var save = SaveAddress();
+        if (anchor is null || world == 0 || tpo == 0 || save == 0)
         {
-            // Another area: load the spot's nearest Stargazer / boss gate area, then move once the world is up.
-            var anchor = Stargazers.Concat(BossWarps).FirstOrDefault(w => (uint)w.Code != 0 && w.CodeName.Equals(warp.Anchor, StringComparison.OrdinalIgnoreCase));
-            var tpo = gt.Function("LWorldSystem", "TeleportToObject");
-            if (anchor is null || world == 0 || tpo == 0)
-            {
-                Message?.Invoke(warp.Anchor.Length == 0
-                    ? $"{warp.Name} is in another area. Save it again to warp there from anywhere, or warp to a Stargazer there first."
-                    : $"{warp.Name} is in another area, and its Stargazer wasn't found. Warp to a Stargazer there first.");
-                return;
-            }
-            ReleaseCharacters();
-            _pauseUntil = DateTime.UtcNow.AddSeconds(8);
-            var lr = gt.Call(world, tpo, (b, p) =>
-            {
-                BitConverter.TryWriteBytes(b.AsSpan(p("TeleportCodeName").Offset), anchor.Code);
-                b[p("TeleportReason").Offset] = 11; // Cheat
-                b[p("bInGameLoadingScreen").Offset] = 1;
-            });
-            if (lr is null) { Message?.Invoke("Warp failed: " + gt.LastError); return; }
-            _pendingCustom = warp;
-            _pendingCustomReady = DateTime.MaxValue;
-            _pendingCustomUntil = DateTime.UtcNow.AddSeconds(90);
-            Message?.Invoke($"Loading the area of {warp.Name}...");
+            if (sameLevel) { MoveToCustom(warp, 0); return; }
+            Message?.Invoke(warp.Anchor.Length == 0
+                ? $"{warp.Name} is in another area. Save it again to warp there from anywhere, or warp to a Stargazer there first."
+                : $"{warp.Name} is in another area, and its Stargazer wasn't found. Warp to a Stargazer there first.");
             return;
         }
+        var log = new System.Text.StringBuilder($"{warp.Name}: level {warp.Level} (now {level}), anchor {warp.Anchor}\n");
+        ReleaseCharacters();
+        _pauseUntil = DateTime.UtcNow.AddSeconds(8);
+        // Same level: blank CurrentLevelName so the game does a full load, as for boss gates.
+        if (sameLevel) ue.W(world + WorldCurrentLevelName, 0UL);
+        var lr = gt.Call(world, tpo, (b, p) =>
+        {
+            BitConverter.TryWriteBytes(b.AsSpan(p("TeleportCodeName").Offset), anchor.Code);
+            b[p("TeleportReason").Offset] = 11; // Cheat
+            b[p("bInGameLoadingScreen").Offset] = 1;
+        });
+        if (lr is null)
+        {
+            if (sameLevel) ue.W(world + WorldCurrentLevelName, ue.R<ulong>(save + SaveLatestLevel));
+            Message?.Invoke("Warp failed: " + gt.LastError);
+            return;
+        }
+        log.AppendLine($"after teleport call: move target {NameOf(ue.R<ulong>(save + SaveMoveTarget))}, latest level {NameOf(ue.R<ulong>(save + SaveLatestLevel))}");
+        // Spawn at the spot: no Stargazer target, the spot as the latest position.
+        var half = warp.Yaw * Math.PI / 360.0;
+        ue.W(save + SaveMoveTarget, 0UL);
+        ue.W(save + SaveLatestTransform + 0x00, 0f);
+        ue.W(save + SaveLatestTransform + 0x04, 0f);
+        ue.W(save + SaveLatestTransform + 0x08, (float)Math.Sin(half));
+        ue.W(save + SaveLatestTransform + 0x0C, (float)Math.Cos(half));
+        ue.W(save + SaveLatestTransform + 0x10, warp.X);
+        ue.W(save + SaveLatestTransform + 0x14, warp.Y);
+        ue.W(save + SaveLatestTransform + 0x18, warp.Z);
+        _customLog = log;
+        _pendingCustom = warp;
+        _pendingCustomReady = DateTime.MaxValue;
+        _pendingCustomUntil = DateTime.UtcNow.AddSeconds(90);
+        Message?.Invoke($"Warping to {warp.Name}...");
+    });
+
+    private System.Text.StringBuilder? _customLog;
+
+    /// <summary>Moves the player to the spot (AActor::K2_TeleportTo) if they're more than `minDistance` units away.</summary>
+    private void MoveToCustom(Settings.CustomWarp warp, float minDistance)
+    {
+        var gt = Gt();
+        if (gt is null || _player == 0) return;
+        var getLoc = gt.Function("Actor", "K2_GetActorLocation");
+        var locRet = getLoc == 0 ? null : gt.Parameters(getLoc).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        var l = locRet is null ? null : gt.Call(_player, getLoc);
+        double dist = -1;
+        if (l is not null)
+        {
+            double dx = BitConverter.ToSingle(l, locRet!.Offset) - warp.X, dy = BitConverter.ToSingle(l, locRet.Offset + 4) - warp.Y, dz = BitConverter.ToSingle(l, locRet.Offset + 8) - warp.Z;
+            dist = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        if (_customLog is { } log)
+        {
+            log.AppendLine($"after load: {dist:0} units from the spot");
+            try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-customwarp.txt"), log.ToString()); } catch { }
+            _customLog = null;
+        }
+        if (dist >= 0 && dist <= minDistance) { Message?.Invoke($"Warped to {warp.Name}."); return; }
         var tp = gt.Function("Actor", "K2_TeleportTo");
         var r = tp == 0 ? null : gt.Call(_player, tp, (b, p) =>
         {
@@ -1369,7 +1425,7 @@ public sealed class GameConnection : IDisposable
             BitConverter.TryWriteBytes(b.AsSpan(p("DestRotation").Offset + 4), warp.Yaw);
         });
         Message?.Invoke(r is null ? "Warp failed: " + gt.LastError : $"Warped to {warp.Name}.");
-    });
+    }
 
     /// <summary>
     /// Writes what a blueprint function's bytecode refers to (called functions, objects, names, strings), to see what
