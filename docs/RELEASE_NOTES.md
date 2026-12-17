@@ -1,5 +1,4 @@
-Test build: No Clip, ailment names.
+Test build: Mini Bosses.
 
-- Cheats: "No Clip" turns off your collision and lets you fly. Bind the "No Clip: rise" and "No Clip: sink" hotkeys (Hotkeys tab) to go up and down 1.5 m per press. Turning it off drops you where you are.
-- No Ailments: toggles renamed after the wiki: Overheat, Electric Shock, Decay, Corruption, Disruption, Break, Shock. The last three are my guesses at which game stat is which.
-- Items tab: give yourself any item (1.0.80).
+- Warps > Bosses > Mini Bosses: the 12 main-game mini bosses, at the spots you recorded. Like custom warps, the tool loads the nearest Stargazer and moves you to the spot.
+- No Clip, Items tab and the ailment names are from 1.0.80-1.0.81.

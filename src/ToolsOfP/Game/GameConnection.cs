@@ -1181,7 +1181,7 @@ public sealed class GameConnection : IDisposable
             var c = System.Text.Json.JsonSerializer.Deserialize<WarpCache>(File.ReadAllText(WarpCachePath));
             if (c is null) return;
             Stargazers = c.Stargazers.Select(w => w with { Code = 0 }).ToList();
-            BossWarps = c.Bosses.Select(w => w with { Code = 0 }).ToList();
+            BossWarps = c.Bosses.Where(w => MiniBosses.Find(w.CodeName) is null).Select(w => w with { Code = 0 }).Concat(MiniBosses.Warps()).ToList();
         }
         catch { LoadDefaultWarps(); }
     }
@@ -1206,7 +1206,7 @@ public sealed class GameConnection : IDisposable
                 new Warp(0, codeName, StargazerNames.Name(codeName), dlc ? 1 : 0, false, StargazerNames.Chapter(category, dlc))));
         }
         Stargazers = rows.OrderBy(r => r.Set).Select(r => r.W).ToList();
-        BossWarps = bossRows.OrderBy(b => b.W.Category).ThenBy(b => b.Index).Select(b => b.W).ToList();
+        BossWarps = bossRows.OrderBy(b => b.W.Category).ThenBy(b => b.Index).Select(b => b.W).Concat(MiniBosses.Warps()).ToList();
     }
 
     public void LoadStargazers() => Enqueue(() =>
@@ -1322,7 +1322,7 @@ public sealed class GameConnection : IDisposable
                 }
             }
         Stargazers = warps;
-        BossWarps = bossRows.OrderBy(b => b.W.Category).ThenBy(b => b.Index).Select(b => b.W).ToList();
+        BossWarps = bossRows.OrderBy(b => b.W.Category).ThenBy(b => b.Index).Select(b => b.W).Concat(MiniBosses.Warps()).ToList();
         SaveWarpCache();
         StargazersChanged?.Invoke();
         Message?.Invoke(warps.Count == 0 ? "No Stargazers found." : $"{warps.Count} Stargazers found.");
@@ -1343,6 +1343,7 @@ public sealed class GameConnection : IDisposable
     /// </summary>
     public void WarpToStargazer(Warp warp) => Enqueue(() =>
     {
+        if (MiniBosses.Find(warp.CodeName) is { } spot) { WarpToCustom(spot); return; }
         if (_player == 0) { Message?.Invoke("Load a save first."); return; }
         if ((uint)warp.Code == 0) { Message?.Invoke("The warp list is still loading from the game. Try again in a moment."); return; }
         var gt = Gt();
