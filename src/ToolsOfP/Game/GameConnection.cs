@@ -1269,7 +1269,9 @@ public sealed class GameConnection : IDisposable
                 r = gt.Call(world, tp, (b, p) =>
                 {
                     BitConverter.TryWriteBytes(b.AsSpan(p("TeleportCodeName").Offset), warp.Code);
-                    b[p("TeleportReason").Offset] = (byte)(warp.Activated ? 2 : 11); // Stargazer / Cheat
+                    // Stargazers: the Stargazer reason, so the arrival plays as in the game's own warp (with the Cheat
+                    // reason you could walk around invisible before the arrival animation, JeanSansTerre 1.0.74). Boss gates: Cheat.
+                    b[p("TeleportReason").Offset] = (byte)(warp.CodeName.StartsWith("DLC_BC_", StringComparison.OrdinalIgnoreCase) ? 11 : 2);
                     b[p("bInGameLoadingScreen").Offset] = 1;
                 });
             if (forceReload && r is null) _memory!.Write(world + currentLevelName, BitConverter.GetBytes(oldLevel));
