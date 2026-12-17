@@ -186,6 +186,13 @@ public static class StargazerNames
         return ch == 18 ? 155 : ch * 10;
     }
 
+    /// <summary>Stargazers only offered once the save has activated them: warping there earlier breaks the game
+    /// (Black Seaside on a low-progress save: wrong clothes, then a crash, JeanSansTerre 1.0.75).</summary>
+    public static readonly HashSet<string> NeedsActivation = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "LD_Monastery_A_BlackBeach",
+    };
+
     public static bool IsTest(string code, string chapter) =>
         code.StartsWith("Test", StringComparison.OrdinalIgnoreCase) || chapter.Equals("Test", StringComparison.OrdinalIgnoreCase) || Hidden.Contains(code);
 }
