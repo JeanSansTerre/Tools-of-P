@@ -81,6 +81,19 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             CustomWarps.Remove(w);
             SaveCustomWarps();
         }, () => SelectedCustom is not null);
+        MoveCustomUpCommand = new RelayCommand(() => MoveCustom(-1), () => SelectedCustom is { } w && CustomWarps.IndexOf(w) > 0);
+        MoveCustomDownCommand = new RelayCommand(() => MoveCustom(+1), () => SelectedCustom is { } w && CustomWarps.IndexOf(w) < CustomWarps.Count - 1);
+        RenameCustomCommand = new RelayCommand(() =>
+        {
+            if (SelectedCustom is not { } w || string.IsNullOrWhiteSpace(CustomWarpName)) return;
+            var i = CustomWarps.IndexOf(w);
+            w.Name = CustomWarpName.Trim();
+            SelectedCustom = null;
+            CustomWarps[i] = w; // refresh the row
+            SelectedCustom = w;
+            CustomWarpName = "";
+            SaveCustomWarps();
+        }, () => SelectedCustom is not null && !string.IsNullOrWhiteSpace(CustomWarpName));
         WarpCommand = new RelayCommand(o => { if ((o as WarpGroup)?.Selected is { } w) _game.WarpToStargazer(w); }, o => InGame && (o as WarpGroup)?.Selected is not null);
 
         HotkeyActions = new List<HotkeyActionViewModel>
@@ -286,10 +299,27 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         set { if (Set(ref _selectedCustom, value)) System.Windows.Input.CommandManager.InvalidateRequerySuggested(); }
     }
     private string _customWarpName = "";
-    public string CustomWarpName { get => _customWarpName; set => Set(ref _customWarpName, value); }
+    public string CustomWarpName
+    {
+        get => _customWarpName;
+        set { if (Set(ref _customWarpName, value)) System.Windows.Input.CommandManager.InvalidateRequerySuggested(); }
+    }
     public RelayCommand SaveCustomCommand { get; }
     public RelayCommand WarpCustomCommand { get; }
     public RelayCommand DeleteCustomCommand { get; }
+    public RelayCommand MoveCustomUpCommand { get; }
+    public RelayCommand MoveCustomDownCommand { get; }
+    public RelayCommand RenameCustomCommand { get; }
+    private void MoveCustom(int step)
+    {
+        if (SelectedCustom is not { } w) return;
+        var i = CustomWarps.IndexOf(w);
+        var j = i + step;
+        if (i < 0 || j < 0 || j >= CustomWarps.Count) return;
+        CustomWarps.Move(i, j);
+        SelectedCustom = w;
+        SaveCustomWarps();
+    }
     private void SaveCustomWarps()
     {
         Settings.CustomWarps = CustomWarps.ToList();

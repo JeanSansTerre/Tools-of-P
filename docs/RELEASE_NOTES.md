@@ -1,4 +1,5 @@
-Test build: Stargazer arrival.
+Test build: arrange custom warps.
 
-- Warps: Stargazers you haven't activated now warp with the game's Stargazer arrival instead of the cheat one, which let you walk around invisible before the arrival animation.
-- Warps > Custom: warping to a spot loads the area and spawns you right at the spot (1.0.74). Please send ToolsOfP-customwarp.txt after a try.
+- Warps > Custom: ▲ and ▼ move the selected spot up or down. To rename it, type the new name in the box and press Rename.
+- Warps: Black Seaside is listed again (your second try worked).
+- Warps: Stargazers you haven't activated warp with the game's Stargazer arrival (1.0.75).

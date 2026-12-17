@@ -309,6 +309,8 @@
                         <TabItem Header="Custom">
                             <DockPanel Margin="4,8">
                                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                                    <Button DockPanel.Dock="Right" Content="Rename" Command="{Binding RenameCustomCommand}" Margin="6,0,0,0"
+                                            ToolTip="Gives the selected spot the name on the left."/>
                                     <Button DockPanel.Dock="Right" Content="Save here" Command="{Binding SaveCustomCommand}" Margin="6,0,0,0" MinWidth="80"
                                             ToolTip="Saves where your character stands now, under the name on the left."/>
                                     <TextBox Text="{Binding CustomWarpName, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"
@@ -317,6 +319,8 @@
                                 <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                                     <Button DockPanel.Dock="Left" Content="Warp" Command="{Binding WarpCustomCommand}" MinWidth="80"/>
                                     <Button DockPanel.Dock="Right" Content="Delete" Command="{Binding DeleteCustomCommand}" Margin="6,0,0,0"/>
+                                    <Button DockPanel.Dock="Right" Content="▼" Command="{Binding MoveCustomDownCommand}" Margin="6,0,0,0" MinWidth="28" ToolTip="Move the selected spot down."/>
+                                    <Button DockPanel.Dock="Right" Content="▲" Command="{Binding MoveCustomUpCommand}" Margin="6,0,0,0" MinWidth="28" ToolTip="Move the selected spot up."/>
                                     <ContentControl Style="{StaticResource Info}" Content="How it works" Margin="8,0,0,0"
                                                     Tag="Double-click a spot to warp there. From another area, the tool first loads the Stargazer nearest the spot, then moves you to it."/>
                                 </DockPanel>
