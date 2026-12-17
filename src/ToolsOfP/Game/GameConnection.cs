@@ -1524,7 +1524,8 @@ public sealed class GameConnection : IDisposable
     public event Action? ItemsChanged;
 
     private static readonly string[] ItemCategories =
-        { "Other", "Weapons", "Consumables", "Materials", "Collectibles", "Weapon Parts", "Legion Arms", "Amulets", "Costumes", "Gestures", "Key Items", "Gear" };
+        // ELItemFirstCategory. PARTS are the defense parts (frames, liners, converters); GEAR are the amulets (JeanSansTerre).
+        { "Other", "Weapons", "Consumables", "Materials", "Collectibles", "Weapon Parts", "Legion Arms", "Defense Parts", "Costumes", "Gestures", "Core Items", "Amulets" };
 
     /// <summary>Reads every item the game knows, with its English name from the game's own item-name function.</summary>
     public void LoadItems() => Enqueue(() =>
