@@ -1537,10 +1537,13 @@ public sealed class GameConnection : IDisposable
         var nameParams = nameFn == 0 ? null : gt.Parameters(nameFn).Params;
         var ret = nameParams?.FirstOrDefault(p => p.Name == "ReturnValue");
         var ptrParam = nameParams?.FirstOrDefault(p => p.Name != "ReturnValue");
+        var textToString = gt.Function("KismetTextLibrary", "Conv_TextToString");
+        var textLib = ue.FindInstancesIncludingDefaults("KismetTextLibrary").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
+        var textRet = textToString == 0 ? null : gt.Parameters(textToString).Params.FirstOrDefault(p => p.Name == "ReturnValue");
         var items = new List<Item>();
         var seen = new HashSet<ulong>();
         var cached = Items.Where(it => it.Name != StargazerNames.Name(it.CodeName)).GroupBy(it => it.CodeName).ToDictionary(g => g.Key, g => g.First().Name);
-        var log = new System.Text.StringBuilder($"name function {(nameFn != 0)}, library {(lib != 0)}, return {ret?.Name}, param {ptrParam?.Name}\n");
+        var log = new System.Text.StringBuilder($"name function {(nameFn != 0)}, library {(lib != 0)}, return {ret?.Name} size {ret?.Size}, param {ptrParam?.Name}\n");
         foreach (var asset in ue.FindInstances("ItemInfoAsset"))
         {
             var data = ue.P(asset + 0x78 + 0x78);          // FItemInfoDB::_ItemCommon_array
@@ -1559,7 +1562,13 @@ public sealed class GameConnection : IDisposable
                 if (name.Length == 0 && nameFn != 0 && lib != 0 && ret is not null && ptrParam is not null)
                 {
                     var r = gt.Call(lib, nameFn, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(ptrParam.Offset), e));
-                    if (r is not null) name = ReadFString(BitConverter.ToUInt64(r, ret.Offset), BitConverter.ToInt32(r, ret.Offset + 8));
+                    if (r is not null && ret.Size == 0x18 && textToString != 0 && textLib != 0 && textRet is not null)
+                    {
+                        // The name comes back as an FText (JeanSansTerre's 1.0.80 list had none): UKismetTextLibrary::Conv_TextToString.
+                        var tr = gt.Call(textLib, textToString, (b, p) => Array.Copy(r, ret.Offset, b, p("InText").Offset, 0x18));
+                        if (tr is not null) name = ReadFString(BitConverter.ToUInt64(tr, textRet.Offset), BitConverter.ToInt32(tr, textRet.Offset + 8));
+                    }
+                    else if (r is not null) name = ReadFString(BitConverter.ToUInt64(r, ret.Offset), BitConverter.ToInt32(r, ret.Offset + 8));
                 }
                 if (name.Length == 0 || name.StartsWith("$*") || name.Contains("korean", StringComparison.OrdinalIgnoreCase)) name = StargazerNames.Name(codeName);
                 var category = first < ItemCategories.Length ? ItemCategories[first] : "Other";

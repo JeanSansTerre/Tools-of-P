@@ -1,4 +1,4 @@
-Test build: longer arrival lock.
+Test build: item names.
 
-- Warps: your log showed the movement block ending after 6 s, before the arrival animation had even started. It now lasts until the arrival animation has played, 20 s at most.
-- The warp log (ToolsOfP-warplog.txt) also records the character's actions and when it's hidden or shown. Please send it after a Greenhouse warp.
+- Items: the game returns item names as text objects, which the tool couldn't read, so it showed internal names ("Slave Arm Acid Luncher"). It now converts them with the game's own text function. Press "Reload list" on the Items tab once: the names take a little longer to load this time. Please send ToolsOfP-items.txt again.
+- Warps: the movement block lasts until the arrival animation has played (20 s at most). The warp log records more detail.
