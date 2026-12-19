@@ -385,7 +385,7 @@
                                 </Style>
                             </StackPanel.Style>
                             <TextBlock Text="Level" VerticalAlignment="Center" Margin="10,0,6,0"/>
-                            <ComboBox ItemsSource="{Binding UpgradeLevels}" SelectedItem="{Binding Upgrade}" Width="50"
+                            <ComboBox ItemsSource="{Binding UpgradeChoices}" SelectedValuePath="Key" DisplayMemberPath="Value" SelectedValue="{Binding Upgrade}" Width="50"
                                       ToolTip="Upgrade level. Special weapons stop at +5."/>
                         </StackPanel>
                             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">

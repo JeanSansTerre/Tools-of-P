@@ -1652,7 +1652,7 @@ public sealed class GameConnection : IDisposable
                         goldenByIcon.Add(codeName); // SURVIVOR's special copy is red, not golden (JeanSansTerre)
                 }
                 items.Add(new Item(code, codeName, name, category, maxStack,
-                    MaxLevel: category == "Blades" && bladeMax.TryGetValue(codeName, out var bm) && bm > 0 ? bm : category == "Legion Arms" ? 5 : 10));
+                    MaxLevel: category == "Blades" && bladeMax.TryGetValue(codeName, out var bm) && bm > 0 ? bm : category == "Legion Arms" ? 3 : 10)); // legion arms: - / I / II / III (JeanSansTerre)
                 if (codeName.StartsWith("Epic_riddle_box", StringComparison.OrdinalIgnoreCase))
                 {
                     // Two Surprise Boxes share a name: one blows up in fire, the other in decay (JeanSansTerre).

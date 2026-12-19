@@ -23,7 +23,7 @@ public sealed class ItemGroup : ViewModelBase
         get => _selected;
         set { if (Set(ref _selected, value)) {
                 CommandManager.InvalidateRequerySuggested();
-                OnPropertyChanged(nameof(ShowUpgrade)); OnPropertyChanged(nameof(ShowCrank)); OnPropertyChanged(nameof(UpgradeLevels));
+                OnPropertyChanged(nameof(ShowUpgrade)); OnPropertyChanged(nameof(ShowCrank)); OnPropertyChanged(nameof(UpgradeLevels)); OnPropertyChanged(nameof(UpgradeChoices));
                 if (value is not null && Upgrade > value.MaxLevel) Upgrade = value.MaxLevel;
 
             } }
@@ -32,6 +32,10 @@ public sealed class ItemGroup : ViewModelBase
 
     /// <summary>Upgrade level and cranking for weapons (JeanSansTerre).</summary>
     public IReadOnlyList<int> UpgradeLevels => Enumerable.Range(0, (Selected?.MaxLevel ?? 10) + 1).ToList();
+    private static readonly string[] Roman = { "-", "I", "II", "III", "IV", "V" };
+    /// <summary>Level choices as shown: legion arms go - / I / II / III (JeanSansTerre), the rest are numbers.</summary>
+    public IReadOnlyList<KeyValuePair<int, string>> UpgradeChoices => UpgradeLevels
+        .Select(l => new KeyValuePair<int, string>(l, Selected?.Category == "Legion Arms" && l < Roman.Length ? Roman[l] : l.ToString())).ToList();
     private int _upgrade;
     public int Upgrade { get => _upgrade; set => Set(ref _upgrade, value); }
     public IReadOnlyList<string> Cranks { get; } = new[] { "None", "Motivity", "Technique", "Advance" };
