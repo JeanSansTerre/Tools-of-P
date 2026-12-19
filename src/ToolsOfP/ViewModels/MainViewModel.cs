@@ -27,6 +27,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public MainViewModel()
     {
+        _game.NoClipSpeed = Settings.NoClipSpeed;
         CheckUpdatesCommand = new RelayCommand(() => _ = CheckUpdatesAsync(userAsked: true), () => !_updating);
         InstallUpdateCommand = new RelayCommand(() => _ = InstallUpdateAsync(), () => _update is not null && !_updating);
         SaveTokenCommand = new RelayCommand(SaveToken);
@@ -247,6 +248,13 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         get => _game.NoClip;
         set { _game.NoClip = Toggle(value, "No Clip"); OnPropertyChanged(); }
+    }
+
+    /// <summary>No Clip flying speed, kept in the settings (JeanSansTerre).</summary>
+    public int NoClipSpeed
+    {
+        get => Settings.NoClipSpeed;
+        set { Settings.NoClipSpeed = Math.Clamp(value, 100, 20000); _game.NoClipSpeed = Settings.NoClipSpeed; Settings.Save(); OnPropertyChanged(); }
     }
 
     /// <summary>One toggle per status ailment (JeanSansTerre).</summary>

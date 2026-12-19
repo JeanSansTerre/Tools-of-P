@@ -54,7 +54,8 @@ public sealed class GameConnection : IDisposable
     public volatile bool InfiniteStamina;   // stamina refilled to max every step
     public volatile bool InfiniteFable;     // Fable gauge refilled to max every step
     public volatile bool InfiniteLegion;    // Legion arm gauge refilled to max every step
-    public volatile bool NoClip;            // no collision, flying movement; rise/sink with hotkeys
+    public volatile bool NoClip;            // no collision, flying movement; rise/sink with the triggers or hotkeys
+    public volatile int NoClipSpeed = 1000; // cm per second
     /// <summary>Per ailment (index into ResistStats): its resistance held very high.</summary>
     public readonly bool[] AilmentImmune = new bool[ResistStats.Length];
     public bool NoAilments { set { for (var i = 0; i < AilmentImmune.Length; i++) AilmentImmune[i] = value; } }
@@ -159,6 +160,9 @@ public sealed class GameConnection : IDisposable
         _cmdTried = false;
         _blockedCommands = new();
         _cmdState = default;
+        _noClipCommands = new();
+        _getLocFn = _setLocFn = 0; _getLocRet = null;
+        _noClipPlayer = _noClipMove = 0;
         _patch = null;
         _patchTried = false;
         _detours.Clear();
@@ -270,7 +274,7 @@ public sealed class GameConnection : IDisposable
             HoldResists(settled);
             ApplyNoClip(NoClip && settled);
             ApplyStates(_superArmor, InfinitePoise && settled ? _player : 0, now);
-            if (settled) ApplyNoRoll(NoRoll);
+            if (settled) ApplyNoRoll(NoRoll || NoClip);
             if (NoRoll && settled && _cmdBlock is null) StopDodges(); // fallback when the command block couldn't be installed
         }
         else { _patch?.SetOneShotKill(false, 0); _patch?.SetKeep(0); }
@@ -564,7 +568,15 @@ public sealed class GameConnection : IDisposable
 
     // No Clip: AActor::SetActorEnableCollision(false) and UCharacterMovementComponent::SetMovementMode(MOVE_Flying),
     // like the engine's Ghost cheat. ACharacter::CharacterMovement +0x248, MovementMode +0x168.
-    private ulong _noClipPlayer;
+    // Flying has no braking by default, so the character slid like on ice (JeanSansTerre): set MaxFlySpeed (+0x198),
+    // MaxAcceleration (+0x1A0) and BrakingDecelerationFlying (+0x1C0) while on, and put them back after.
+    // Up/down: controller triggers (RT up, LT down), moved smoothly every step; the game's trigger actions are dropped.
+    private ulong _noClipPlayer, _noClipMove;
+    private (float Fly, float Accel, float Brake) _noClipSaved;
+    private DateTime _noClipLast;
+    private int _noClipHotkey;           // +1 / -1 from the rise/sink hotkeys, glides for a short moment
+    private DateTime _noClipHotkeyUntil;
+    private const int Move_MaxFlySpeed = 0x198, Move_MaxAcceleration = 0x1A0, Move_BrakingDecelerationFlying = 0x1C0;
 
     private void ApplyNoClip(bool on)
     {
@@ -581,9 +593,20 @@ public sealed class GameConnection : IDisposable
             {
                 if (collision != 0) gt.Call(_player, collision, (b, p) => b[p("bNewActorEnableCollision").Offset] = 0);
                 _noClipPlayer = _player;
+                _noClipMove = move;
+                if (move != 0) _noClipSaved = (ue.R<float>(move + Move_MaxFlySpeed), ue.R<float>(move + Move_MaxAcceleration), ue.R<float>(move + Move_BrakingDecelerationFlying));
+                _noClipLast = DateTime.UtcNow;
             }
             if (move != 0 && mode != 0 && ue.R<byte>(move + 0x168) != 5)
                 gt.Call(move, mode, (b, p) => b[p("NewMovementMode").Offset] = 5); // MOVE_Flying
+            if (move != 0 && move == _noClipMove)
+            {
+                float speed = Math.Clamp(NoClipSpeed, 100, 20000);
+                if (ue.R<float>(move + Move_MaxFlySpeed) != speed) _memory!.TryWrite(move + Move_MaxFlySpeed, speed);
+                if (ue.R<float>(move + Move_MaxAcceleration) != speed * 8) _memory!.TryWrite(move + Move_MaxAcceleration, speed * 8);
+                if (ue.R<float>(move + Move_BrakingDecelerationFlying) != speed * 8) _memory!.TryWrite(move + Move_BrakingDecelerationFlying, speed * 8);
+            }
+            NoClipVertical(gt);
         }
         else
         {
@@ -591,32 +614,53 @@ public sealed class GameConnection : IDisposable
             {
                 if (collision != 0) gt.Call(_player, collision, (b, p) => b[p("bNewActorEnableCollision").Offset] = 1);
                 var move = ue.P(_player + 0x248);
+                if (move != 0 && move == _noClipMove && _noClipSaved.Accel > 0)
+                {
+                    _memory!.TryWrite(move + Move_MaxFlySpeed, _noClipSaved.Fly);
+                    _memory!.TryWrite(move + Move_MaxAcceleration, _noClipSaved.Accel);
+                    _memory!.TryWrite(move + Move_BrakingDecelerationFlying, _noClipSaved.Brake);
+                }
                 if (move != 0 && mode != 0) gt.Call(move, mode, (b, p) => b[p("NewMovementMode").Offset] = 3); // MOVE_Falling
             }
             _noClipPlayer = 0;
+            _noClipMove = 0;
         }
     }
 
-    /// <summary>No Clip hotkeys: moves the player 1.5 m up (+1) or down (-1).</summary>
-    public void NoClipMove(int dir) => Enqueue(() =>
+    private ulong _getLocFn, _setLocFn;
+    private GameThread.Param? _getLocRet;
+
+    /// <summary>Moves the player up or down by trigger pressure (or a held hotkey), at the No Clip speed.</summary>
+    private void NoClipVertical(GameThread gt)
     {
-        if (_player == 0 || !NoClip) return;
-        var gt = Gt();
-        if (gt is null) return;
-        var getLoc = gt.Function("Actor", "K2_GetActorLocation");
-        var set = gt.Function("Actor", "K2_SetActorLocation");
-        var ret = getLoc == 0 ? null : gt.Parameters(getLoc).Params.FirstOrDefault(p => p.Name == "ReturnValue");
-        var l = ret is null ? null : gt.Call(_player, getLoc);
-        if (l is null || set == 0) return;
-        var z = BitConverter.ToSingle(l, ret!.Offset + 8) + dir * 150f;
-        gt.Call(_player, set, (b, p) =>
+        var now = DateTime.UtcNow;
+        var dt = (float)Math.Min((now - _noClipLast).TotalSeconds, 0.1);
+        _noClipLast = now;
+        var (lt, rt, _, _) = ToolsOfP.Native.XInput.Analog();
+        float dir = (rt > 0.1f ? rt : 0) - (lt > 0.1f ? lt : 0);
+        if (now < _noClipHotkeyUntil) dir += _noClipHotkey;
+        if (Math.Abs(dir) < 0.01f || dt <= 0) return;
+        if (_getLocFn == 0)
+        {
+            _getLocFn = gt.Function("Actor", "K2_GetActorLocation");
+            _setLocFn = gt.Function("Actor", "K2_SetActorLocation");
+            _getLocRet = _getLocFn == 0 ? null : gt.Parameters(_getLocFn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        }
+        var ret = _getLocRet;
+        var l = ret is null ? null : gt.Call(_player, _getLocFn);
+        if (l is null || _setLocFn == 0) return;
+        var z = BitConverter.ToSingle(l, ret!.Offset + 8) + Math.Clamp(dir, -1f, 1f) * Math.Clamp(NoClipSpeed, 100, 20000) * dt;
+        gt.Call(_player, _setLocFn, (b, p) =>
         {
             var o = p("NewLocation").Offset;
             Array.Copy(l, ret.Offset, b, o, 8);
             BitConverter.TryWriteBytes(b.AsSpan(o + 8), z);
             b[p("bTeleport").Offset] = 1;
         });
-    });
+    }
+
+    /// <summary>No Clip hotkeys: glide up (+1) or down (-1) for a moment; pressing again (or holding) keeps going.</summary>
+    public void NoClipMove(int dir) { _noClipHotkey = dir; _noClipHotkeyUntil = DateTime.UtcNow.AddMilliseconds(250); }
 
     private DateTime _redrawHpAt;
     private DateTime _pauseUntil;
@@ -699,7 +743,8 @@ public sealed class GameConnection : IDisposable
     private CommandBlock? _cmdBlock;
     private bool _cmdTried;
     private List<ulong> _blockedCommands = new();
-    private (bool On, ulong Mgr) _cmdState;
+    private (bool On, ulong Mgr, bool Clip) _cmdState;
+    private List<ulong> _noClipCommands = new(); // StrongAttack (R2), SlaveArmPress (L2), Frenzy: the trigger actions
 
     /// <summary>
     /// No Roll, before the dodge starts: drops the player's dodge commands (the game's own InputCommand_Dash and
@@ -716,7 +761,7 @@ public sealed class GameConnection : IDisposable
             _cmdTried = true;
             var sb = new System.Text.StringBuilder();
             var cdo = ue.FindInstancesIncludingDefaults("LInputCommand").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
-            foreach (var name in new[] { "InputCommand_Dash", "InputCommand_DirectLockOnDash" })
+            foreach (var name in new[] { "InputCommand_Dash", "InputCommand_DirectLockOnDash", "InputCommand_StrongAttack", "InputCommand_SlaveArmPress", "InputCommand_Frenzy" })
             {
                 var fn = gt.Function("LInputCommand", name);
                 var ret = fn == 0 ? null : gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
@@ -724,7 +769,8 @@ public sealed class GameConnection : IDisposable
                 if (r is null) { sb.AppendLine($"{name}: not found"); continue; }
                 var v = BitConverter.ToUInt64(r, ret!.Offset);
                 sb.AppendLine($"{name}: {ue.Name((int)v)} #{v >> 32} (0x{v:X})");
-                if ((uint)v != 0 && !_blockedCommands.Contains(v)) _blockedCommands.Add(v);
+                var target = name.Contains("Dash") ? _blockedCommands : _noClipCommands;
+                if ((uint)v != 0 && !target.Contains(v)) target.Add(v);
             }
             var pc = gt.Function("LActMgrComponent", "ProcessCommand");
             if (_blockedCommands.Count > 0 && pc != 0)
@@ -743,9 +789,11 @@ public sealed class GameConnection : IDisposable
         }
         if (_cmdBlock is null) return;
         var mgr = ue.P(_player + Offsets.Character_ActMgrComponent);
-        if (_cmdState == (on, mgr)) return;
-        _cmdBlock.Set(on && mgr != 0, mgr, _blockedCommands);
-        _cmdState = (on, mgr);
+        // The block holds 3 names: while No Clip is on, the trigger actions (JeanSansTerre: triggers fly up/down instead).
+        var clip = NoClip && _noClipCommands.Count > 0;
+        if (_cmdState == (on, mgr, clip)) return;
+        _cmdBlock.Set(on && mgr != 0, mgr, clip ? _noClipCommands : _blockedCommands);
+        _cmdState = (on, mgr, clip);
     }
 
     private readonly HashSet<ulong> _dashClasses = new(); // BP_Action_NormalDash_C, BP_Action_LockOnDash_C (JeanSansTerre's recordings)

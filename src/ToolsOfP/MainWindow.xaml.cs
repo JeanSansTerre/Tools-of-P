@@ -85,6 +85,11 @@ public partial class MainWindow : Window
     }
 
     private static int CountStep => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
+    private int SpeedStep => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 1000 : 100;
+    private void NoClipSpeedUp(object sender, RoutedEventArgs e) => _vm.NoClipSpeed += SpeedStep;
+    private void NoClipSpeedDown(object sender, RoutedEventArgs e) => _vm.NoClipSpeed -= SpeedStep;
+    private void NoClipSpeed_MouseWheel(object sender, MouseWheelEventArgs e) { _vm.NoClipSpeed += e.Delta > 0 ? SpeedStep : -SpeedStep; e.Handled = true; }
+
     private void ItemCountUp(object sender, RoutedEventArgs e) => _vm.ItemList.Count += CountStep;
     private void ItemCountDown(object sender, RoutedEventArgs e) => _vm.ItemList.Count -= CountStep;
     private void ItemCount_MouseWheel(object sender, MouseWheelEventArgs e)

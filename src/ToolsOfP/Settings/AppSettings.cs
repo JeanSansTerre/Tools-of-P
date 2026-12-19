@@ -41,6 +41,8 @@ public sealed class AppSettings
     /// <summary>Ergo added by the "Add ergo" button and hotkey.</summary>
     public int ErgoAmount { get; set; } = 100_000;
     public int HpStep { get; set; } = 10;
+    /// <summary>No Clip flying speed, in game units (cm) per second (JeanSansTerre wants it kept).</summary>
+    public int NoClipSpeed { get; set; } = 1000;
     /// <summary>Bosses can't die: refill a boss to full when it drops below this % of its max HP.</summary>
     public int BossRefillPercent { get; set; } = 10;
     public double? WindowLeft { get; set; }
