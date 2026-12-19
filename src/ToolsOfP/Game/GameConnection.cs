@@ -1535,6 +1535,14 @@ public sealed class GameConnection : IDisposable
     public IReadOnlyList<Item> Items { get; private set; } = Array.Empty<Item>();
     public event Action? ItemsChanged;
 
+    /// <summary>Key items every character starts with or needs anyway: not offered (JeanSansTerre). My best matches of the
+    /// game's codes: Last Resort, Grinder, Monad's Lamp, Pulse Cell, Wishstone.</summary>
+    private static readonly HashSet<string> BuiltInItems = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Consume_giveup", "Consume_Recovery_Grinder", "Consume_Monard_Lamp", "Consume_Rechargeable_1",
+        "Consume_ReturnClock", "Consume_ReturnClockE",
+    };
+
     private static readonly string[] ItemCategories =
         // ELItemFirstCategory. PARTS are the defense parts (frames, liners, converters); GEAR are the amulets (JeanSansTerre).
         { "Other", "Weapons", "Consumables", "Materials", "Collectibles", "Weapon Parts", "Legion Arms", "Defense Parts", "Costumes", "Gestures", "Core Items", "Amulets" };
@@ -1599,6 +1607,7 @@ public sealed class GameConnection : IDisposable
                 if ((uint)code == 0 || !seen.Add(code)) continue;
                 var codeName = NameOf(code);
                 if (codeName.StartsWith("Test_", StringComparison.OrdinalIgnoreCase)) continue; // cut content (JeanSansTerre)
+                if (BuiltInItems.Contains(codeName)) continue;
                 var first = ue.R<byte>(e + 0x48);
                 var second = ue.R<byte>(e + 0x49);
                 var maxStack = Math.Max(1, ue.R<int>(e + 0x138));
@@ -1649,7 +1658,7 @@ public sealed class GameConnection : IDisposable
         try
         {
             if (Items.Count > 0 || !File.Exists(ItemCachePath)) return;
-            Items = (System.Text.Json.JsonSerializer.Deserialize<List<Item>>(File.ReadAllText(ItemCachePath)) ?? new()).Where(i => !i.CodeName.StartsWith("Test_")).Select(i => i with { Code = 0, HandleCode = 0 }).ToList();
+            Items = (System.Text.Json.JsonSerializer.Deserialize<List<Item>>(File.ReadAllText(ItemCachePath)) ?? new()).Where(i => !i.CodeName.StartsWith("Test_") && !BuiltInItems.Contains(i.CodeName)).Select(i => i with { Code = 0, HandleCode = 0 }).ToList();
         }
         catch { }
     }

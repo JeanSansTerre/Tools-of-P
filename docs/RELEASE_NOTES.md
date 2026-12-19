@@ -1,5 +1,6 @@
 Test build: special weapons.
 
+- Items: key items every character has (Last Resort, Grinder, Monad's Lamp, Pulse Cell, Wishstone) are no longer listed.
 - Custom warps and mini bosses: the tool now waits until the game has finished placing you (the arrival has played, 12 s at most) before moving you to the spot. Moving earlier left you in a blank, unloaded area (Puppet of the Future).
 - Items > Weapons: the tool reads each weapon's upgrade table, so special weapons like Death's Talon only offer +0 to +5, and weapons that can't be cranked hide the Crank drop-down. Press "Reload list" once on the Items tab.
 - ToolsOfP-items.txt now lists each weapon's max level and whether it can be cranked.
