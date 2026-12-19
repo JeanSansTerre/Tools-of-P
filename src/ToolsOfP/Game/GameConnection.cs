@@ -1542,6 +1542,7 @@ public sealed class GameConnection : IDisposable
     private static readonly HashSet<string> BuiltInItems = new(StringComparer.OrdinalIgnoreCase)
     {
         "Consume_giveup", "Consume_Buff_sharpness_recovery", "Consume_Monard_Lamp", "Consume_Rechargeable_1",
+        "Head_Glassess_Venigni", // duplicate of Venigni2 in the mask slot; the accessory one is right (JeanSansTerre)
     };
 
     private static readonly string[] ItemCategories =

@@ -1,5 +1,6 @@
 Test build: special weapons.
 
+- Items: only one "The Great Venigni's Glasses" (the accessory).
 - Items > Legion Arms: a Level drop-down unlocks and activates the arm's upgrade tree up to that level (the tool stops at the arm's highest).
 - Items: the Grinder is hidden (the tool had the wrong item before).
 - Items > Defense Parts: one entry per part, with a Level drop-down for its upgrades. Press "Reload list" once.
