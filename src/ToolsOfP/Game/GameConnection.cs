@@ -1867,6 +1867,17 @@ public sealed class GameConnection : IDisposable
             BitConverter.TryWriteBytes(b.AsSpan(loc + 8), warp.Z);
             BitConverter.TryWriteBytes(b.AsSpan(p("DestRotation").Offset + 4), warp.Yaw);
         });
+        // Camera behind the character, facing the saved direction (JeanSansTerre): AController::SetControlRotation.
+        if (r is not null)
+        {
+            var getCtrl = gt.Function("Pawn", "GetController");
+            var cret = getCtrl == 0 ? null : gt.Parameters(getCtrl).Params.FirstOrDefault(x => x.Name == "ReturnValue");
+            var cr = cret is null ? null : gt.Call(player, getCtrl);
+            var ctrl = cr is null ? 0 : BitConverter.ToUInt64(cr, cret!.Offset);
+            var setRot = gt.Function("Controller", "SetControlRotation");
+            if (ctrl != 0 && setRot != 0)
+                gt.Call(ctrl, setRot, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("NewRotation").Offset + 4), warp.Yaw)); // Pitch 0, Yaw, Roll 0
+        }
         Message?.Invoke(r is null ? "Warp failed: " + gt.LastError : $"Warped to {warp.Name}.");
     }
 
