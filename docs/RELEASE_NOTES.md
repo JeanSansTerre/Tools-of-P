@@ -1,5 +1,6 @@
 Test build: special weapons.
 
+- Items: SURVIVOR's special copy is marked (red), not (golden).
 - Items: the two King of Riddles' Surprise Boxes are marked (Fire) and (Decay); one Workshop Master's Workwear.
 - Items: DLC golden records are told apart by their icon in the game data; the item log lists each record's icon.
 - Items: golden records are marked "(golden)", main game and DLC.
