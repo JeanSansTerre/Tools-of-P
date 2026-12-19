@@ -1520,7 +1520,8 @@ public sealed class GameConnection : IDisposable
 
     /// <summary>An item from the game's item table (UItemInfoAsset, FItemCommonInfo 0x1C0 each).</summary>
     /// <param name="HandleCode">For a whole weapon: its handle (Code is then the blade), joined by CreateWeaponItem.</param>
-    public sealed record Item(ulong Code, string CodeName, string Name, string Category, int MaxStack, ulong HandleCode = 0, string HandleCodeName = "")
+    public sealed record Item(ulong Code, string CodeName, string Name, string Category, int MaxStack, ulong HandleCode = 0, string HandleCodeName = "",
+        int MaxLevel = 10, bool Crankable = true)
     {
         public bool IsWeapon => HandleCodeName.Length > 0;
     }
@@ -1549,6 +1550,36 @@ public sealed class GameConnection : IDisposable
         var seen = new HashSet<ulong>();
         var cached = Items.Where(it => it.Name != StargazerNames.Name(it.CodeName)).GroupBy(it => it.CodeName).ToDictionary(g => g.Key, g => g.First().Name);
         var log = new System.Text.StringBuilder($"name function {(nameFn != 0)}, library {(lib != 0)}, return {ret?.Name} size {ret?.Size}, param {ptrParam?.Name}\n");
+        // Weapon limits (JeanSansTerre: Death's Talon is special, +5 max and no cranking). Blade -> its reinforce table's
+        // highest grade; handle -> whether it has a Motivity correction (cranking) at all.
+        var maxGrade = new Dictionary<ulong, int>();
+        var bladeMax = new Dictionary<string, int>();
+        var handleCrank = new Dictionary<string, bool>();
+        foreach (var asset in ue.FindInstances("ItemInfoAsset"))
+        {
+            var db = asset + 0x78;
+            var rData = ue.P(db + 0x448); var rCount = ue.R<int>(db + 0x450);        // _ItemWeaponReinforce_array, 0xC0 each
+            for (var i = 0; rData != 0 && i < Math.Min(rCount, 5000); i++)
+            {
+                var e = rData + (ulong)(i * 0xC0);
+                var table = ue.R<ulong>(e + 0x28);
+                var grade = ue.R<int>(e + 0x40);
+                if (!maxGrade.TryGetValue(table, out var g) || grade > g) maxGrade[table] = grade;
+            }
+            var bData = ue.P(db + 0x438); var bCount = ue.R<int>(db + 0x440);        // _ItemBlade_array, 0x200 each
+            for (var i = 0; bData != 0 && i < Math.Min(bCount, 2000); i++)
+            {
+                var e = bData + (ulong)(i * 0x200);
+                if (maxGrade.TryGetValue(ue.R<ulong>(e + 0xAC), out var g)) bladeMax[NameOf(ue.R<ulong>(e + 0x28))] = g;
+            }
+            var hData = ue.P(db + 0x3D8); var hCount = ue.R<int>(db + 0x3E0);        // _ItemHandle_array, 0x1D0 each
+            for (var i = 0; hData != 0 && i < Math.Min(hCount, 2000); i++)
+            {
+                var e = hData + (ulong)(i * 0x1D0);
+                handleCrank[NameOf(ue.R<ulong>(e + 0x28))] = (uint)ue.R<ulong>(e + 0xFC) != 0; // _correction_code_name_for_motivity
+            }
+        }
+        log.AppendLine($"reinforce tables {maxGrade.Count}, blades {bladeMax.Count}, handles {handleCrank.Count}");
         foreach (var asset in ue.FindInstances("ItemInfoAsset"))
         {
             var data = ue.P(asset + 0x78 + 0x78);          // FItemInfoDB::_ItemCommon_array
@@ -1592,7 +1623,10 @@ public sealed class GameConnection : IDisposable
             if (!handles.TryGetValue(key, out var handle)) continue;
             var name = blade.Name.EndsWith(" Blade", StringComparison.OrdinalIgnoreCase) ? blade.Name[..^6] : blade.Name;
             if (name.StartsWith("WP PC BLD ")) name = name[10..];
-            items.Add(new Item(blade.Code, "Weapon_" + key, name, "Weapons", 1, handle.Code, handle.CodeName));
+            var max = bladeMax.TryGetValue(blade.CodeName, out var m) && m > 0 ? m : 10;
+            var crankable = !handleCrank.TryGetValue(handle.CodeName, out var c) || c;
+            log.AppendLine($"weapon {key}: max +{max}, crank {crankable}");
+            items.Add(new Item(blade.Code, "Weapon_" + key, name, "Weapons", 1, handle.Code, handle.CodeName, max, crankable));
         }
         Items = items.OrderBy(it => it.Category).ThenBy(it => it.Name, StringComparer.OrdinalIgnoreCase).ToList();
         try { File.WriteAllText(ItemCachePath, System.Text.Json.JsonSerializer.Serialize(Items)); } catch { }
@@ -1629,6 +1663,8 @@ public sealed class GameConnection : IDisposable
         var createRet = create == 0 ? null : gt.Parameters(create).Params.FirstOrDefault(p => p.Name == "ReturnValue");
         if (system == 0 || inventory == 0 || createRet is null || add == 0) { Message?.Invoke("Items: the game's item system wasn't found."); return; }
         count = Math.Clamp(count, 1, item.MaxStack > 1 ? item.MaxStack : 99);
+        upgrade = Math.Clamp(upgrade, 0, item.MaxLevel);
+        if (!item.Crankable) crank = 0;
         var given = 0;
         var createWeapon = gt.Function("LItemSystem", "CreateWeaponItem");
         var weaponRet = createWeapon == 0 ? null : gt.Parameters(createWeapon).Params.FirstOrDefault(p => p.Name == "ReturnValue");

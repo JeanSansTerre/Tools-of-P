@@ -21,18 +21,24 @@ public sealed class ItemGroup : ViewModelBase
     public GameConnection.Item? Selected
     {
         get => _selected;
-        set { if (Set(ref _selected, value)) { CommandManager.InvalidateRequerySuggested(); OnPropertyChanged(nameof(ShowUpgrade)); } }
+        set { if (Set(ref _selected, value)) {
+                CommandManager.InvalidateRequerySuggested();
+                OnPropertyChanged(nameof(ShowUpgrade)); OnPropertyChanged(nameof(ShowCrank)); OnPropertyChanged(nameof(UpgradeLevels));
+                if (value is not null && Upgrade > value.MaxLevel) Upgrade = value.MaxLevel;
+                if (value is { Crankable: false }) Crank = 0;
+            } }
     }
     public int Count { get => _count; set => Set(ref _count, Math.Clamp(value, 1, 9999)); }
 
     /// <summary>Upgrade level and cranking for weapons (JeanSansTerre).</summary>
-    public IReadOnlyList<int> UpgradeLevels { get; } = Enumerable.Range(0, 11).ToList();
+    public IReadOnlyList<int> UpgradeLevels => Enumerable.Range(0, (Selected?.MaxLevel ?? 10) + 1).ToList();
     private int _upgrade;
     public int Upgrade { get => _upgrade; set => Set(ref _upgrade, value); }
     public IReadOnlyList<string> Cranks { get; } = new[] { "None", "Motivity", "Technique", "Advance" };
     private int _crank;
     public int Crank { get => _crank; set => Set(ref _crank, value); }
     public bool ShowUpgrade => Selected?.IsWeapon == true;
+    public bool ShowCrank => Selected is { IsWeapon: true, Crankable: true };
 
     private void Refresh() =>
         Items = _all.Where(i => Filter.Length > 0

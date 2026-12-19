@@ -378,10 +378,22 @@
                             </StackPanel.Style>
                             <TextBlock Text="Level" VerticalAlignment="Center" Margin="10,0,6,0"/>
                             <ComboBox ItemsSource="{Binding UpgradeLevels}" SelectedItem="{Binding Upgrade}" Width="50"
-                                      ToolTip="Upgrade level (+0 to +10). Weapons with a lower max stop there."/>
-                            <TextBlock Text="Crank" VerticalAlignment="Center" Margin="10,0,6,0"/>
-                            <ComboBox ItemsSource="{Binding Cranks}" SelectedIndex="{Binding Crank}" Width="90"
-                                      ToolTip="Handle cranking (the stat the handle scales with)."/>
+                                      ToolTip="Upgrade level. Special weapons stop at +5."/>
+                            <StackPanel Orientation="Horizontal">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ShowCrank}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <TextBlock Text="Crank" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                                <ComboBox ItemsSource="{Binding Cranks}" SelectedIndex="{Binding Crank}" Width="90"
+                                          ToolTip="Handle cranking (the stat the handle scales with)."/>
+                            </StackPanel>
                         </StackPanel>
                         <Button DockPanel.Dock="Right" Content="Reload list" Command="{Binding DataContext.LoadItemsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0"
                                 ToolTip="Reads the items from the game again."/>
