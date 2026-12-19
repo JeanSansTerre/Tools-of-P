@@ -1597,6 +1597,7 @@ public sealed class GameConnection : IDisposable
             }
         }
         log.AppendLine($"reinforce tables {maxGrade.Count}, blades {bladeMax.Count}, handles {handleCrank.Count}");
+        var goldenByIcon = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var asset in ue.FindInstances("ItemInfoAsset"))
         {
             var data = ue.P(asset + 0x78 + 0x78);          // FItemInfoDB::_ItemCommon_array
@@ -1613,7 +1614,7 @@ public sealed class GameConnection : IDisposable
                 var first = ue.R<byte>(e + 0x48);
                 var second = ue.R<byte>(e + 0x49);
                 var maxStack = Math.Max(1, ue.R<int>(e + 0x138));
-                var name = cached.TryGetValue(codeName, out var known) ? known : "";
+                var name = cached.TryGetValue(codeName, out var known) ? (known.EndsWith(" (golden)") ? known[..^9] : known) : "";
                 if (name.Length == 0 && nameFn != 0 && lib != 0 && ret is not null && ptrParam is not null)
                 {
                     var r = gt.Call(lib, nameFn, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(ptrParam.Offset), e));
@@ -1629,6 +1630,13 @@ public sealed class GameConnection : IDisposable
                 var category = first < ItemCategories.Length ? ItemCategories[first] : "Other";
                 if (first == 5) category = second is >= 25 and <= 27 ? "Handles" : second is >= 28 and <= 32 ? "Blades" : category;
                 log.AppendLine($"{codeName}\t{name}\tcat {first}/{second}\tstack {maxStack}");
+                if (codeName.Contains("Record", StringComparison.OrdinalIgnoreCase) && first == 4)
+                {
+                    // Golden records share the normal copy's name; the icon path tells them apart (TSoftObjectPtr: path FName at +0x10).
+                    var icon = NameOf(ue.R<ulong>(e + 0x50 + 0x10));
+                    log.AppendLine($"  record {codeName}: icon {icon}, grade {ue.R<int>(e + 0x170)}, price {ue.R<int>(e + 0x130)}, sort {ue.R<int>(e + 0x198)}");
+                    if (icon.Contains("gold", StringComparison.OrdinalIgnoreCase)) goldenByIcon.Add(codeName);
+                }
                 items.Add(new Item(code, codeName, name, category, maxStack,
                     MaxLevel: category == "Blades" && bladeMax.TryGetValue(codeName, out var bm) && bm > 0 ? bm : category == "Legion Arms" ? 5 : 10));
             }
@@ -1671,6 +1679,14 @@ public sealed class GameConnection : IDisposable
         items.RemoveAll(it => (it.Category is "Blades" or "Handles")
             && (it.Name.StartsWith("WP ", StringComparison.OrdinalIgnoreCase)
                 || special.Contains(it.CodeName.Length > 10 ? it.CodeName[10..] : "")));
+        log.AppendLine("golden by icon: " + string.Join(", ", goldenByIcon));
+        if (goldenByIcon.Any(c => c.StartsWith("DLC_", StringComparison.OrdinalIgnoreCase)))
+        {
+            // The icons settle the DLC pairs, so drop the guess.
+            GoldenRecords.RemoveWhere(c => c.StartsWith("DLC_", StringComparison.OrdinalIgnoreCase));
+            GoldenRecords.UnionWith(goldenByIcon);
+        }
+        try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-items.txt"), log.ToString()); } catch { }
         items = items.Select(LabelGolden).ToList();
         Items = items.OrderBy(it => it.Category).ThenBy(it => it.Name, StringComparer.OrdinalIgnoreCase).ToList();
         try { File.WriteAllText(ItemCachePath, System.Text.Json.JsonSerializer.Serialize(Items)); } catch { }
@@ -1679,7 +1695,8 @@ public sealed class GameConnection : IDisposable
     });
 
     // Golden records share their name with the normal copy (JeanSansTerre wants them marked). Main game: *_Golden, plus
-    // Collection_Record_10 (its normal copy is Collection_Record_10_Normal). DLC: records 5-8 repeat 1-4; taken as the golden ones.
+    // Collection_Record_10 (its normal copy is Collection_Record_10_Normal). DLC: records 5-8 repeat 1-4; taken as the golden ones
+    // unless the icon paths (read in LoadItems) say otherwise.
     private static readonly HashSet<string> GoldenRecords = new(StringComparer.OrdinalIgnoreCase)
         { "Collection_Record_10", "DLC_Collection_Record_5", "DLC_Collection_Record_6", "DLC_Collection_Record_7", "DLC_Collection_Record_8" };
 

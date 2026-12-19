@@ -1,5 +1,6 @@
 Test build: special weapons.
 
+- Items: DLC golden records are told apart by their icon in the game data; the item log lists each record's icon.
 - Items: golden records are marked "(golden)", main game and DLC.
 - Items: only one "The Great Venigni's Glasses" (the accessory).
 - Items > Legion Arms: a Level drop-down unlocks and activates the arm's upgrade tree up to that level (the tool stops at the arm's highest).
