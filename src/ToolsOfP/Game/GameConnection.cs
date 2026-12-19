@@ -1528,10 +1528,10 @@ public sealed class GameConnection : IDisposable
     /// <summary>An item from the game's item table (UItemInfoAsset, FItemCommonInfo 0x1C0 each).</summary>
     /// <param name="HandleCode">For a whole weapon: its handle (Code is then the blade), joined by CreateWeaponItem.</param>
     public sealed record Item(ulong Code, string CodeName, string Name, string Category, int MaxStack, ulong HandleCode = 0, string HandleCodeName = "",
-        int MaxLevel = 10, bool Crankable = true)
+        int MaxLevel = 10, bool Crankable = true, ulong[]? LevelCodes = null)
     {
         public bool IsWeapon => HandleCodeName.Length > 0;
-        public bool CanUpgrade => IsWeapon || Category == "Blades";
+        public bool CanUpgrade => IsWeapon || Category == "Blades" || LevelCodes is { Length: > 1 };
         public bool CanCrank => IsWeapon || Category == "Handles";
     }
     public IReadOnlyList<Item> Items { get; private set; } = Array.Empty<Item>();
@@ -1646,6 +1646,19 @@ public sealed class GameConnection : IDisposable
             log.AppendLine($"weapon {key}: max +{max}, crank {crankable}");
             items.Add(new Item(blade.Code, "Weapon_" + key, name, "Weapons", 1, handle.Code, handle.CodeName, max, crankable));
         }
+        // Defense parts: each upgrade is its own item (part_bone_2, part_bone_2_1, part_bone_2_2). One entry per part,
+        // with a Level drop-down that picks the code (JeanSansTerre: more readable).
+        var parts = items.Where(it => it.Category == "Defense Parts").ToList();
+        var partCodes = parts.ToDictionary(it => it.CodeName, it => it);
+        foreach (var basePart in parts)
+        {
+            var levels = new List<ulong> { basePart.Code };
+            for (var lvl = 1; partCodes.TryGetValue($"{basePart.CodeName}_{lvl}", out var up); lvl++) levels.Add(up.Code);
+            if (levels.Count < 2) continue;
+            items.Remove(basePart);
+            for (var lvl = 1; lvl < levels.Count; lvl++) items.Remove(partCodes[$"{basePart.CodeName}_{lvl}"]);
+            items.Add(basePart with { MaxLevel = levels.Count - 1, LevelCodes = levels.ToArray() });
+        }
         // Items the game has no English name for are unused (JeanSansTerre: blank letters and databox interpretations).
         // Only when the names came through at all, so a failed name lookup never empties the list.
         var unnamed = items.Where(it => !it.IsWeapon && it.Name == StargazerNames.Name(it.CodeName)).ToList();
@@ -1671,7 +1684,7 @@ public sealed class GameConnection : IDisposable
         try
         {
             if (Items.Count > 0 || !File.Exists(ItemCachePath)) return;
-            Items = (System.Text.Json.JsonSerializer.Deserialize<List<Item>>(File.ReadAllText(ItemCachePath)) ?? new()).Where(i => !i.CodeName.StartsWith("Test_") && !BuiltInItems.Contains(i.CodeName)).Select(i => i with { Code = 0, HandleCode = 0 }).ToList();
+            Items = (System.Text.Json.JsonSerializer.Deserialize<List<Item>>(File.ReadAllText(ItemCachePath)) ?? new()).Where(i => !i.CodeName.StartsWith("Test_") && !BuiltInItems.Contains(i.CodeName)).Select(i => i with { Code = 0, HandleCode = 0, LevelCodes = null }).ToList();
         }
         catch { }
     }
@@ -1718,13 +1731,14 @@ public sealed class GameConnection : IDisposable
             }
             else
             {
-                var r = gt.Call(system, create, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("CodeName").Offset), item.Code));
+                var code = item.LevelCodes is { Length: > 1 } lc ? lc[Math.Clamp(upgrade, 0, lc.Length - 1)] : item.Code;
+                var r = gt.Call(system, create, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("CodeName").Offset), code));
                 obj = r is null ? 0 : BitConverter.ToUInt64(r, createRet.Offset);
             }
             if (obj == 0) break;
             if (copies == 1 && !item.IsWeapon && item.MaxStack > 1 && setCount != 0) gt.Call(obj, setCount, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("Count").Offset), count));
             // Upgrade level: the game's own one-step reinforce, repeated (it stops at the weapon's max).
-            for (var u = 0; u < upgrade; u++)
+            for (var u = 0; u < (item.LevelCodes is { Length: > 1 } ? 0 : upgrade); u++)
             {
                 var fn = item.IsWeapon && reinforce != 0 ? reinforce : reinforceItem;
                 if (fn == 0 || gt.Call(obj, fn) is null) break;
