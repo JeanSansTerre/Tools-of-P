@@ -1643,6 +1643,11 @@ public sealed class GameConnection : IDisposable
             log.AppendLine($"weapon {key}: max +{max}, crank {crankable}");
             items.Add(new Item(blade.Code, "Weapon_" + key, name, "Weapons", 1, handle.Code, handle.CodeName, max, crankable));
         }
+        // Items the game has no English name for are unused (JeanSansTerre: blank letters and databox interpretations).
+        // Only when the names came through at all, so a failed name lookup never empties the list.
+        var unnamed = items.Where(it => !it.IsWeapon && it.Name == StargazerNames.Name(it.CodeName)).ToList();
+        log.AppendLine($"unnamed items: {unnamed.Count} of {items.Count}");
+        if (unnamed.Count < items.Count / 2) items.RemoveAll(it => unnamed.Contains(it));
         // Blades and Handles: only parts of normal weapons that the game names (JeanSansTerre: the ones still called "WP ..."
         // are cut content, and special weapons can't be taken apart).
         var special = items.Where(it => it.IsWeapon && it.MaxLevel < 10).Select(it => it.CodeName["Weapon_".Length..]).ToHashSet();

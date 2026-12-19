@@ -1,5 +1,6 @@
 Test build: special weapons.
 
+- Items: items the game has no English name for (blank letters, databox interpretations and other unused items) are no longer listed. Press "Reload list" once.
 - Items > Blades / Handles: parts the game has no name for (cut content) and the parts of special weapons are no longer listed. Press "Reload list" once.
 - Items > Weapons: cranking now uses the weapon's own crank function (no material cost). The crank menu's function did nothing.
 - Items: the count is a spin box (arrows or mouse wheel, Shift for 10 at a time).
