@@ -1536,11 +1536,10 @@ public sealed class GameConnection : IDisposable
     public event Action? ItemsChanged;
 
     /// <summary>Key items every character starts with or needs anyway: not offered (JeanSansTerre). My best matches of the
-    /// game's codes: Last Resort, Grinder, Monad's Lamp, Pulse Cell, Wishstone.</summary>
+    /// game's codes: Last Resort, Grinder, Monad's Lamp, Pulse Cell. Wishstones stay: they're consumables (JeanSansTerre).</summary>
     private static readonly HashSet<string> BuiltInItems = new(StringComparer.OrdinalIgnoreCase)
     {
         "Consume_giveup", "Consume_Recovery_Grinder", "Consume_Monard_Lamp", "Consume_Rechargeable_1",
-        "Consume_ReturnClock", "Consume_ReturnClockE",
     };
 
     private static readonly string[] ItemCategories =
