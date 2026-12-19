@@ -1643,6 +1643,12 @@ public sealed class GameConnection : IDisposable
             log.AppendLine($"weapon {key}: max +{max}, crank {crankable}");
             items.Add(new Item(blade.Code, "Weapon_" + key, name, "Weapons", 1, handle.Code, handle.CodeName, max, crankable));
         }
+        // Blades and Handles: only parts of normal weapons that the game names (JeanSansTerre: the ones still called "WP ..."
+        // are cut content, and special weapons can't be taken apart).
+        var special = items.Where(it => it.IsWeapon && it.MaxLevel < 10).Select(it => it.CodeName["Weapon_".Length..]).ToHashSet();
+        items.RemoveAll(it => (it.Category is "Blades" or "Handles")
+            && (it.Name.StartsWith("WP ", StringComparison.OrdinalIgnoreCase)
+                || special.Contains(it.CodeName.Length > 10 ? it.CodeName[10..] : "")));
         Items = items.OrderBy(it => it.Category).ThenBy(it => it.Name, StringComparer.OrdinalIgnoreCase).ToList();
         try { File.WriteAllText(ItemCachePath, System.Text.Json.JsonSerializer.Serialize(Items)); } catch { }
         ItemsChanged?.Invoke();
