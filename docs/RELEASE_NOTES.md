@@ -1,5 +1,6 @@
 Test build: special weapons.
 
+- Items > Weapons: the Crank drop-down shows for every weapon again, special ones included (they are cranked as a whole).
 - Custom warps and mini bosses: after the move, the camera turns to face the way you were facing when you saved the spot.
 - Items: key items every character has (Last Resort, Grinder, Monad's Lamp, Pulse Cell, Wishstone) are no longer listed.
 - Custom warps and mini bosses: the tool now waits until the game has finished placing you (the arrival has played, 12 s at most) before moving you to the spot. Moving earlier left you in a blank, unloaded area (Puppet of the Future).

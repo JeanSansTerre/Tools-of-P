@@ -1640,7 +1640,7 @@ public sealed class GameConnection : IDisposable
             var name = blade.Name.EndsWith(" Blade", StringComparison.OrdinalIgnoreCase) ? blade.Name[..^6] : blade.Name;
             if (name.StartsWith("WP PC BLD ")) name = name[10..];
             var max = bladeMax.TryGetValue(blade.CodeName, out var m) && m > 0 ? m : 10;
-            var crankable = !handleCrank.TryGetValue(handle.CodeName, out var c) || c;
+            var crankable = true; // every weapon can be cranked, special ones as a whole (JeanSansTerre); the table flag was wrong
             log.AppendLine($"weapon {key}: max +{max}, crank {crankable}");
             items.Add(new Item(blade.Code, "Weapon_" + key, name, "Weapons", 1, handle.Code, handle.CodeName, max, crankable));
         }
