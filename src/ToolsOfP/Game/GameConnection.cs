@@ -1714,14 +1714,21 @@ public sealed class GameConnection : IDisposable
                 var fn = item.IsWeapon && reinforce != 0 ? reinforce : reinforceItem;
                 if (fn == 0 || gt.Call(obj, fn) is null) break;
             }
-            // Cranking: ULItemSystem::ChangeCorrectionHandle(E_MOTIVITY 1 / E_TECHNIQUE 2 / E_ADVANCE 3, weapon or handle).
-            if (crank is >= 1 and <= 3 && changeCrank != 0)
-                gt.Call(system, changeCrank, (b, p) =>
-                {
-                    b[p("Type").Offset] = (byte)crank;
-                    BitConverter.TryWriteBytes(b.AsSpan(p("HandleOrWeapon").Offset), obj);
-                });
             if (gt.Call(inventory, add, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("Item").Offset), obj)) is null) break;
+            // Cranking (E_MOTIVITY 1 / E_TECHNIQUE 2 / E_ADVANCE 3): the item's own ULItem::ChangeCorrection, which
+            // costs nothing. ULItemSystem::ChangeCorrectionHandle (the crank menu's, with its material cost) didn't
+            // crank anything (JeanSansTerre, 1.0.95-1.0.102); kept as a fallback.
+            if (crank is >= 1 and <= 3)
+            {
+                var direct = gt.Function("LItem", "ChangeCorrection");
+                if (direct != 0) gt.Call(obj, direct, (b, p) => b[p("Type").Offset] = (byte)crank);
+                else if (changeCrank != 0)
+                    gt.Call(system, changeCrank, (b, p) =>
+                    {
+                        b[p("Type").Offset] = (byte)crank;
+                        BitConverter.TryWriteBytes(b.AsSpan(p("HandleOrWeapon").Offset), obj);
+                    });
+            }
             given++;
         }
         Message?.Invoke(given == 0 ? $"Couldn't give {item.Name}: {gt.LastError}" : $"Gave {(copies == 1 ? count : given)} × {item.Name}{(upgrade > 0 ? $" +{upgrade}" : "")}.");

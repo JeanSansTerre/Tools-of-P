@@ -1,5 +1,6 @@
 Test build: special weapons.
 
+- Items > Weapons: cranking now uses the weapon's own crank function (no material cost). The crank menu's function did nothing.
 - Items: the count is a spin box (arrows or mouse wheel, Shift for 10 at a time).
 - Items > Weapons: the Crank drop-down shows for every weapon again, special ones included (they are cranked as a whole).
 - Custom warps and mini bosses: after the move, the camera turns to face the way you were facing when you saved the spot.
