@@ -84,6 +84,15 @@ public partial class MainWindow : Window
         if (_vm.WarpCommand.CanExecute(group)) _vm.WarpCommand.Execute(group);
     }
 
+    private static int CountStep => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
+    private void ItemCountUp(object sender, RoutedEventArgs e) => _vm.ItemList.Count += CountStep;
+    private void ItemCountDown(object sender, RoutedEventArgs e) => _vm.ItemList.Count -= CountStep;
+    private void ItemCount_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        _vm.ItemList.Count += Math.Sign(e.Delta) * CountStep;
+        e.Handled = true;
+    }
+
     private void ClearItemSearch(object sender, RoutedEventArgs e) => _vm.ItemList.Filter = "";
     private void ItemSearch_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Escape) _vm.ItemList.Filter = ""; }
 

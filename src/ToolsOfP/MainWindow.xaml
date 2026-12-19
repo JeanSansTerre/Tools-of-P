@@ -363,8 +363,16 @@
                     <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                         <Button DockPanel.Dock="Left" Content="Give" Command="{Binding DataContext.GiveItemCommand, RelativeSource={RelativeSource AncestorType=Window}}" MinWidth="80"/>
                         <TextBlock DockPanel.Dock="Left" Text="Count" VerticalAlignment="Center" Margin="10,0,6,0"/>
-                        <TextBox DockPanel.Dock="Left" Text="{Binding Count, UpdateSourceTrigger=PropertyChanged}" Width="60" VerticalContentAlignment="Center"
-                                 ToolTip="How many to give. Capped at the item's stack size."/>
+                        <Grid DockPanel.Dock="Left" Width="80" Height="26">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                            <TextBox Text="{Binding Count, UpdateSourceTrigger=PropertyChanged}" Grid.RowSpan="2" MaxLength="4"
+                                     Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
+                                     PreviewMouseWheel="ItemCount_MouseWheel"
+                                     ToolTip="How many to give. Capped at the item's stack size. Arrows or mouse wheel (Shift for 10)."/>
+                            <RepeatButton Grid.Column="1" Content="▲" Click="ItemCountUp" Style="{StaticResource SpinButton}"/>
+                            <RepeatButton Grid.Column="1" Grid.Row="1" Content="▼" Click="ItemCountDown" Style="{StaticResource SpinButton}"/>
+                        </Grid>
                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                             <StackPanel.Style>
                                 <Style TargetType="StackPanel">
