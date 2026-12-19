@@ -25,7 +25,7 @@ public sealed class ItemGroup : ViewModelBase
                 CommandManager.InvalidateRequerySuggested();
                 OnPropertyChanged(nameof(ShowUpgrade)); OnPropertyChanged(nameof(ShowCrank)); OnPropertyChanged(nameof(UpgradeLevels));
                 if (value is not null && Upgrade > value.MaxLevel) Upgrade = value.MaxLevel;
-                if (value is { Crankable: false }) Crank = 0;
+
             } }
     }
     public int Count { get => _count; set => Set(ref _count, Math.Clamp(value, 1, 9999)); }
@@ -37,8 +37,8 @@ public sealed class ItemGroup : ViewModelBase
     public IReadOnlyList<string> Cranks { get; } = new[] { "None", "Motivity", "Technique", "Advance" };
     private int _crank;
     public int Crank { get => _crank; set => Set(ref _crank, value); }
-    public bool ShowUpgrade => Selected?.IsWeapon == true;
-    public bool ShowCrank => Selected is { IsWeapon: true, Crankable: true };
+    public bool ShowUpgrade => Selected?.CanUpgrade == true;
+    public bool ShowCrank => Selected?.CanCrank == true;
 
     private void Refresh() =>
         Items = _all.Where(i => Filter.Length > 0

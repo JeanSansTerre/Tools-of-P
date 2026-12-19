@@ -1531,6 +1531,8 @@ public sealed class GameConnection : IDisposable
         int MaxLevel = 10, bool Crankable = true)
     {
         public bool IsWeapon => HandleCodeName.Length > 0;
+        public bool CanUpgrade => IsWeapon || Category == "Blades";
+        public bool CanCrank => IsWeapon || Category == "Handles";
     }
     public IReadOnlyList<Item> Items { get; private set; } = Array.Empty<Item>();
     public event Action? ItemsChanged;
@@ -1626,7 +1628,8 @@ public sealed class GameConnection : IDisposable
                 var category = first < ItemCategories.Length ? ItemCategories[first] : "Other";
                 if (first == 5) category = second is >= 25 and <= 27 ? "Handles" : second is >= 28 and <= 32 ? "Blades" : category;
                 log.AppendLine($"{codeName}\t{name}\tcat {first}/{second}\tstack {maxStack}");
-                items.Add(new Item(code, codeName, name, category, maxStack));
+                items.Add(new Item(code, codeName, name, category, maxStack,
+                    MaxLevel: category == "Blades" && bladeMax.TryGetValue(codeName, out var bm) && bm > 0 ? bm : 10));
             }
         }
         try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-items.txt"), log.ToString()); } catch { }
@@ -1689,8 +1692,8 @@ public sealed class GameConnection : IDisposable
         var createRet = create == 0 ? null : gt.Parameters(create).Params.FirstOrDefault(p => p.Name == "ReturnValue");
         if (system == 0 || inventory == 0 || createRet is null || add == 0) { Message?.Invoke("Items: the game's item system wasn't found."); return; }
         count = Math.Clamp(count, 1, item.MaxStack > 1 ? item.MaxStack : 99);
-        upgrade = Math.Clamp(upgrade, 0, item.MaxLevel);
-        if (!item.Crankable) crank = 0;
+        upgrade = item.CanUpgrade ? Math.Clamp(upgrade, 0, item.MaxLevel) : 0;
+        if (!item.CanCrank) crank = 0;
         var given = 0;
         var createWeapon = gt.Function("LItemSystem", "CreateWeaponItem");
         var weaponRet = createWeapon == 0 ? null : gt.Parameters(createWeapon).Params.FirstOrDefault(p => p.Name == "ReturnValue");
@@ -1698,7 +1701,8 @@ public sealed class GameConnection : IDisposable
         var reinforceItem = gt.Function("LItem", "Reinforce");
         var changeCrank = gt.Function("LItemSystem", "ChangeCorrectionHandle");
         // Stackable: one item with the count. Not stackable (weapons, amulets...): one item each.
-        var copies = item.IsWeapon || item.MaxStack <= 1 ? count : 1;
+        // Weapons, and blades/handles given with an upgrade or a crank, come one per item.
+        var copies = item.IsWeapon || item.MaxStack <= 1 || upgrade > 0 || crank > 0 ? count : 1;
         for (var n = 0; n < copies; n++)
         {
             ulong obj;
@@ -1718,7 +1722,7 @@ public sealed class GameConnection : IDisposable
                 obj = r is null ? 0 : BitConverter.ToUInt64(r, createRet.Offset);
             }
             if (obj == 0) break;
-            if (!item.IsWeapon && item.MaxStack > 1 && setCount != 0) gt.Call(obj, setCount, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("Count").Offset), count));
+            if (copies == 1 && !item.IsWeapon && item.MaxStack > 1 && setCount != 0) gt.Call(obj, setCount, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("Count").Offset), count));
             // Upgrade level: the game's own one-step reinforce, repeated (it stops at the weapon's max).
             for (var u = 0; u < upgrade; u++)
             {

@@ -1,5 +1,6 @@
 Test build: special weapons.
 
+- Items: blades get the Level drop-down and handles the Crank drop-down (each given one per item).
 - Items: items the game has no English name for (blank letters, databox interpretations and other unused items) are no longer listed. Press "Reload list" once.
 - Items > Blades / Handles: parts the game has no name for (cut content) and the parts of special weapons are no longer listed. Press "Reload list" once.
 - Items > Weapons: cranking now uses the weapon's own crank function (no material cost). The crank menu's function did nothing.

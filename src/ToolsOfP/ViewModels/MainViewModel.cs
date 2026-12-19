@@ -63,7 +63,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _game.ItemsChanged += () => App.Current?.Dispatcher.BeginInvoke(() => ItemList.Load(_game.Items));
         _game.LoadItemCache();
         ItemList.Load(_game.Items);
-        GiveItemCommand = new RelayCommand(() => { if (ItemList.Selected is { } i) _game.GiveItem(i, ItemList.Count, i.IsWeapon ? ItemList.Upgrade : 0, i.IsWeapon ? ItemList.Crank : 0); }, () => InGame && ItemList.Selected is not null);
+        GiveItemCommand = new RelayCommand(() => { if (ItemList.Selected is { } i) _game.GiveItem(i, ItemList.Count, i.CanUpgrade ? ItemList.Upgrade : 0, i.CanCrank ? ItemList.Crank : 0); }, () => InGame && ItemList.Selected is not null);
         LoadItemsCommand = new RelayCommand(() => _game.LoadItems(), () => InGame);
         RefreshWarpCategories();
         LoadWarpsCommand = new RelayCommand(() => _game.LoadStargazers(), () => InGame);

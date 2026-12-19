@@ -387,7 +387,8 @@
                             <TextBlock Text="Level" VerticalAlignment="Center" Margin="10,0,6,0"/>
                             <ComboBox ItemsSource="{Binding UpgradeLevels}" SelectedItem="{Binding Upgrade}" Width="50"
                                       ToolTip="Upgrade level. Special weapons stop at +5."/>
-                            <StackPanel Orientation="Horizontal">
+                        </StackPanel>
+                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                                 <StackPanel.Style>
                                     <Style TargetType="StackPanel">
                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -402,7 +403,6 @@
                                 <ComboBox ItemsSource="{Binding Cranks}" SelectedIndex="{Binding Crank}" Width="90"
                                           ToolTip="Handle cranking (the stat the handle scales with)."/>
                             </StackPanel>
-                        </StackPanel>
                         <Button DockPanel.Dock="Right" Content="Reload list" Command="{Binding DataContext.LoadItemsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0"
                                 ToolTip="Reads the items from the game again."/>
                         <ContentControl Style="{StaticResource Info}" Content="How it works" Margin="8,0,0,0"
