@@ -1671,11 +1671,21 @@ public sealed class GameConnection : IDisposable
         items.RemoveAll(it => (it.Category is "Blades" or "Handles")
             && (it.Name.StartsWith("WP ", StringComparison.OrdinalIgnoreCase)
                 || special.Contains(it.CodeName.Length > 10 ? it.CodeName[10..] : "")));
+        items = items.Select(LabelGolden).ToList();
         Items = items.OrderBy(it => it.Category).ThenBy(it => it.Name, StringComparer.OrdinalIgnoreCase).ToList();
         try { File.WriteAllText(ItemCachePath, System.Text.Json.JsonSerializer.Serialize(Items)); } catch { }
         ItemsChanged?.Invoke();
         Message?.Invoke($"{items.Count} items found.");
     });
+
+    // Golden records share their name with the normal copy (JeanSansTerre wants them marked). Main game: *_Golden, plus
+    // Collection_Record_10 (its normal copy is Collection_Record_10_Normal). DLC: records 5-8 repeat 1-4; taken as the golden ones.
+    private static readonly HashSet<string> GoldenRecords = new(StringComparer.OrdinalIgnoreCase)
+        { "Collection_Record_10", "DLC_Collection_Record_5", "DLC_Collection_Record_6", "DLC_Collection_Record_7", "DLC_Collection_Record_8" };
+
+    private static Item LabelGolden(Item it) =>
+        (it.CodeName.EndsWith("_Golden", StringComparison.OrdinalIgnoreCase) || GoldenRecords.Contains(it.CodeName))
+        && !it.Name.EndsWith(" (golden)") ? it with { Name = it.Name + " (golden)" } : it;
 
     private static string ItemCachePath => Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-items.json");
 
@@ -1685,7 +1695,7 @@ public sealed class GameConnection : IDisposable
         try
         {
             if (Items.Count > 0 || !File.Exists(ItemCachePath)) return;
-            Items = (System.Text.Json.JsonSerializer.Deserialize<List<Item>>(File.ReadAllText(ItemCachePath)) ?? new()).Where(i => !i.CodeName.StartsWith("Test_") && !BuiltInItems.Contains(i.CodeName)).Select(i => i with { Code = 0, HandleCode = 0, LevelCodes = null }).ToList();
+            Items = (System.Text.Json.JsonSerializer.Deserialize<List<Item>>(File.ReadAllText(ItemCachePath)) ?? new()).Where(i => !i.CodeName.StartsWith("Test_") && !BuiltInItems.Contains(i.CodeName)).Select(i => LabelGolden(i with { Code = 0, HandleCode = 0, LevelCodes = null })).ToList();
         }
         catch { }
     }
