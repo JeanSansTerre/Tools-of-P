@@ -1543,6 +1543,7 @@ public sealed class GameConnection : IDisposable
     {
         "Consume_giveup", "Consume_Buff_sharpness_recovery", "Consume_Monard_Lamp", "Consume_Rechargeable_1",
         "Head_Glassess_Venigni", // duplicate of Venigni2 in the mask slot; the accessory one is right (JeanSansTerre)
+        "Costume_Factory_Meister", // looks the same as Costume_03, Workshop Master's Workwear (JeanSansTerre)
     };
 
     private static readonly string[] ItemCategories =
@@ -1598,8 +1599,19 @@ public sealed class GameConnection : IDisposable
         }
         log.AppendLine($"reinforce tables {maxGrade.Count}, blades {bladeMax.Count}, handles {handleCrank.Count}");
         var goldenByIcon = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var consumeEffects = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var asset in ue.FindInstances("ItemInfoAsset"))
         {
+            // FItemInfoDB::_ItemConsume_array (0x108 each): skill, fx, buff and projectile names, to tell lookalike items apart.
+            var cdata = ue.P(asset + 0x78 + 0x258);
+            var ccount = ue.R<int>(asset + 0x78 + 0x260);
+            for (var i = 0; cdata != 0 && i < Math.Min(ccount, 5000); i++)
+            {
+                var c = cdata + (ulong)(i * 0x108);
+                var cname = NameOf(ue.R<ulong>(c + 0x38));
+                if (cname.Length == 0) continue;
+                consumeEffects[cname] = string.Join(" ", new[] { 0x44, 0x94, 0xA8, 0xC4, 0xD4 }.Select(o => NameOf(ue.R<ulong>(c + (ulong)o))).Where(n => n.Length > 0 && n != "None"));
+            }
             var data = ue.P(asset + 0x78 + 0x78);          // FItemInfoDB::_ItemCommon_array
             var count = ue.R<int>(asset + 0x78 + 0x80);
             log.AppendLine($"table {ue.ObjName(asset)}: {count} items");
@@ -1614,7 +1626,7 @@ public sealed class GameConnection : IDisposable
                 var first = ue.R<byte>(e + 0x48);
                 var second = ue.R<byte>(e + 0x49);
                 var maxStack = Math.Max(1, ue.R<int>(e + 0x138));
-                var name = cached.TryGetValue(codeName, out var known) ? (known.EndsWith(" (golden)") ? known[..^9] : known) : "";
+                var name = cached.TryGetValue(codeName, out var known) ? System.Text.RegularExpressions.Regex.Replace(known, @" \((golden|Fire|Decay)\)$", "") : "";
                 if (name.Length == 0 && nameFn != 0 && lib != 0 && ret is not null && ptrParam is not null)
                 {
                     var r = gt.Call(lib, nameFn, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(ptrParam.Offset), e));
@@ -1639,6 +1651,17 @@ public sealed class GameConnection : IDisposable
                 }
                 items.Add(new Item(code, codeName, name, category, maxStack,
                     MaxLevel: category == "Blades" && bladeMax.TryGetValue(codeName, out var bm) && bm > 0 ? bm : category == "Legion Arms" ? 5 : 10));
+                if (codeName.StartsWith("Epic_riddle_box", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Two Surprise Boxes share a name: one blows up in fire, the other in decay (JeanSansTerre).
+                    var fx = consumeEffects.TryGetValue(codeName, out var f) ? f : "";
+                    log.AppendLine($"  riddle box {codeName}: {fx}");
+                    var kind = fx.Contains("fire", StringComparison.OrdinalIgnoreCase) || fx.Contains("flame", StringComparison.OrdinalIgnoreCase) || fx.Contains("burn", StringComparison.OrdinalIgnoreCase) ? "Fire"
+                        : fx.Contains("acid", StringComparison.OrdinalIgnoreCase) || fx.Contains("decay", StringComparison.OrdinalIgnoreCase) || fx.Contains("poison", StringComparison.OrdinalIgnoreCase) ? "Decay"
+                        : codeName.EndsWith("01") ? "Fire" : "Decay";
+                    items[^1] = items[^1] with { Name = $"{name} ({kind})" };
+                }
+
             }
         }
         try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-items.txt"), log.ToString()); } catch { }
