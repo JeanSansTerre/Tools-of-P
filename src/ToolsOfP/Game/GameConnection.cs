@@ -1531,7 +1531,7 @@ public sealed class GameConnection : IDisposable
         int MaxLevel = 10, bool Crankable = true, ulong[]? LevelCodes = null)
     {
         public bool IsWeapon => HandleCodeName.Length > 0;
-        public bool CanUpgrade => IsWeapon || Category == "Blades" || LevelCodes is { Length: > 1 };
+        public bool CanUpgrade => IsWeapon || Category is "Blades" or "Legion Arms" || LevelCodes is { Length: > 1 };
         public bool CanCrank => IsWeapon || Category == "Handles";
     }
     public IReadOnlyList<Item> Items { get; private set; } = Array.Empty<Item>();
@@ -1541,7 +1541,7 @@ public sealed class GameConnection : IDisposable
     /// game's codes: Last Resort, Grinder, Monad's Lamp, Pulse Cell. Wishstones stay: they're consumables (JeanSansTerre).</summary>
     private static readonly HashSet<string> BuiltInItems = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Consume_giveup", "Consume_Recovery_Grinder", "Consume_Monard_Lamp", "Consume_Rechargeable_1",
+        "Consume_giveup", "Consume_Buff_sharpness_recovery", "Consume_Monard_Lamp", "Consume_Rechargeable_1",
     };
 
     private static readonly string[] ItemCategories =
@@ -1629,7 +1629,7 @@ public sealed class GameConnection : IDisposable
                 if (first == 5) category = second is >= 25 and <= 27 ? "Handles" : second is >= 28 and <= 32 ? "Blades" : category;
                 log.AppendLine($"{codeName}\t{name}\tcat {first}/{second}\tstack {maxStack}");
                 items.Add(new Item(code, codeName, name, category, maxStack,
-                    MaxLevel: category == "Blades" && bladeMax.TryGetValue(codeName, out var bm) && bm > 0 ? bm : 10));
+                    MaxLevel: category == "Blades" && bladeMax.TryGetValue(codeName, out var bm) && bm > 0 ? bm : category == "Legion Arms" ? 5 : 10));
             }
         }
         try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-items.txt"), log.ToString()); } catch { }
@@ -1737,8 +1737,11 @@ public sealed class GameConnection : IDisposable
             }
             if (obj == 0) break;
             if (copies == 1 && !item.IsWeapon && item.MaxStack > 1 && setCount != 0) gt.Call(obj, setCount, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("Count").Offset), count));
+            // Legion arms: upgrades are the arm's reinforcement tree (ULSlaveArmReinforcementSystem::FindTreeByDepth),
+            // unlocked and activated up to the chosen depth. They belong to the character, not the item.
+            if (item.Category == "Legion Arms" && upgrade > 0) UpgradeLegionArm(gt, item.Code, upgrade);
             // Upgrade level: the game's own one-step reinforce, repeated (it stops at the weapon's max).
-            for (var u = 0; u < (item.LevelCodes is { Length: > 1 } ? 0 : upgrade); u++)
+            for (var u = 0; u < (item.LevelCodes is { Length: > 1 } || item.Category == "Legion Arms" ? 0 : upgrade); u++)
             {
                 var fn = item.IsWeapon && reinforce != 0 ? reinforce : reinforceItem;
                 if (fn == 0 || gt.Call(obj, fn) is null) break;
@@ -1762,6 +1765,31 @@ public sealed class GameConnection : IDisposable
         }
         Message?.Invoke(given == 0 ? $"Couldn't give {item.Name}: {gt.LastError}" : $"Gave {(copies == 1 ? count : given)} × {item.Name}{(upgrade > 0 ? $" +{upgrade}" : "")}.");
     });
+
+    private void UpgradeLegionArm(GameThread gt, ulong armCode, int depth)
+    {
+        var ue = _ue!;
+        var sys = ue.FindInstances("LSlaveArmReinforcementSystem").FirstOrDefault();
+        var find = gt.Function("LSlaveArmReinforcementSystem", "FindTreeByDepth");
+        var activate = gt.Function("LSlaveArmTree", "SetActivate");
+        var ret = find == 0 ? null : gt.Parameters(find).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        if (sys == 0 || ret is null || activate == 0) { Message?.Invoke("Legion arm upgrades weren't found."); return; }
+        var done = 0;
+        for (var d = 1; d <= depth; d++)
+        {
+            var r = gt.Call(sys, find, (b, p) =>
+            {
+                BitConverter.TryWriteBytes(b.AsSpan(p("SlaveArmItemCodeName").Offset), armCode);
+                BitConverter.TryWriteBytes(b.AsSpan(p("Depth").Offset), d);
+            });
+            var tree = r is null ? 0 : BitConverter.ToUInt64(r, ret.Offset);
+            if (tree == 0) break;
+            ue.W(tree + 0x30, (byte)1);                                   // ULSlaveArmTree::bUnlock
+            gt.Call(tree, activate, (b, p) => { b[p("bNewActivate").Offset] = 1; b[p("bNeedCalcPlayerStat").Offset] = 1; });
+            done = d;
+        }
+        if (done < depth) Message?.Invoke($"Legion arm upgraded to level {done} (its highest).");
+    }
 
     private const ulong WorldCurrentLevelName = 0x104; // ULWorldSystem::CurrentLevelName (FName)
 

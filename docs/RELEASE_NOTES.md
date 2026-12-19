@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Items > Legion Arms: a Level drop-down unlocks and activates the arm's upgrade tree up to that level (the tool stops at the arm's highest).
+- Items: the Grinder is hidden (the tool had the wrong item before).
 - Items > Defense Parts: one entry per part, with a Level drop-down for its upgrades. Press "Reload list" once.
 - Items: blades get the Level drop-down and handles the Crank drop-down (each given one per item).
 - Items: items the game has no English name for (blank letters, databox interpretations and other unused items) are no longer listed. Press "Reload list" once.
