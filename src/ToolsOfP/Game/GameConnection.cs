@@ -218,9 +218,12 @@ public sealed class GameConnection : IDisposable
                 var w = ue.FindInstances("LWorldSystem").FirstOrDefault();
                 var p = w != 0 && NameOf(ue.R<ulong>(w + WorldCurrentLevelName)).Equals(pending.Level, StringComparison.OrdinalIgnoreCase)
                     ? ue.FindInstances(Offsets.PlayerClass).FirstOrDefault(x => x != _pendingOldPlayer) : 0;
+                // Move once the game has finished placing the new character (its arrival has played): moving it any
+                // earlier left JeanSansTerre in a blank area, then the game put him back at the Stargazer (Puppet of the
+                // Future, 1.0.97). At most 12 s after the character appears.
                 if (p == 0) _pendingCustomReady = DateTime.MaxValue;
-                else if (_pendingCustomReady == DateTime.MaxValue) _pendingCustomReady = now.AddSeconds(0.2);
-                else if (now >= _pendingCustomReady)
+                else if (_pendingCustomReady == DateTime.MaxValue) _pendingCustomReady = now.AddSeconds(12);
+                else if (now >= _pendingCustomReady || (_arrivalDonePlayer == p && now >= _arrivalDoneAt.AddMilliseconds(200)))
                 {
                     _pendingCustom = null;
                     var target = pending;
@@ -1405,6 +1408,8 @@ public sealed class GameConnection : IDisposable
     private bool _arrivalSawEnd;
 
     private bool _arrivalSwitched, _arrivalHidden;
+    private ulong _arrivalDonePlayer;
+    private DateTime _arrivalDoneAt;
     private readonly HashSet<string> _arrivalActions = new();
 
     /// <summary>Called by a warp: locks the current character's movement now (same-area warps keep it), and watches
@@ -1487,6 +1492,8 @@ public sealed class GameConnection : IDisposable
         // the arrival at Greenhouse Interior, JeanSansTerre's log).
         if ((_arrivalSawEnd && !ending) || waited > TimeSpan.FromSeconds(20))
         {
+            _arrivalDonePlayer = _arrivalPlayer;
+            _arrivalDoneAt = now;
             UnlockArrival();
             _arrivalUntil = default;
         }
