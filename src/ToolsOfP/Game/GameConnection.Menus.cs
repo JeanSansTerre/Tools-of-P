@@ -39,11 +39,13 @@ public sealed partial class GameConnection
         ["UIW_SlaveArm_Reset_C"] = "Legion Arm Reset",
         ["UIW_Locker_C"] = "Storage Box",
         ["UIW_Teleport_C"] = "Stargazer",
-        ["UIW_Record_C"] = "Gramophone",
         ["UIW_UseErgo_C"] = "Use Ergo",
         ["UIW_Shop_C"] = "Shop",
         ["UIW_ExchangeShop_C"] = "Special Shop",
     };
+
+    /// <summary>Windows left out of the list (JeanSansTerre: no gramophone).</summary>
+    private static readonly HashSet<string> HiddenWindows = new(StringComparer.OrdinalIgnoreCase) { "UIW_Record_C" };
 
     private static readonly string[] DialogExecNames =
     {
@@ -105,9 +107,13 @@ public sealed partial class GameConnection
             log.AppendLine($"  row {rowName}\t{cls}\tdepth {depth}\t{path}");
             if (cls.Equals("UIW_Shop_C", StringComparison.OrdinalIgnoreCase) && shopRow == 0) shopRow = key;
             if (cls.Equals("UIW_ExchangeShop_C", StringComparison.OrdinalIgnoreCase) && specialRow == 0) specialRow = key;
+            if (HiddenWindows.Contains(cls)) continue;
             var known = KnownWindows.TryGetValue(cls, out var n);
             windows.Add(new MenuEntry(known ? "Main" : "Other windows", known ? n! : rowName, $"{rowName} ({cls})", key, 0));
         }
+        // Two rows can share a widget class (JeanSansTerre saw two Legion Arm Upgrades): show the row name to tell them apart.
+        foreach (var dup in windows.Where(w => w.Group == "Main").GroupBy(w => w.Name).Where(g => g.Count() > 1).SelectMany(g => g).ToList())
+            windows[windows.IndexOf(dup)] = dup with { Name = $"{dup.Name} ({NameOf(dup.Row)})" };
         menus.AddRange(windows.OrderBy(w => w.Group == "Main" ? 0 : 1).ThenBy(w => w.Name, StringComparer.OrdinalIgnoreCase));
 
         // 2. Conditions (what closes a shop or a dialog option until story progress / key items).
@@ -252,6 +258,17 @@ public sealed partial class GameConnection
             if (items == 0) { Message?.Invoke("Menus: the game's item system wasn't found."); return; }
             log.AppendLine($"active shop was {NameOf(ue.R<ulong>(items + ItemSystem_ActiveShop))}, now {NameOf(menu.Shop)}");
             ue.W(items + ItemSystem_ActiveShop, menu.Shop);
+        }
+        if (menu.Detail.Contains("(UIW_Quartz_C)", StringComparison.OrdinalIgnoreCase))
+        {
+            // The P-Organ prop puts the quartz system in edit mode before showing the window; without it the window
+            // only says the P-Organ needs activating (JeanSansTerre). ULQuartzSystem::bUpgradeSystemEnable +0x88 is the
+            // story unlock (content command E_ENABLE_QUARTZ_SYSTEM).
+            var quartz = ue.FindInstances("LQuartzSystem").FirstOrDefault();
+            var edit = gt.Function("LQuartzSystem", "OpenQuartzEffectEditMode");
+            log.AppendLine($"quartz system {quartz:X}: upgrade enabled {ue.R<byte>(quartz + 0x88)}, edit mode {ue.R<byte>(quartz + 0x218)}");
+            if (quartz != 0 && edit != 0 && gt.Call(quartz, edit) is null) log.AppendLine("OpenQuartzEffectEditMode failed: " + gt.LastError);
+            log.AppendLine($"after: edit mode {ue.R<byte>(quartz + 0x218)}");
         }
         var r = gt.Call(main, open, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("WidgetTableName").Offset), menu.Row));
         if (r is null) { Message?.Invoke($"Couldn't open {menu.Name}: {gt.LastError}"); return; }
