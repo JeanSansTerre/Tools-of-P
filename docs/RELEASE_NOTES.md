@@ -1,5 +1,6 @@
 Test build: special weapons.
 
+- Items: Quartz is listed again (in Materials); it was taken for an unnamed item.
 - Items: Faded Whistle and Daylight-Wreathed Horn are in Key Items.
 - Items: new categories Key Items (keys and recollections), Records, Exchange Materials, Wishstones, Activate Function; the rest of Core Items is now Grindstones.
 - Items: Key Items category (the game's own key group: station, city hall, arcade, abbey keys and so on).

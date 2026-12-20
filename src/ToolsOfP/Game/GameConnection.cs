@@ -1926,7 +1926,8 @@ public sealed partial class GameConnection : IDisposable
         }
         // Items the game has no English name for are unused (JeanSansTerre: blank letters and databox interpretations).
         // Only when the names came through at all, so a failed name lookup never empties the list.
-        var unnamed = items.Where(it => !it.IsWeapon && it.Name == StargazerNames.Name(it.CodeName)).ToList();
+        // A one-word code (Quartz) reads the same as its fallback, so it isn't counted (JeanSansTerre couldn't find Quartz).
+        var unnamed = items.Where(it => !it.IsWeapon && it.CodeName.Contains('_') && it.Name == StargazerNames.Name(it.CodeName)).ToList();
         log.AppendLine($"unnamed items: {unnamed.Count} of {items.Count}");
         if (unnamed.Count < items.Count / 2) items.RemoveAll(it => unnamed.Contains(it));
         // Blades and Handles: only parts of normal weapons that the game names (JeanSansTerre: the ones still called "WP ..."
