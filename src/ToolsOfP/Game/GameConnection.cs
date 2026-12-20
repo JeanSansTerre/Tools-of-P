@@ -1703,13 +1703,28 @@ public sealed partial class GameConnection : IDisposable
         catch { }
     }
 
+    /// <summary>
+    /// Lifts the arrival lock. The controller is asked for again from the current player instead of reusing the one
+    /// locked at arrival: after spending Quartz at the P-Organ, the game crashed right at "unlocking" (JeanSansTerre, 1.0.151),
+    /// likely because that controller had been replaced. Only a controller the current player has now is touched.
+    /// </summary>
     private void UnlockArrival()
     {
-        if (_arrivalController != 0) ArrivalLog("unlocking");
-        var gt = _arrivalController != 0 ? Gt() : null;
-        var reset = gt?.Function("Controller", "ResetIgnoreMoveInput") ?? 0;
-        if (gt is not null && reset != 0) gt.Call(_arrivalController, reset);
+        if (_arrivalController == 0) return;
+        ArrivalLog("unlocking");
+        var locked = _arrivalController;
         _arrivalController = 0;
+        var gt = Gt();
+        if (gt is null || _player == 0 || _player != _arrivalPlayer) { ArrivalLog("player changed: lock left to the game"); return; }
+        var getCtrl = gt.Function("Pawn", "GetController");
+        var ret = getCtrl == 0 ? null : gt.Parameters(getCtrl).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        var r = ret is null ? null : gt.Call(_player, getCtrl);
+        var ctrl = r is null ? 0 : BitConverter.ToUInt64(r, ret!.Offset);
+        if (ctrl == 0) { ArrivalLog("no controller now"); return; }
+        if (ctrl != locked) ArrivalLog("controller was replaced: unlocking the new one");
+        var reset = gt.Function("Controller", "ResetIgnoreMoveInput");
+        if (reset != 0) gt.Call(ctrl, reset);
+        ArrivalLog("unlocked");
     }
 
     private Settings.CustomWarp? _pendingCustom;   // a custom warp waiting for its area to finish loading
