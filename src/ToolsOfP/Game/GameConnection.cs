@@ -163,7 +163,7 @@ public sealed class GameConnection : IDisposable
         _noClipCommands = new();
         _getLocFn = _setLocFn = _traceFn = _sysLib = 0; _getLocRet = null;
         _noClipPlayer = _noClipMove = 0;
-        _appliedFn = _takeOffFn = 0; _appliedRet = null;
+        _appliedFn = _takeOffFn = _takeOffIdFn = 0; _appliedRet = null;
         _patch = null;
         _patchTried = false;
         _detours.Clear();
@@ -581,7 +581,7 @@ public sealed class GameConnection : IDisposable
     };
     private DateTime _nextCleanse;
     private readonly HashSet<string> _abnormalsSeen = new();
-    private ulong _appliedFn, _takeOffFn;
+    private ulong _appliedFn, _takeOffFn, _takeOffIdFn;
     private GameThread.Param? _appliedRet;
 
     private void CleanseAilments()
@@ -595,6 +595,7 @@ public sealed class GameConnection : IDisposable
         {
             _appliedFn = gt.Function("LAbnormalComponent", "GetAppliedAbnormals");
             _takeOffFn = gt.Function("LAbnormalComponent", "TakeOff");
+            _takeOffIdFn = gt.Function("LAbnormalComponent", "TakeOffByUniqueId");
             _appliedRet = _appliedFn == 0 ? null : gt.Parameters(_appliedFn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
         }
         if (_appliedRet is null || _takeOffFn == 0) return;
@@ -605,14 +606,22 @@ public sealed class GameConnection : IDisposable
         var newSeen = false;
         for (var i = 0; arr != 0 && i < Math.Min(count, 64); i++)
         {
-            var code = ue.R<ulong>(arr + (ulong)(i * 8)); // TArray<FName>
+            // TArray<FLDurableAbnormalBPPtr>: pointers to FLDurableAbnormal (AbnormalName +0x10, UniqueId +0x80).
+            // Read as names they gave garbage (JeanSansTerre's 1.0.121 log).
+            var ab = ue.R<ulong>(arr + (ulong)(i * 8));
+            if (ab < 0x10000) continue;
+            var code = ue.R<ulong>(ab + 0x10);
+            var uid = ue.R<long>(ab + 0x80);
             var name = NameOf(code);
+            if (name.StartsWith("<bad")) continue;
             if (name.Length == 0 || name == "None") continue;
             newSeen |= _abnormalsSeen.Add(name);
             if (name.StartsWith("Buff", StringComparison.OrdinalIgnoreCase) || name.Contains("Weapon", StringComparison.OrdinalIgnoreCase)) continue;
             for (var k = 0; k < AilmentKeys.Length && k < AilmentImmune.Length; k++)
             {
                 if (!AilmentImmune[k] || !AilmentKeys[k].Any(key => name.Contains(key, StringComparison.OrdinalIgnoreCase))) continue;
+                if (_takeOffIdFn != 0 && uid != 0)
+                    gt.Call(comp, _takeOffIdFn, (b, p) => { BitConverter.TryWriteBytes(b.AsSpan(p("InAbnormalUniqueId").Offset), uid); b[p("Immediately").Offset] = 1; });
                 gt.Call(comp, _takeOffFn, (b, p) => { BitConverter.TryWriteBytes(b.AsSpan(p("InAbnormalCodeName").Offset), code); b[p("Immediately").Offset] = 1; });
                 break;
             }
