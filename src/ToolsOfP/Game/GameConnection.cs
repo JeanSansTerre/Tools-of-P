@@ -1843,6 +1843,7 @@ public sealed class GameConnection : IDisposable
                     (10, 10) => "Grindstones",
                     _ => category,
                 };
+                if (codeName is "Consume_Instrument_01" or "Consume_Nabal") category = "Key Items"; // Faded Whistle, Daylight-Wreathed Horn (JeanSansTerre)
                 log.AppendLine($"{codeName}\t{name}\tcat {first}/{second}\tstack {maxStack}");
                 if (codeName.Contains("Record", StringComparison.OrdinalIgnoreCase) && first == 4)
                 {
