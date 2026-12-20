@@ -136,14 +136,14 @@
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                             <CheckBox Content="No Clip" IsChecked="{Binding NoClip}" VerticalAlignment="Center"
                                       ToolTip="Fly through walls and floors. Right trigger rises, left trigger sinks (their attacks are off meanwhile). The No Clip rise and sink hotkeys work too."/>
-                            <TextBlock Text="Speed" VerticalAlignment="Center" Margin="14,0,6,0"/>
+                            <TextBlock Text="Speed (m/s)" VerticalAlignment="Center" Margin="14,0,6,0"/>
                             <Grid Width="80" Height="26">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                                <TextBox Text="{Binding NoClipSpeed}" Grid.RowSpan="2" MaxLength="5"
+                                <TextBox Text="{Binding NoClipSpeed}" Grid.RowSpan="2" MaxLength="3"
                                          Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
                                          PreviewMouseWheel="NoClipSpeed_MouseWheel"
-                                         ToolTip="Flying speed. Kept between sessions. Arrows or mouse wheel (Shift for 1000)."/>
+                                         ToolTip="Flying speed in metres per second. Kept between sessions. Arrows or mouse wheel (Shift for 10), or the No Clip faster/slower hotkeys."/>
                                 <RepeatButton Grid.Column="1" Content="▲" Click="NoClipSpeedUp" Style="{StaticResource SpinButton}"/>
                                 <RepeatButton Grid.Column="1" Grid.Row="1" Content="▼" Click="NoClipSpeedDown" Style="{StaticResource SpinButton}"/>
                             </Grid>

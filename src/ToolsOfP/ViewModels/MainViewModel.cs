@@ -27,7 +27,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public MainViewModel()
     {
-        _game.NoClipSpeed = Settings.NoClipSpeed;
+        if (Settings.NoClipSpeed > 200) Settings.NoClipSpeed /= 100; // was cm/s
+        _game.NoClipSpeed = Math.Clamp(Settings.NoClipSpeed, 1, 200) * 100;
         CheckUpdatesCommand = new RelayCommand(() => _ = CheckUpdatesAsync(userAsked: true), () => !_updating);
         InstallUpdateCommand = new RelayCommand(() => _ = InstallUpdateAsync(), () => _update is not null && !_updating);
         SaveTokenCommand = new RelayCommand(SaveToken);
@@ -130,6 +131,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new("Toggle.NoClip", "No Clip", () => NoClip = !NoClip),
             new("NoClip.Up", "No Clip: rise", () => _game.NoClipMove(+1)),
             new("NoClip.Down", "No Clip: sink", () => _game.NoClipMove(-1)),
+            new("NoClip.Faster", "No Clip: faster", () => { NoClipSpeed += 1; LastAction = $"No Clip speed: {NoClipSpeed} m/s"; }),
+            new("NoClip.Slower", "No Clip: slower", () => { NoClipSpeed -= 1; LastAction = $"No Clip speed: {NoClipSpeed} m/s"; }),
             new("Toggle.AllNoDeath", "All: No Death", () => AllNoDeath = !AllNoDeath),
             new("Toggle.AllNoDamage", "All: No Damage", () => AllNoDamage = !AllNoDamage),
             new("AddErgo", "Ergo up", () => _game.AddErgo(Settings.ErgoAmount)),
@@ -254,7 +257,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public int NoClipSpeed
     {
         get => Settings.NoClipSpeed;
-        set { Settings.NoClipSpeed = Math.Clamp(value, 100, 20000); _game.NoClipSpeed = Settings.NoClipSpeed; Settings.Save(); OnPropertyChanged(); }
+        set { Settings.NoClipSpeed = Math.Clamp(value, 1, 200); _game.NoClipSpeed = Settings.NoClipSpeed * 100; Settings.Save(); OnPropertyChanged(); }
     }
 
     /// <summary>One toggle per status ailment (JeanSansTerre).</summary>

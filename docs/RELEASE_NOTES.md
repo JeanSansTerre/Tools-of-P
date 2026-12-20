@@ -1,5 +1,6 @@
 Test build: special weapons.
 
+- No Clip: speed is in m/s (default 10), with faster/slower hotkeys (1 m/s per press).
 - Items: the Level drop-down no longer shows "[3," or a red box. Golden and red records are read from the game's icons (_G / _R).
 - No Clip: rising and sinking move the character smoothly (velocity instead of small jumps). Turning No Clip off in mid-air puts you on the ground below, so the fall can't kill you.
 - No Clip: no more ice sliding (the character brakes), a Speed box kept between sessions, smooth up/down on the triggers (RT up, LT down; their attacks are off meanwhile). The rise/sink hotkeys glide too.
