@@ -243,6 +243,10 @@ public sealed partial class GameConnection
             var quartz = ue.FindInstances("LQuartzSystem").FirstOrDefault();
             var edit = gt.Function("LQuartzSystem", "OpenQuartzEffectEditMode");
             log.AppendLine($"quartz system {quartz:X}: upgrade enabled {ue.R<byte>(quartz + 0x88)}, edit mode {ue.R<byte>(quartz + 0x218)}");
+            // Not unlocked by the story yet: unlock it only while the window is open (JeanSansTerre: automatic, and the save's
+            // own state comes back on close). A plain flag write, undone the same way.
+            if (quartz != 0 && ue.R<byte>(quartz + 0x88) == 0 && _porganRestore is null && ue.W(quartz + 0x88, (byte)1))
+                _porganRestore = new PorganRestore(quartz, main, DateTime.UtcNow);
             if (quartz != 0 && edit != 0 && gt.Call(quartz, edit) is null) log.AppendLine("OpenQuartzEffectEditMode failed: " + gt.LastError);
             log.AppendLine($"after: edit mode {ue.R<byte>(quartz + 0x218)}");
         }
@@ -354,9 +358,29 @@ public sealed partial class GameConnection
 
     private MenuRestore? _menuRestore;
 
+    private sealed record PorganRestore(ulong Quartz, ulong Main, DateTime Since)
+    {
+        public bool SeenOpen { get; set; }
+    }
+
+    private PorganRestore? _porganRestore;
+
     /// <summary>Puts a previewed shop stage back once the game's window closes (UIW_Main_C::IsOpenedWindow +0x370).</summary>
     private void StepMenuRestore(DateTime now)
     {
+        if (_porganRestore is { } q)
+        {
+            var u = _ue!;
+            var up = u.IsA(u.ClassOf(q.Main), "UIW_Main_C");
+            if (up && u.R<byte>(q.Main + 0x370) != 0) q.SeenOpen = true;
+            else if (q.SeenOpen || !up || now > q.Since.AddSeconds(5))
+            {
+                _porganRestore = null;
+                // Only if the quartz system is still the same object (not torn down by a warp or quit).
+                var ok = u.IsA(u.ClassOf(q.Quartz), "LQuartzSystem") && u.W(q.Quartz + 0x88, (byte)0);
+                try { if (Diag.Enabled) File.AppendAllText(Diag.File("ToolsOfP-menuopen.txt"), $"P-Organ locked again: {ok} (seen open {q.SeenOpen})\n"); } catch { }
+            }
+        }
         if (_menuRestore is not { } m || now < m.NextCheck) return;
         m.NextCheck = now.AddMilliseconds(250);
         var ue = _ue!;

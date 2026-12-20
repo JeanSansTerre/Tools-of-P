@@ -449,10 +449,8 @@
                         <Button DockPanel.Dock="Right" Content="Read menus" Command="{Binding ScanMenusCommand}" Margin="6,0,0,0"
                                 Visibility="{Binding IsTestBuild, Converter={StaticResource BoolToVis}}"
                                 ToolTip="Test builds: writes ToolsOfP-menus.txt and lists every other window and shop."/>
-                        <Button DockPanel.Dock="Right" Content="Unlock P-Organ" Command="{Binding UnlockPOrganCommand}" Margin="6,0,0,0"
-                                ToolTip="Unlocks the P-Organ as the story does. This is saved with your game."/>
                         <ContentControl Style="{StaticResource Info}" Content="How it works" Margin="8,0,0,0"
-                                        Tag="Double-click a menu to open it wherever you are. Shops show what your save has unlocked so far."/>
+                                        Tag="Double-click a menu to open it wherever you are. A P-Organ you haven't unlocked yet is unlocked while the menu is open, then locked again."/>
                     </DockPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>
