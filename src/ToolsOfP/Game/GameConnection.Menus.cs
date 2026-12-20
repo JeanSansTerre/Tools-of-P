@@ -408,6 +408,7 @@ public sealed partial class GameConnection
                         var r = g is not null && close != 0 && g.Call(q.Quartz, close) is not null;
                         WriteMenuLog(new StringBuilder($"CloseQuartzEffectEditMode: {r}, edit mode now {_ue!.R<byte>(q.Quartz + 0x218)}"));
                     });
+                if (Diag.Enabled && !_quartzDumped) Enqueue(DumpQuartzScript);
                 try { if (Diag.Enabled) File.AppendAllText(Diag.File("ToolsOfP-menuopen.txt"), $"P-Organ closed: unlocked by tool {q.Unlocked}, changed {changed} ({q.State} -> {(same ? QuartzState(q.Quartz) : "?")}), ok {ok} (seen open {q.SeenOpen})\n"); } catch { }
             }
         }
@@ -468,5 +469,28 @@ public sealed partial class GameConnection
     {
         var ue = _ue!;
         return $"{ue.R<int>(quartz + 0x80)}/{ue.R<int>(quartz + 0x8C)}/{ue.R<int>(quartz + 0x98)}/{ue.R<int>(quartz + 0xE8)}/{ue.R<int>(quartz + 0x248)}";
+    }
+
+    private bool _quartzDumped;
+
+    /// <summary>
+    /// Test builds: writes ToolsOfP-porgan-script.txt once, the bytecode of the P-Organ window (UIW_Quartz_C), to see
+    /// what it calls to apply the upgrades (JeanSansTerre, 1.0.144: upgrades not applied after an in-game warp, and a tool warp
+    /// crashed after using the P-Organ).
+    /// </summary>
+    private void DumpQuartzScript()
+    {
+        if (_quartzDumped) return;
+        var ue = _ue!;
+        var fns = new List<ulong>();
+        foreach (var name in new[] { "UIW_Quartz_C", "UIW_Quartz_Custom_C" })
+        {
+            var cls = ue.Objects().FirstOrDefault(o => ue.ObjName(o) == name && ue.ObjName(ue.ClassOf(o)).EndsWith("GeneratedClass"));
+            for (var f = cls == 0 ? 0 : ue.P(cls + 0x48); f != 0 && fns.Count < 400; f = ue.P(f + 0x28))
+                if (ue.ObjName(ue.ClassOf(f)) == "Function") fns.Add(f);
+        }
+        if (fns.Count == 0) return;
+        var file = WriteScriptReport(fns, "ToolsOfP-porgan-script.txt", 400, 1);
+        _quartzDumped = file is not null;
     }
 }
