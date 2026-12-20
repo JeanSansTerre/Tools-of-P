@@ -1734,9 +1734,10 @@ public sealed class GameConnection : IDisposable
                     // Golden records share the normal copy's name; the icon path tells them apart (TSoftObjectPtr: path FName at +0x10).
                     var icon = NameOf(ue.R<ulong>(e + 0x50 + 0x10));
                     log.AppendLine($"  record {codeName}: icon {icon}, grade {ue.R<int>(e + 0x170)}, price {ue.R<int>(e + 0x130)}, sort {ue.R<int>(e + 0x198)}");
-                    if (icon.Contains("gold", StringComparison.OrdinalIgnoreCase)
-                        || System.Text.RegularExpressions.Regex.IsMatch(icon, @"(^|[_/.])red($|[_/.0-9])", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
-                        goldenByIcon.Add(codeName); // SURVIVOR's special copy is red, not golden (JeanSansTerre)
+                    // Icons end in _G for golden copies and _R for SURVIVOR's red one (UIT_Item_Record_DLC02_R, JeanSansTerre's 1.0.117 log).
+                    var tail = icon.Contains('.') ? icon[(icon.LastIndexOf('.') + 1)..] : icon;
+                    if (tail.EndsWith("_G", StringComparison.OrdinalIgnoreCase)) goldenByIcon.Add(codeName);
+                    if (tail.EndsWith("_R", StringComparison.OrdinalIgnoreCase)) { goldenByIcon.Add(codeName); RedRecords.Add(codeName); }
                 }
                 items.Add(new Item(code, codeName, name, category, maxStack,
                     MaxLevel: category == "Blades" && bladeMax.TryGetValue(codeName, out var bm) && bm > 0 ? bm : category == "Legion Arms" ? 3 : 10)); // legion arms: - / I / II / III (JeanSansTerre)
@@ -1812,12 +1813,14 @@ public sealed class GameConnection : IDisposable
     private static readonly HashSet<string> GoldenRecords = new(StringComparer.OrdinalIgnoreCase)
         { "Collection_Record_10", "DLC_Collection_Record_5", "DLC_Collection_Record_6", "DLC_Collection_Record_7", "DLC_Collection_Record_8" };
 
+    private static readonly HashSet<string> RedRecords = new(StringComparer.OrdinalIgnoreCase) { "DLC_Collection_Record_7" };
+
     private static Item LabelGolden(Item it)
     {
         if (!it.CodeName.EndsWith("_Golden", StringComparison.OrdinalIgnoreCase) && !GoldenRecords.Contains(it.CodeName)) return it;
         if (it.Name.EndsWith(" (golden)") || it.Name.EndsWith(" (red)")) return it;
         // SURVIVOR's special copy is red (JeanSansTerre).
-        return it with { Name = it.Name + (it.Name.Equals("SURVIVOR", StringComparison.OrdinalIgnoreCase) ? " (red)" : " (golden)") };
+        return it with { Name = it.Name + (RedRecords.Contains(it.CodeName) ? " (red)" : " (golden)") };
     }
 
     private static string ItemCachePath => Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-items.json");

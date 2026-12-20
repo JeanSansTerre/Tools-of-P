@@ -23,8 +23,10 @@ public sealed class ItemGroup : ViewModelBase
         get => _selected;
         set { if (Set(ref _selected, value)) {
                 CommandManager.InvalidateRequerySuggested();
-                OnPropertyChanged(nameof(ShowUpgrade)); OnPropertyChanged(nameof(ShowCrank)); OnPropertyChanged(nameof(UpgradeLevels)); OnPropertyChanged(nameof(UpgradeChoices));
+                OnPropertyChanged(nameof(ShowUpgrade)); OnPropertyChanged(nameof(ShowCrank)); OnPropertyChanged(nameof(UpgradeLevels)); 
                 if (value is not null && Upgrade > value.MaxLevel) Upgrade = value.MaxLevel;
+                _choices = UpgradeLevels.Select(l => new LevelChoice(l, value?.Category == "Legion Arms" && l < Roman.Length ? Roman[l] : l.ToString())).ToList();
+                OnPropertyChanged(nameof(UpgradeChoices)); OnPropertyChanged(nameof(UpgradeChoice));
 
             } }
     }
@@ -34,10 +36,17 @@ public sealed class ItemGroup : ViewModelBase
     public IReadOnlyList<int> UpgradeLevels => Enumerable.Range(0, (Selected?.MaxLevel ?? 10) + 1).ToList();
     private static readonly string[] Roman = { "-", "I", "II", "III", "IV", "V" };
     /// <summary>Level choices as shown: legion arms go - / I / II / III (JeanSansTerre), the rest are numbers.</summary>
-    public IReadOnlyList<KeyValuePair<int, string>> UpgradeChoices => UpgradeLevels
-        .Select(l => new KeyValuePair<int, string>(l, Selected?.Category == "Legion Arms" && l < Roman.Length ? Roman[l] : l.ToString())).ToList();
+    public IReadOnlyList<LevelChoice> UpgradeChoices => _choices;
+    private IReadOnlyList<LevelChoice> _choices = Enumerable.Range(0, 11).Select(l => new LevelChoice(l, l.ToString())).ToList();
+    /// <summary>The selected entry of UpgradeChoices. A null from the list being swapped is ignored (it drew a red error box).</summary>
+    public LevelChoice? UpgradeChoice
+    {
+        get => _choices.FirstOrDefault(c => c.Value == Upgrade);
+        set { if (value is not null) Upgrade = value.Value; }
+    }
+    public sealed record LevelChoice(int Value, string Label) { public override string ToString() => Label; }
     private int _upgrade;
-    public int Upgrade { get => _upgrade; set => Set(ref _upgrade, value); }
+    public int Upgrade { get => _upgrade; set { if (Set(ref _upgrade, value)) OnPropertyChanged(nameof(UpgradeChoice)); } }
     public IReadOnlyList<string> Cranks { get; } = new[] { "None", "Motivity", "Technique", "Advance" };
     private int _crank;
     public int Crank { get => _crank; set => Set(ref _crank, value); }
