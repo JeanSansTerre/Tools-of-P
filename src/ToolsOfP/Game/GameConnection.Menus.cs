@@ -235,7 +235,9 @@ public sealed partial class GameConnection
             var wasEnabled = ue.R<byte>(quartz + 0x88);
             if (wasEnabled == 0) ue.W(quartz + 0x88, (byte)1);
             var done = gt.Call(quartz, upgrade) is not null;
-            if (wasEnabled == 0) ue.W(quartz + 0x88, (byte)0);
+            // Spending Quartz keeps the P-Organ unlocked (JeanSansTerre, Dec 20: locking it again while its upgrades applied
+            // may have crashed a later warp). Only a refused call puts the flag back.
+            if (wasEnabled == 0 && !done) ue.W(quartz + 0x88, (byte)0);
             log.AppendLine($"RequestUpgradeCoreLevel: {(done ? "ok" : gt.LastError)} (upgrade enabled was {wasEnabled})");
             WriteMenuLog(log);
             Message?.Invoke(done ? "Asked the game to activate the next P-Organ phase." : "Activate P-Organ Phase failed: " + gt.LastError);
@@ -263,7 +265,7 @@ public sealed partial class GameConnection
             // own state comes back on close). A plain flag write, undone the same way.
             var unlocked = quartz != 0 && ue.R<byte>(quartz + 0x88) == 0 && _porganRestore is null && ue.W(quartz + 0x88, (byte)1);
             // Watch the window either way: edit mode stayed on after closing (JeanSansTerre's 1.0.140 log), so end it then.
-            if (quartz != 0 && _porganRestore is null) _porganRestore = new PorganRestore(quartz, main, DateTime.UtcNow, unlocked);
+            if (quartz != 0 && _porganRestore is null) _porganRestore = new PorganRestore(quartz, main, DateTime.UtcNow, unlocked, QuartzState(quartz));
             if (quartz != 0 && edit != 0 && gt.Call(quartz, edit) is null) log.AppendLine("OpenQuartzEffectEditMode failed: " + gt.LastError);
             log.AppendLine($"after: edit mode {ue.R<byte>(quartz + 0x218)}");
         }
@@ -375,7 +377,7 @@ public sealed partial class GameConnection
 
     private MenuRestore? _menuRestore;
 
-    private sealed record PorganRestore(ulong Quartz, ulong Main, DateTime Since, bool Unlocked)
+    private sealed record PorganRestore(ulong Quartz, ulong Main, DateTime Since, bool Unlocked, string State)
     {
         public bool SeenOpen { get; set; }
     }
@@ -395,7 +397,9 @@ public sealed partial class GameConnection
                 _porganRestore = null;
                 // Only if the quartz system is still the same object (not torn down by a warp or quit).
                 var same = u.IsA(u.ClassOf(q.Quartz), "LQuartzSystem");
-                var ok = same && (!q.Unlocked || u.W(q.Quartz + 0x88, (byte)0));
+                // Lock it again only if nothing was spent in it; otherwise it stays unlocked like the story unlock.
+                var changed = same && QuartzState(q.Quartz) != q.State;
+                var ok = same && (!q.Unlocked || changed || u.W(q.Quartz + 0x88, (byte)0));
                 if (same && u.R<byte>(q.Quartz + 0x218) != 0)
                     Enqueue(() =>
                     {
@@ -404,7 +408,7 @@ public sealed partial class GameConnection
                         var r = g is not null && close != 0 && g.Call(q.Quartz, close) is not null;
                         WriteMenuLog(new StringBuilder($"CloseQuartzEffectEditMode: {r}, edit mode now {_ue!.R<byte>(q.Quartz + 0x218)}"));
                     });
-                try { if (Diag.Enabled) File.AppendAllText(Diag.File("ToolsOfP-menuopen.txt"), $"P-Organ closed: unlocked by tool {q.Unlocked}, locked again {ok} (seen open {q.SeenOpen})\n"); } catch { }
+                try { if (Diag.Enabled) File.AppendAllText(Diag.File("ToolsOfP-menuopen.txt"), $"P-Organ closed: unlocked by tool {q.Unlocked}, changed {changed} ({q.State} -> {(same ? QuartzState(q.Quartz) : "?")}), ok {ok} (seen open {q.SeenOpen})\n"); } catch { }
             }
         }
         if (_menuRestore is not { } m || now < m.NextCheck) return;
@@ -457,5 +461,12 @@ public sealed partial class GameConnection
     private static void WriteMenuLog(StringBuilder log)
     {
         try { if (Diag.Enabled) File.AppendAllText(Diag.File("ToolsOfP-menuopen.txt"), log.ToString() + "\n"); } catch { }
+    }
+
+    /// <summary>What the P-Organ holds (ULQuartzSystem counts), to tell whether anything was spent while it was open.</summary>
+    private string QuartzState(ulong quartz)
+    {
+        var ue = _ue!;
+        return $"{ue.R<int>(quartz + 0x80)}/{ue.R<int>(quartz + 0x8C)}/{ue.R<int>(quartz + 0x98)}/{ue.R<int>(quartz + 0xE8)}/{ue.R<int>(quartz + 0x248)}";
     }
 }

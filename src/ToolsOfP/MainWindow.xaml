@@ -450,7 +450,7 @@
                                 Visibility="{Binding IsTestBuild, Converter={StaticResource BoolToVis}}"
                                 ToolTip="Test builds: writes ToolsOfP-menus.txt and lists every other window and shop."/>
                         <ContentControl Style="{StaticResource Info}" Content="How it works" Margin="8,0,0,0"
-                                        Tag="Double-click a menu to open it wherever you are. A P-Organ you haven't unlocked yet is unlocked while the menu is open, then locked again."/>
+                                        Tag="Double-click a menu to open it wherever you are. A P-Organ you haven't unlocked yet is unlocked while the menu is open. It stays unlocked once you spend Quartz in it."/>
                     </DockPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>
