@@ -1817,7 +1817,7 @@ public sealed class GameConnection : IDisposable
                 var first = ue.R<byte>(e + 0x48);
                 var second = ue.R<byte>(e + 0x49);
                 var maxStack = Math.Max(1, ue.R<int>(e + 0x138));
-                var name = cached.TryGetValue(codeName, out var known) ? System.Text.RegularExpressions.Regex.Replace(known, @" \((golden|red|Fire|Decay)\)$", "") : "";
+                var name = cached.TryGetValue(codeName, out var known) ? System.Text.RegularExpressions.Regex.Replace(known, @" \((golden|red|Fire|Decay|with memo|sells [\d,. ]+)\)$", "") : "";
                 if (name.Length == 0 && nameFn != 0 && lib != 0 && ret is not null && ptrParam is not null)
                 {
                     var r = gt.Call(lib, nameFn, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(ptrParam.Offset), e));
@@ -1845,6 +1845,16 @@ public sealed class GameConnection : IDisposable
                 }
                 items.Add(new Item(code, codeName, name, category, maxStack,
                     MaxLevel: category == "Blades" && bladeMax.TryGetValue(codeName, out var bm) && bm > 0 ? bm : category == "Legion Arms" ? 3 : 10)); // legion arms: - / I / II / III (JeanSansTerre)
+                if (codeName.StartsWith("Overselling_", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Gifts come in copies that differ only in sell price (JeanSansTerre): label each with it.
+                    var over = ue.R<int>(e + 0x1B8);  // _overselling_price
+                    var sell = ue.R<int>(e + 0x130);  // _selling_price
+                    var price = over > 0 ? over : sell;
+                    log.AppendLine($"  gift {codeName}: selling {sell}, overselling {over}");
+                    if (price > 0) items[^1] = items[^1] with { Name = $"{name} (sells {price.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)})" };
+                }
+                if (WithMemo.Contains(codeName)) items[^1] = items[^1] with { Name = $"{name} (with memo)" };
                 if (codeName.StartsWith("Epic_riddle_box", StringComparison.OrdinalIgnoreCase))
                 {
                     // Two Surprise Boxes share a name: one blows up in fire, the other in decay (JeanSansTerre).
@@ -1916,6 +1926,10 @@ public sealed class GameConnection : IDisposable
     // unless the icon paths (read in LoadItems) say otherwise.
     private static readonly HashSet<string> GoldenRecords = new(StringComparer.OrdinalIgnoreCase)
         { "Collection_Record_10", "DLC_Collection_Record_5", "DLC_Collection_Record_6", "DLC_Collection_Record_7", "DLC_Collection_Record_8" };
+
+    // Letters that come twice, one with a memo attached (JeanSansTerre). Taken to be the DLC copies.
+    private static readonly HashSet<string> WithMemo = new(StringComparer.OrdinalIgnoreCase)
+        { "DLC_Collection_Letter_InterviewNoteTrue", "DLC_Collection_Letter_RoseCherry" };
 
     private static readonly HashSet<string> RedRecords = new(StringComparer.OrdinalIgnoreCase) { "DLC_Collection_Record_7" };
 

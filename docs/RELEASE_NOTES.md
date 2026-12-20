@@ -1,5 +1,6 @@
 Test build: special weapons.
 
+- Items: gift copies show their sell price; the second copy of two letters is marked (with memo).
 - Debug logs (ToolsOfP-*.txt) are written by test builds only; a public release needs only ToolsOfP.exe.
 - No Ailments: Freeze (DLC) toggle.
 - No Ailments: the applied-ailment list is read correctly now (it held pointers, not names), so Corruption and Disruption can be taken off. ToolsOfP-ailments-seen.txt lists real names.
