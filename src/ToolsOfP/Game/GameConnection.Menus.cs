@@ -225,6 +225,22 @@ public sealed partial class GameConnection
         var open = gt.Function("UIW_Main_C", "RequestOpenWindow");
         if (main == 0 || open == 0) { Message?.Invoke("Menus: the game's window manager wasn't found."); return; }
         var log = new StringBuilder($"{menu.Group} / {menu.Name} / {menu.RowName} {menu.ShopCode}: main widget {main:X}\n");
+        if (menu.RowName == "@CoreLevel")
+        {
+            // Not a window: the Stargazer's "Activate P-Organ" option (LINK_UPGRADE_CORE_LEVEL) unlocks the next phase
+            // for Quartz (JeanSansTerre: the P-Organ said "Phase 1 must be activated" and had nowhere to spend it).
+            var quartz = ue.FindInstances("LQuartzSystem").FirstOrDefault();
+            var upgrade = gt.Function("LQuartzSystem", "RequestUpgradeCoreLevel");
+            if (quartz == 0 || upgrade == 0) { Message?.Invoke("Activate P-Organ Phase: the game's function wasn't found."); return; }
+            var wasEnabled = ue.R<byte>(quartz + 0x88);
+            if (wasEnabled == 0) ue.W(quartz + 0x88, (byte)1);
+            var done = gt.Call(quartz, upgrade) is not null;
+            if (wasEnabled == 0) ue.W(quartz + 0x88, (byte)0);
+            log.AppendLine($"RequestUpgradeCoreLevel: {(done ? "ok" : gt.LastError)} (upgrade enabled was {wasEnabled})");
+            WriteMenuLog(log);
+            Message?.Invoke(done ? "Asked the game to activate the next P-Organ phase." : "Activate P-Organ Phase failed: " + gt.LastError);
+            return;
+        }
         var row = MenuName(menu.RowName, false);
         var shop = menu.ShopCode.Length == 0 ? 0 : MenuName(menu.ShopCode, true);
         if (row == 0 || (menu.ShopCode.Length > 0 && shop == 0)) { Message?.Invoke($"{menu.Name} wasn't found in this version of the game."); return; }
@@ -245,8 +261,9 @@ public sealed partial class GameConnection
             log.AppendLine($"quartz system {quartz:X}: upgrade enabled {ue.R<byte>(quartz + 0x88)}, edit mode {ue.R<byte>(quartz + 0x218)}");
             // Not unlocked by the story yet: unlock it only while the window is open (JeanSansTerre: automatic, and the save's
             // own state comes back on close). A plain flag write, undone the same way.
-            if (quartz != 0 && ue.R<byte>(quartz + 0x88) == 0 && _porganRestore is null && ue.W(quartz + 0x88, (byte)1))
-                _porganRestore = new PorganRestore(quartz, main, DateTime.UtcNow);
+            var unlocked = quartz != 0 && ue.R<byte>(quartz + 0x88) == 0 && _porganRestore is null && ue.W(quartz + 0x88, (byte)1);
+            // Watch the window either way: edit mode stayed on after closing (JeanSansTerre's 1.0.140 log), so end it then.
+            if (quartz != 0 && _porganRestore is null) _porganRestore = new PorganRestore(quartz, main, DateTime.UtcNow, unlocked);
             if (quartz != 0 && edit != 0 && gt.Call(quartz, edit) is null) log.AppendLine("OpenQuartzEffectEditMode failed: " + gt.LastError);
             log.AppendLine($"after: edit mode {ue.R<byte>(quartz + 0x218)}");
         }
@@ -358,7 +375,7 @@ public sealed partial class GameConnection
 
     private MenuRestore? _menuRestore;
 
-    private sealed record PorganRestore(ulong Quartz, ulong Main, DateTime Since)
+    private sealed record PorganRestore(ulong Quartz, ulong Main, DateTime Since, bool Unlocked)
     {
         public bool SeenOpen { get; set; }
     }
@@ -377,8 +394,17 @@ public sealed partial class GameConnection
             {
                 _porganRestore = null;
                 // Only if the quartz system is still the same object (not torn down by a warp or quit).
-                var ok = u.IsA(u.ClassOf(q.Quartz), "LQuartzSystem") && u.W(q.Quartz + 0x88, (byte)0);
-                try { if (Diag.Enabled) File.AppendAllText(Diag.File("ToolsOfP-menuopen.txt"), $"P-Organ locked again: {ok} (seen open {q.SeenOpen})\n"); } catch { }
+                var same = u.IsA(u.ClassOf(q.Quartz), "LQuartzSystem");
+                var ok = same && (!q.Unlocked || u.W(q.Quartz + 0x88, (byte)0));
+                if (same && u.R<byte>(q.Quartz + 0x218) != 0)
+                    Enqueue(() =>
+                    {
+                        var g = Gt();
+                        var close = g?.Function("LQuartzSystem", "CloseQuartzEffectEditMode") ?? 0;
+                        var r = g is not null && close != 0 && g.Call(q.Quartz, close) is not null;
+                        WriteMenuLog(new StringBuilder($"CloseQuartzEffectEditMode: {r}, edit mode now {_ue!.R<byte>(q.Quartz + 0x218)}"));
+                    });
+                try { if (Diag.Enabled) File.AppendAllText(Diag.File("ToolsOfP-menuopen.txt"), $"P-Organ closed: unlocked by tool {q.Unlocked}, locked again {ok} (seen open {q.SeenOpen})\n"); } catch { }
             }
         }
         if (_menuRestore is not { } m || now < m.NextCheck) return;
@@ -426,5 +452,10 @@ public sealed partial class GameConnection
             chars.CopyTo(b, textOff);
         }, textOff + chars.Length);
         return r is null ? 0 : BitConverter.ToUInt64(r, ret.Offset);
+    }
+
+    private static void WriteMenuLog(StringBuilder log)
+    {
+        try { if (Diag.Enabled) File.AppendAllText(Diag.File("ToolsOfP-menuopen.txt"), log.ToString() + "\n"); } catch { }
     }
 }
