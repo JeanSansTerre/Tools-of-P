@@ -161,7 +161,7 @@ public sealed class GameConnection : IDisposable
         _blockedCommands = new();
         _cmdState = default;
         _noClipCommands = new();
-        _getLocFn = _setLocFn = 0; _getLocRet = null;
+        _getLocFn = _setLocFn = _traceFn = _sysLib = 0; _getLocRet = null;
         _noClipPlayer = _noClipMove = 0;
         _patch = null;
         _patchTried = false;
@@ -573,7 +573,6 @@ public sealed class GameConnection : IDisposable
     // Up/down: controller triggers (RT up, LT down), moved smoothly every step; the game's trigger actions are dropped.
     private ulong _noClipPlayer, _noClipMove;
     private (float Fly, float Accel, float Brake) _noClipSaved;
-    private DateTime _noClipLast;
     private int _noClipHotkey;           // +1 / -1 from the rise/sink hotkeys, glides for a short moment
     private DateTime _noClipHotkeyUntil;
     private const int Move_MaxFlySpeed = 0x198, Move_MaxAcceleration = 0x1A0, Move_BrakingDecelerationFlying = 0x1C0;
@@ -595,7 +594,6 @@ public sealed class GameConnection : IDisposable
                 _noClipPlayer = _player;
                 _noClipMove = move;
                 if (move != 0) _noClipSaved = (ue.R<float>(move + Move_MaxFlySpeed), ue.R<float>(move + Move_MaxAcceleration), ue.R<float>(move + Move_BrakingDecelerationFlying));
-                _noClipLast = DateTime.UtcNow;
             }
             if (move != 0 && mode != 0 && ue.R<byte>(move + 0x168) != 5)
                 gt.Call(move, mode, (b, p) => b[p("NewMovementMode").Offset] = 5); // MOVE_Flying
@@ -612,6 +610,8 @@ public sealed class GameConnection : IDisposable
         {
             if (_noClipPlayer == _player)
             {
+                if (_noClipMove != 0) _memory!.TryWrite(_noClipMove + Move_Velocity + 8, 0f);
+                if (!NoClip && Settled(_player)) DropToGround(gt); // only when switched off, never on a player that is going away
                 if (collision != 0) gt.Call(_player, collision, (b, p) => b[p("bNewActorEnableCollision").Offset] = 1);
                 var move = ue.P(_player + 0x248);
                 if (move != 0 && move == _noClipMove && _noClipSaved.Accel > 0)
@@ -627,34 +627,73 @@ public sealed class GameConnection : IDisposable
         }
     }
 
-    private ulong _getLocFn, _setLocFn;
+    private ulong _getLocFn, _setLocFn, _traceFn, _sysLib;
     private GameThread.Param? _getLocRet;
+    private const int Move_Velocity = 0xC4; // UMovementComponent::Velocity
 
-    /// <summary>Moves the player up or down by trigger pressure (or a held hotkey), at the No Clip speed.</summary>
+    /// <summary>
+    /// Up/down by trigger pressure (or a held hotkey), at the No Clip speed. Teleporting every step was jerky (JeanSansTerre,
+    /// 1.0.117), so this writes the movement component's vertical velocity instead, many times a frame, with no game call.
+    /// </summary>
     private void NoClipVertical(GameThread gt)
     {
         var now = DateTime.UtcNow;
-        var dt = (float)Math.Min((now - _noClipLast).TotalSeconds, 0.1);
-        _noClipLast = now;
         var (lt, rt, _, _) = ToolsOfP.Native.XInput.Analog();
         float dir = (rt > 0.1f ? rt : 0) - (lt > 0.1f ? lt : 0);
         if (now < _noClipHotkeyUntil) dir += _noClipHotkey;
-        if (Math.Abs(dir) < 0.01f || dt <= 0) return;
+        dir = Math.Clamp(dir, -1f, 1f);
+        if (_noClipMove == 0) return;
+        var vz = _ue!.R<float>(_noClipMove + Move_Velocity + 8);
+        var want = dir * Math.Clamp(NoClipSpeed, 100, 20000);
+        if (Math.Abs(dir) < 0.01f) { if (_noClipRising) { _memory!.TryWrite(_noClipMove + Move_Velocity + 8, 0f); _noClipRising = false; } return; }
+        if (vz != want) _memory!.TryWrite(_noClipMove + Move_Velocity + 8, want);
+        _noClipRising = true;
+    }
+    private bool _noClipRising;
+
+    /// <summary>
+    /// Leaving No Clip in mid-air: puts the player on the ground straight below (KismetSystemLibrary::LineTraceSingle,
+    /// Visibility channel), so the fall can't kill (JeanSansTerre). Stays put if nothing is found within 200 m.
+    /// </summary>
+    private void DropToGround(GameThread gt)
+    {
+        var ue = _ue!;
         if (_getLocFn == 0)
         {
             _getLocFn = gt.Function("Actor", "K2_GetActorLocation");
             _setLocFn = gt.Function("Actor", "K2_SetActorLocation");
             _getLocRet = _getLocFn == 0 ? null : gt.Parameters(_getLocFn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
         }
+        if (_traceFn == 0)
+        {
+            _traceFn = gt.Function("KismetSystemLibrary", "LineTraceSingle");
+            _sysLib = ue.FindInstancesIncludingDefaults("KismetSystemLibrary").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
+        }
         var ret = _getLocRet;
-        var l = ret is null ? null : gt.Call(_player, _getLocFn);
-        if (l is null || _setLocFn == 0) return;
-        var z = BitConverter.ToSingle(l, ret!.Offset + 8) + Math.Clamp(dir, -1f, 1f) * Math.Clamp(NoClipSpeed, 100, 20000) * dt;
+        if (ret is null || _setLocFn == 0 || _traceFn == 0 || _sysLib == 0) return;
+        var l = gt.Call(_player, _getLocFn);
+        if (l is null) return;
+        float x = BitConverter.ToSingle(l, ret.Offset), y = BitConverter.ToSingle(l, ret.Offset + 4), z = BitConverter.ToSingle(l, ret.Offset + 8);
+        var player = _player;
+        var r = gt.Call(_sysLib, _traceFn, (b, p) =>
+        {
+            BitConverter.TryWriteBytes(b.AsSpan(p("WorldContextObject").Offset), player);
+            var st = p("Start").Offset; var en = p("End").Offset;
+            BitConverter.TryWriteBytes(b.AsSpan(st), x); BitConverter.TryWriteBytes(b.AsSpan(st + 4), y); BitConverter.TryWriteBytes(b.AsSpan(st + 8), z);
+            BitConverter.TryWriteBytes(b.AsSpan(en), x); BitConverter.TryWriteBytes(b.AsSpan(en + 4), y); BitConverter.TryWriteBytes(b.AsSpan(en + 8), z - 20000f);
+            b[p("TraceChannel").Offset] = 0;   // Visibility
+            b[p("bIgnoreSelf").Offset] = 1;
+        });
+        var hitP = r is null ? null : gt.Parameters(_traceFn).Params.FirstOrDefault(p => p.Name == "OutHit");
+        var okP = gt.Parameters(_traceFn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        if (r is null || hitP is null || okP is null || r[okP.Offset] == 0) return;
+        var gz = BitConverter.ToSingle(r, hitP.Offset + 0x18 + 8); // ImpactPoint.Z
+        if (z - gz < 150f) return; // already near the ground
         gt.Call(_player, _setLocFn, (b, p) =>
         {
             var o = p("NewLocation").Offset;
             Array.Copy(l, ret.Offset, b, o, 8);
-            BitConverter.TryWriteBytes(b.AsSpan(o + 8), z);
+            BitConverter.TryWriteBytes(b.AsSpan(o + 8), gz + 100f); // capsule half height, about
             b[p("bTeleport").Offset] = 1;
         });
     }

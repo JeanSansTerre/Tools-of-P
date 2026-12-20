@@ -1,5 +1,6 @@
 Test build: special weapons.
 
+- No Clip: rising and sinking move the character smoothly (velocity instead of small jumps). Turning No Clip off in mid-air puts you on the ground below, so the fall can't kill you.
 - No Clip: no more ice sliding (the character brakes), a Speed box kept between sessions, smooth up/down on the triggers (RT up, LT down; their attacks are off meanwhile). The rise/sink hotkeys glide too.
 - Items: legion arm levels go - / I / II / III.
 - Items: SURVIVOR's special copy is marked (red), not (golden).
