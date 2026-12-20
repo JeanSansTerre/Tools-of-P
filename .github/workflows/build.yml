@@ -36,6 +36,7 @@ jobs:
           dotnet publish src/ToolsOfP/ToolsOfP.csproj -c Release -r win-x64
           --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true -p:Version=${{ env.VERSION }} -o publish
+          -p:TestBuild=${{ !(github.event_name == 'workflow_dispatch' && inputs.release) }}
 
       # Rolling test build: every push replaces the "latest-test" pre-release, so the
       # download link never changes:

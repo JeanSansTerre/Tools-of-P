@@ -567,7 +567,7 @@ public sealed class GameConnection : IDisposable
                 var e = StatEntry(_player, stat);
                 log.AppendLine($"{stat} ({(int)stat}): {(e == 0 ? "not found" : $"value {ue.R<int>(e + Offsets.StatData_Value)}, cheat {ue.R<byte>(e + Offsets.StatData_AppliedCheat)}")}");
             }
-            try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-ailments.txt"), log.ToString()); } catch { }
+            try { File.WriteAllText(ToolsOfP.Diag.File("ToolsOfP-ailments.txt"), log.ToString()); } catch { }
         }
     }
 
@@ -627,7 +627,7 @@ public sealed class GameConnection : IDisposable
             }
         }
         if (newSeen)
-            try { File.WriteAllLines(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-ailments-seen.txt"), _abnormalsSeen.Order()); } catch { }
+            try { File.WriteAllLines(ToolsOfP.Diag.File("ToolsOfP-ailments-seen.txt"), _abnormalsSeen.Order()); } catch { }
     }
 
     // No Clip: AActor::SetActorEnableCollision(false) and UCharacterMovementComponent::SetMovementMode(MOVE_Flying),
@@ -893,7 +893,7 @@ public sealed class GameConnection : IDisposable
                 sb.AppendLine(pc == 0 ? "ProcessCommand not found" : "no dodge command names");
                 Message?.Invoke("No Roll: the game's dodge command wasn't found. Cancelling dodges instead; please send ToolsOfP-noroll.txt.");
             }
-            try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-noroll.txt"), sb.ToString()); } catch { }
+            try { File.WriteAllText(ToolsOfP.Diag.File("ToolsOfP-noroll.txt"), sb.ToString()); } catch { }
         }
         if (_cmdBlock is null) return;
         var mgr = ue.P(_player + Offsets.Character_ActMgrComponent);
@@ -1471,7 +1471,7 @@ public sealed class GameConnection : IDisposable
             rows.Add(((dlc ? 100_000 : 0) + category * 1000 + StargazerNames.Order(codeName, i), new Warp(code, codeName, name, dlc ? 1 : 0, activated.Contains(code), StargazerNames.Chapter(category, dlc))));
         }
         }
-        try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-warps.txt"), diag.ToString()); } catch { }
+        try { File.WriteAllText(ToolsOfP.Diag.File("ToolsOfP-warps.txt"), diag.ToString()); } catch { }
         if (rows.Count > 0) warps.AddRange(rows.OrderBy(r => r.Set).Select(r => r.W));
         else
             // No table: fall back to the menu list.
@@ -1615,7 +1615,7 @@ public sealed class GameConnection : IDisposable
         _arrivalActions.Clear();
         _arrivalHidden = false;
         _arrivalArmedAt = DateTime.UtcNow;
-        try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-warplog.txt"), ""); } catch { }
+        try { File.WriteAllText(ToolsOfP.Diag.File("ToolsOfP-warplog.txt"), ""); } catch { }
         ArrivalLog("warp started");
         // Never lock (or later unlock) the current character: a full load destroys it and its controller, and calling
         // into them crashed the game (JeanSansTerre, 1.0.86 loading Savanna). Only the new character of the load is locked.
@@ -1696,7 +1696,7 @@ public sealed class GameConnection : IDisposable
     {
         try
         {
-            var path = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-warplog.txt");
+            var path = ToolsOfP.Diag.File("ToolsOfP-warplog.txt");
             File.AppendAllText(path, $"{(DateTime.UtcNow - _arrivalArmedAt).TotalSeconds,6:0.00}s {step}\r\n");
         }
         catch { }
@@ -1858,7 +1858,7 @@ public sealed class GameConnection : IDisposable
 
             }
         }
-        try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-items.txt"), log.ToString()); } catch { }
+        try { File.WriteAllText(ToolsOfP.Diag.File("ToolsOfP-items.txt"), log.ToString()); } catch { }
         // Whole weapons: every blade WP_PC_BLD_X with a handle WP_PC_HND_X (Lies of P has no ready-made weapon items).
         var handles = items.Where(it => it.CodeName.StartsWith("WP_PC_HND_")).ToDictionary(it => it.CodeName["WP_PC_HND_".Length..]);
         foreach (var blade in items.Where(it => it.CodeName.StartsWith("WP_PC_BLD_")).ToList())
@@ -1903,7 +1903,7 @@ public sealed class GameConnection : IDisposable
             GoldenRecords.RemoveWhere(c => c.StartsWith("DLC_", StringComparison.OrdinalIgnoreCase));
             GoldenRecords.UnionWith(goldenByIcon);
         }
-        try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-items.txt"), log.ToString()); } catch { }
+        try { File.WriteAllText(ToolsOfP.Diag.File("ToolsOfP-items.txt"), log.ToString()); } catch { }
         items = items.Select(LabelGolden).ToList();
         Items = items.OrderBy(it => it.Category).ThenBy(it => it.Name, StringComparer.OrdinalIgnoreCase).ToList();
         try { File.WriteAllText(ItemCachePath, System.Text.Json.JsonSerializer.Serialize(Items)); } catch { }
@@ -2168,7 +2168,7 @@ public sealed class GameConnection : IDisposable
         if (_customLog is { } log)
         {
             log.AppendLine($"after load: {dist:0} units from the spot");
-            try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-customwarp.txt"), log.ToString()); } catch { }
+            try { File.WriteAllText(ToolsOfP.Diag.File("ToolsOfP-customwarp.txt"), log.ToString()); } catch { }
             _customLog = null;
         }
         if (dist >= 0 && dist <= minDistance) { Message?.Invoke($"Warped to {warp.Name}."); return; }
@@ -2250,7 +2250,7 @@ public sealed class GameConnection : IDisposable
                     }
                 }
             }
-            var path = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", fileName);
+            var path = ToolsOfP.Diag.File(fileName);
             File.WriteAllText(path, sb.ToString());
             return fileName;
         }
@@ -2387,7 +2387,7 @@ public sealed class GameConnection : IDisposable
         var ok = gt.Call(room, confirm) is not null;
         StatLog(log, "after confirm", room);
         if (ergoAt != 0 && ue.R<int>(ergoAt) != ergo) { ue.W(ergoAt, ergo); RedrawErgo(ergo); }
-        try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-stats.txt"), log.ToString()); } catch { }
+        try { File.WriteAllText(ToolsOfP.Diag.File("ToolsOfP-stats.txt"), log.ToString()); } catch { }
         return ok;
     }
 
