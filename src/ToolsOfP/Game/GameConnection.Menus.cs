@@ -3,10 +3,12 @@ using System.Text;
 
 namespace ToolsOfP.Game;
 
-/// <summary>A game menu the Menu tab can open: a window of the game's widget table, optionally for one shop.</summary>
-/// <param name="Row">FName of the widget table row (what UIW_Main_C::RequestOpenWindow takes).</param>
-/// <param name="Shop">FName of the shop code for shop windows (written to ULItemSystem::ActiveShopCodeName), else 0.</param>
-public sealed record MenuEntry(string Group, string Name, string Detail, ulong Row, ulong Shop)
+/// <summary>A game menu the Menu tab can open: a row of the game's widget table, optionally for one shop.</summary>
+/// <param name="RowName">Widget table row (what UIW_Main_C::RequestOpenWindow takes).</param>
+/// <param name="ShopCode">Shop code for shop windows (written to ULItemSystem::ActiveShopCodeName), else "".</param>
+/// <param name="TierVariable">Global variable that unlocks the shop's later stock (Shop_Krat...), else "".</param>
+/// <param name="Tiers">How many stocks the shop has (values 0..Tiers-1 of the variable).</param>
+public sealed record MenuEntry(string Group, string Name, string Detail, string RowName, string ShopCode, string TierVariable = "", int Tiers = 0)
 {
     public override string ToString() => Name;
 }
@@ -20,32 +22,11 @@ public sealed record MenuEntry(string Group, string Name, string Detail, ulong R
 /// </summary>
 public sealed partial class GameConnection
 {
-    public IReadOnlyList<MenuEntry> Menus { get; private set; } = Array.Empty<MenuEntry>();
+    public IReadOnlyList<MenuEntry> Menus { get; private set; } = MenuCatalog.All;
     public event Action? MenusChanged;
 
     private const ulong UiSystem_WidgetTable = 0x168, UiSystem_MainWidget = 0x1D8, ItemSystem_ActiveShop = 0x1D8;
     private const ulong DataTable_RowMap = 0x30;
-
-    /// <summary>Widget classes we can name. Everything else is listed by its row name under "Other windows".</summary>
-    private static readonly Dictionary<string, string> KnownWindows = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["UIW_Quartz_C"] = "P-Organ",
-        ["UIW_CharacterUpgrade_C"] = "Level Up",
-        ["UIW_BladeReinforced_C"] = "Weapon Upgrade",
-        ["UIW_HandleCorrection_C"] = "Crank",
-        ["UIW_Weapon_Custom_C"] = "Weapon Assembly",
-        ["UIW_SlaveArm_Reinforce_C"] = "Legion Arm Upgrades",
-        ["UIW_SlaveArm_Exchange_C"] = "Legion Arm Exchange",
-        ["UIW_SlaveArm_Reset_C"] = "Legion Arm Reset",
-        ["UIW_Locker_C"] = "Storage Box",
-        ["UIW_Teleport_C"] = "Stargazer",
-        ["UIW_UseErgo_C"] = "Use Ergo",
-        ["UIW_Shop_C"] = "Shop",
-        ["UIW_ExchangeShop_C"] = "Special Shop",
-    };
-
-    /// <summary>Windows left out of the list (JeanSansTerre: no gramophone).</summary>
-    private static readonly HashSet<string> HiddenWindows = new(StringComparer.OrdinalIgnoreCase) { "UIW_Record_C" };
 
     private static readonly string[] DialogExecNames =
     {
@@ -89,32 +70,24 @@ public sealed partial class GameConnection
         if (gt is null) { Message?.Invoke("Menus: " + _gameThreadInfo); return; }
         var ue = _ue!;
         var log = new StringBuilder();
-        var menus = new List<MenuEntry>();
 
         // 1. Widget table rows.
         var ui = ue.FindInstances("LUISystem").FirstOrDefault();
         var table = ui == 0 ? 0 : ue.P(ui + UiSystem_WidgetTable);
         var rows = table == 0 ? new List<(ulong Key, ulong Value)>() : ue.MapPairs(table + DataTable_RowMap);
         log.AppendLine($"UISystem {ui:X}, widget table {table:X} ({(table == 0 ? "" : ue.ObjName(table))}), {rows.Count} rows");
-        ulong shopRow = 0, specialRow = 0;
-        var windows = new List<MenuEntry>();
+        var catalogRows = new HashSet<string>(MenuCatalog.All.Select(m => m.RowName), StringComparer.OrdinalIgnoreCase);
+        var catalogShops = new HashSet<string>(MenuCatalog.All.Select(m => m.ShopCode), StringComparer.OrdinalIgnoreCase);
+        var extra = new List<MenuEntry>();
         foreach (var (key, row) in rows)
         {
             var rowName = NameOf(key);
             var path = row == 0 ? "" : ue.FNameAt(row + 0x18);   // TSoftClassPtr -> FSoftObjectPath::AssetPathName
             var cls = ShortClass(path);
-            var depth = row == 0 ? 0 : ue.R<byte>(row + 0x30);
-            log.AppendLine($"  row {rowName}\t{cls}\tdepth {depth}\t{path}");
-            if (cls.Equals("UIW_Shop_C", StringComparison.OrdinalIgnoreCase) && shopRow == 0) shopRow = key;
-            if (cls.Equals("UIW_ExchangeShop_C", StringComparison.OrdinalIgnoreCase) && specialRow == 0) specialRow = key;
-            if (HiddenWindows.Contains(cls)) continue;
-            var known = KnownWindows.TryGetValue(cls, out var n);
-            windows.Add(new MenuEntry(known ? "Main" : "Other windows", known ? n! : rowName, $"{rowName} ({cls})", key, 0));
+            log.AppendLine($"  row {rowName}\t{cls}\tdepth {(row == 0 ? 0 : ue.R<byte>(row + 0x30))}\t{path}");
+            if (!catalogRows.Contains(rowName)) extra.Add(new MenuEntry("Other windows", rowName, cls, rowName, ""));
         }
-        // Two rows can share a widget class (JeanSansTerre saw two Legion Arm Upgrades): show the row name to tell them apart.
-        foreach (var dup in windows.Where(w => w.Group == "Main").GroupBy(w => w.Name).Where(g => g.Count() > 1).SelectMany(g => g).ToList())
-            windows[windows.IndexOf(dup)] = dup with { Name = $"{dup.Name} ({NameOf(dup.Row)})" };
-        menus.AddRange(windows.OrderBy(w => w.Group == "Main" ? 0 : 1).ThenBy(w => w.Name, StringComparer.OrdinalIgnoreCase));
+        extra.Sort((x, y) => string.Compare(x.Name, y.Name, StringComparison.OrdinalIgnoreCase));
 
         // 2. Conditions (what closes a shop or a dialog option until story progress / key items).
         var conditions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -187,7 +160,7 @@ public sealed partial class GameConnection
         }
 
         // 5. Shops: every shop code, with how many goods and which conditions unlock them.
-        void Shops(string assetClass, int stride, ulong condOff, string group, ulong row)
+        void Shops(string assetClass, int stride, ulong condOff, string group, string row)
         {
             var codes = new Dictionary<string, (ulong Code, int Goods, SortedSet<string> Conds)>(StringComparer.OrdinalIgnoreCase);
             foreach (var asset in ue.FindInstances(assetClass))
@@ -204,24 +177,24 @@ public sealed partial class GameConnection
                     codes[name] = (s.Code, s.Goods + 1, s.Conds);
                 }
             }
-            log.AppendLine($"\n{group}: {codes.Count} shops (window row {(row == 0 ? "not found" : NameOf(row))})");
+            log.AppendLine($"\n{group}: {codes.Count} shops (window row {row})");
             foreach (var (name, s) in codes.OrderBy(c => c.Key, StringComparer.OrdinalIgnoreCase))
             {
                 var npc = shopNpc.TryGetValue(name, out var who) ? who : "";
                 log.AppendLine($"  {name}\tnpc {npc}\t{s.Goods} goods\tconditions: {string.Join(", ", s.Conds)}");
-                if (row != 0) menus.Add(new MenuEntry(group, npc.Length > 0 ? $"{name} ({npc})" : name, $"{s.Goods} goods", row, s.Code));
+                if (!catalogShops.Contains(name)) extra.Add(new MenuEntry("Other shops", name, $"{npc} {s.Goods} goods", row, name));
             }
         }
-        Shops("ShopInfoAsset", 0x60, 0x54, "Shops", shopRow);
-        Shops("ShopSpecialInfoAsset", 0x90, 0x84, "Special Shops", specialRow);
+        Shops("ShopInfoAsset", 0x60, 0x54, "Shops", "Shop");
+        Shops("ShopSpecialInfoAsset", 0x90, 0x84, "Special Shops", "ExchangeShop");
 
         log.AppendLine("\nConditions used by shops and menu options:");
         foreach (var c in usedConditions) log.AppendLine($"  {c}\t{(conditions.TryGetValue(c, out var d) ? d : "?")}");
 
-        Menus = menus;
-        MenusChanged?.Invoke();
+        // Test builds also list every other window and shop, to try them.
+        if (Diag.Enabled) { Menus = MenuCatalog.All.Concat(extra).ToList(); MenusChanged?.Invoke(); }
         var file = WriteLog("ToolsOfP-menus.txt", log.ToString());
-        Message?.Invoke($"{windows.Count} windows, {menus.Count - windows.Count} shops found." + (file is null ? "" : $" Wrote {file} next to the tool."));
+        Message?.Invoke($"{rows.Count} windows read." + (file is null ? "" : $" Wrote {file} next to the tool."));
     });
 
     private static string? WriteLog(string fileName, string text)
@@ -242,7 +215,7 @@ public sealed partial class GameConnection
     }
 
     /// <summary>Opens a game menu anywhere: (shop code into ULItemSystem, then) UIW_Main_C::RequestOpenWindow(row).</summary>
-    public void OpenMenu(MenuEntry menu) => Enqueue(() =>
+    public void OpenMenu(MenuEntry menu, int tier = -1) => Enqueue(() =>
     {
         if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         var gt = Gt();
@@ -251,15 +224,18 @@ public sealed partial class GameConnection
         var main = MainWidget();
         var open = gt.Function("UIW_Main_C", "RequestOpenWindow");
         if (main == 0 || open == 0) { Message?.Invoke("Menus: the game's window manager wasn't found."); return; }
-        var log = new StringBuilder($"{menu.Group} / {menu.Name} / {menu.Detail}: main widget {main:X}\n");
-        if (menu.Shop != 0)
+        var log = new StringBuilder($"{menu.Group} / {menu.Name} / {menu.RowName} {menu.ShopCode}: main widget {main:X}\n");
+        var row = MenuName(menu.RowName, false);
+        var shop = menu.ShopCode.Length == 0 ? 0 : MenuName(menu.ShopCode, true);
+        if (row == 0 || (menu.ShopCode.Length > 0 && shop == 0)) { Message?.Invoke($"{menu.Name} wasn't found in this version of the game."); return; }
+        if (shop != 0)
         {
             var items = ue.FindInstances("LItemSystem").FirstOrDefault();
             if (items == 0) { Message?.Invoke("Menus: the game's item system wasn't found."); return; }
-            log.AppendLine($"active shop was {NameOf(ue.R<ulong>(items + ItemSystem_ActiveShop))}, now {NameOf(menu.Shop)}");
-            ue.W(items + ItemSystem_ActiveShop, menu.Shop);
+            log.AppendLine($"active shop was {NameOf(ue.R<ulong>(items + ItemSystem_ActiveShop))}, now {menu.ShopCode}");
+            ue.W(items + ItemSystem_ActiveShop, shop);
         }
-        if (menu.Detail.Contains("(UIW_Quartz_C)", StringComparison.OrdinalIgnoreCase))
+        if (menu.RowName == "Quartz")
         {
             // The P-Organ prop puts the quartz system in edit mode before showing the window; without it the window
             // only says the P-Organ needs activating (JeanSansTerre). ULQuartzSystem::bUpgradeSystemEnable +0x88 is the
@@ -270,7 +246,28 @@ public sealed partial class GameConnection
             if (quartz != 0 && edit != 0 && gt.Call(quartz, edit) is null) log.AppendLine("OpenQuartzEffectEditMode failed: " + gt.LastError);
             log.AppendLine($"after: edit mode {ue.R<byte>(quartz + 0x218)}");
         }
-        var r = gt.Call(main, open, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("WidgetTableName").Offset), menu.Row));
+        // Preview another stock (JeanSansTerre, Dec 20): set the shop's stage variable, then put it back once the window closes.
+        if (tier >= 0 && menu.TierVariable.Length > 0 && _menuRestore is null)
+        {
+            var data = ue.FindInstances("LGameDataSystem").FirstOrDefault();
+            var get = gt.Function("LGameDataSystem", "GetGlobalVariableData");
+            var set = gt.Function("LGameDataSystem", "SetGlobalVariableData");
+            var variable = ToFName(gt, menu.TierVariable);
+            var getRet = get == 0 ? null : gt.Parameters(get).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+            var current = data == 0 || variable == 0 || getRet is null ? null
+                : gt.Call(data, get, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("InCodeName").Offset), variable));
+            // JeanSansTerre: only change the stock when it can be put back; otherwise open with the current stock.
+            if (current is null || set == 0) log.AppendLine($"{menu.TierVariable} not readable: opening with the current stock");
+            else
+            {
+                var old = BitConverter.ToInt32(current, getRet!.Offset);
+                log.AppendLine($"{menu.TierVariable} was {old}, previewing {tier}");
+                if (old != tier && gt.Call(data, set, (b, p) => { BitConverter.TryWriteBytes(b.AsSpan(p("InCodeName").Offset), variable); BitConverter.TryWriteBytes(b.AsSpan(p("AsignValue").Offset), tier); }) is not null)
+                    _menuRestore = new MenuRestore(menu.TierVariable, variable, old, main, DateTime.UtcNow);
+            }
+        }
+        var r = gt.Call(main, open, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("WidgetTableName").Offset), row));
+        if (r is null && _menuRestore is not null) RestoreTier();
         if (r is null) { Message?.Invoke($"Couldn't open {menu.Name}: {gt.LastError}"); return; }
         Message?.Invoke($"Opening {menu.Name}...");
 
@@ -283,4 +280,127 @@ public sealed partial class GameConnection
             log.AppendLine($"UIW_ExchangeShop_C {w:X}: ShopCodeName {ue.FNameAt(w + 0x430)}, Shop {ue.P(w + 0x438):X}");
         try { File.AppendAllText(Diag.File("ToolsOfP-menuopen.txt"), log.ToString() + "\n"); } catch { }
     });
+
+    private Unreal? _menuNamesFor;
+    private readonly Dictionary<string, ulong> _menuRows = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ulong> _menuShops = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The FName of a widget table row or a shop code, read from the game's own tables (cached per game).</summary>
+    private ulong MenuName(string name, bool shop)
+    {
+        var ue = _ue!;
+        if (!ReferenceEquals(_menuNamesFor, ue)) { _menuRows.Clear(); _menuShops.Clear(); _menuNamesFor = ue; }
+        if (!shop && _menuRows.Count == 0)
+        {
+            var ui = ue.FindInstances("LUISystem").FirstOrDefault();
+            var table = ui == 0 ? 0 : ue.P(ui + UiSystem_WidgetTable);
+            if (table != 0) foreach (var (key, _) in ue.MapPairs(table + DataTable_RowMap)) _menuRows.TryAdd(NameOf(key), key);
+        }
+        if (shop && _menuShops.Count == 0)
+        {
+            foreach (var (cls, stride) in new[] { ("ShopInfoAsset", 0x60), ("ShopSpecialInfoAsset", 0x90) })
+                foreach (var asset in ue.FindInstances(cls))
+                {
+                    var (data, count) = InfoArray(asset, stride, 0xF0, 0xA0);
+                    for (var i = 0; i < count; i++)
+                    {
+                        var code = ue.R<ulong>(data + (ulong)(i * stride) + 0x30);
+                        _menuShops.TryAdd(NameOf(code), code);
+                    }
+                }
+        }
+        return (shop ? _menuShops : _menuRows).TryGetValue(name, out var v) ? v : 0;
+    }
+
+    /// <summary>
+    /// Unlocks the P-Organ the way the story does: ULWorldEventSystem::ExecuteContentCommand on the game's own
+    /// E_ENABLE_QUARTZ_SYSTEM (70) command. JeanSansTerre wants to try it before the story unlock (Dec 20). Saved with the game.
+    /// </summary>
+    public void UnlockPOrgan() => Enqueue(() =>
+    {
+        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
+        var gt = Gt();
+        if (gt is null) { Message?.Invoke("Menus: " + _gameThreadInfo); return; }
+        var ue = _ue!;
+        var events = ue.FindInstances("LWorldEventSystem").FirstOrDefault();
+        var exec = gt.Function("LWorldEventSystem", "ExecuteContentCommand");
+        var quartz = ue.FindInstances("LQuartzSystem").FirstOrDefault();
+        var log = new StringBuilder($"world events {events:X}, quartz {quartz:X}: upgrade enabled {ue.R<byte>(quartz + 0x88)}\n");
+        var commands = new List<ulong>();
+        foreach (var asset in ue.FindInstances("ContentCommandInfoAsset"))
+        {
+            var (data, count) = InfoArray(asset, 0xD8, 0xA0, 0xF0);
+            for (var i = 0; i < count; i++)
+            {
+                var e = data + (ulong)(i * 0xD8);
+                if (ue.R<byte>(e + 0x30) != 70) continue;   // E_ENABLE_QUARTZ_SYSTEM
+                commands.Add(ue.R<ulong>(e + 0x28));
+                log.AppendLine($"  {ue.FNameAt(e + 0x28)} '{ReadFString(ue.P(e + 0x38), ue.R<int>(e + 0x40))}' '{ReadFString(ue.P(e + 0x48), ue.R<int>(e + 0x50))}'");
+            }
+        }
+        if (events == 0 || exec == 0 || commands.Count == 0) { Message?.Invoke("Unlock P-Organ: the game's unlock command wasn't found."); WriteLog("ToolsOfP-porgan.txt", log.ToString()); return; }
+        var r = gt.Call(events, exec, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("CommandName").Offset), commands[0]));
+        Thread.Sleep(300);
+        log.AppendLine($"ran {NameOf(commands[0])}: {(r is null ? gt.LastError : "ok")}; upgrade enabled now {ue.R<byte>(quartz + 0x88)}");
+        WriteLog("ToolsOfP-porgan.txt", log.ToString());
+        Message?.Invoke(r is null ? "Unlock P-Organ failed: " + gt.LastError : "P-Organ unlocked. Open it from the list.");
+    });
+
+    private sealed record MenuRestore(string Name, ulong Variable, int Value, ulong Main, DateTime Since)
+    {
+        public bool SeenOpen { get; set; }
+        public DateTime NextCheck { get; set; }
+    }
+
+    private MenuRestore? _menuRestore;
+
+    /// <summary>Puts a previewed shop stage back once the game's window closes (UIW_Main_C::IsOpenedWindow +0x370).</summary>
+    private void StepMenuRestore(DateTime now)
+    {
+        if (_menuRestore is not { } m || now < m.NextCheck) return;
+        m.NextCheck = now.AddMilliseconds(250);
+        var ue = _ue!;
+        var alive = ue.IsA(ue.ClassOf(m.Main), "UIW_Main_C");
+        var open = alive && ue.R<byte>(m.Main + 0x370) != 0;
+        if (open) { m.SeenOpen = true; return; }
+        // Closed again, gone (warp or quit), or never seen open within 5 s.
+        if (m.SeenOpen || !alive || now > m.Since.AddSeconds(5)) Enqueue(RestoreTier);
+    }
+
+    private void RestoreTier()
+    {
+        if (_menuRestore is not { } m) return;
+        _menuRestore = null;
+        var gt = Gt();
+        var data = _ue!.FindInstances("LGameDataSystem").FirstOrDefault();
+        var set = gt?.Function("LGameDataSystem", "SetGlobalVariableData") ?? 0;
+        var ok = gt is not null && data != 0 && set != 0 && gt.Call(data, set, (b, p) =>
+        {
+            BitConverter.TryWriteBytes(b.AsSpan(p("InCodeName").Offset), m.Variable);
+            BitConverter.TryWriteBytes(b.AsSpan(p("AsignValue").Offset), m.Value);
+        }) is not null;
+        try { if (Diag.Enabled) File.AppendAllText(Diag.File("ToolsOfP-menuopen.txt"), $"restored {m.Name} to {m.Value}: {ok} (seen open {m.SeenOpen})\n"); } catch { }
+        if (!ok) Message?.Invoke($"Couldn't put {m.Name} back to {m.Value}.");
+    }
+
+    /// <summary>FName from a string (UKismetStringLibrary::Conv_StringToName); the text is placed after the parameters.</summary>
+    private ulong ToFName(GameThread gt, string text)
+    {
+        var ue = _ue!;
+        var fn = gt.Function("KismetStringLibrary", "Conv_StringToName");
+        var lib = ue.FindInstancesIncludingDefaults("KismetStringLibrary").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
+        var ret = fn == 0 ? null : gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        if (lib == 0 || ret is null || gt.ParamsAddress == 0) return 0;
+        const int textOff = 0x100;
+        var chars = Encoding.Unicode.GetBytes(text + "\0");
+        var r = gt.Call(lib, fn, (b, p) =>
+        {
+            var s = p("inString").Offset;
+            BitConverter.TryWriteBytes(b.AsSpan(s), gt.ParamsAddress + textOff);   // FString: Data, Num, Max
+            BitConverter.TryWriteBytes(b.AsSpan(s + 8), text.Length + 1);
+            BitConverter.TryWriteBytes(b.AsSpan(s + 12), text.Length + 1);
+            chars.CopyTo(b, textOff);
+        }, textOff + chars.Length);
+        return r is null ? 0 : BitConverter.ToUInt64(r, ret.Offset);
+    }
 }

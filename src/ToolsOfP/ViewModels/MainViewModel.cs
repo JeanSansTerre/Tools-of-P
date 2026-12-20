@@ -71,7 +71,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         LoadWarpsCommand = new RelayCommand(() => _game.LoadStargazers(), () => InGame);
         _game.MenusChanged += () => App.Current?.Dispatcher.BeginInvoke(RefreshMenus);
         ScanMenusCommand = new RelayCommand(() => { LastAction = "Reading the game's menus..."; _game.ScanMenus(); }, () => InGame);
-        OpenMenuCommand = new RelayCommand(() => { if (SelectedMenu is { } m) _game.OpenMenu(m); }, () => InGame && SelectedMenu is not null);
+        OpenMenuCommand = new RelayCommand(() => { if (SelectedMenu is { } m) _game.OpenMenu(m, m.Tiers > 0 ? SelectedTier - 1 : -1); }, () => InGame && SelectedMenu is not null);
+        UnlockPOrganCommand = new RelayCommand(() => _game.UnlockPOrgan(), () => InGame);
+        RefreshMenus();
         Ailments = new AilmentToggle[]
         {
             new(this, 0, "Overheat", "Overheat (fire) never builds up on you."),
@@ -389,6 +391,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public RelayCommand ScanMenusCommand { get; }
     public RelayCommand OpenMenuCommand { get; }
+    public RelayCommand UnlockPOrganCommand { get; }
+    public bool IsTestBuild => Diag.Enabled;
     public System.Collections.ObjectModel.ObservableCollection<string> MenuGroups { get; } = new();
     public System.Collections.ObjectModel.ObservableCollection<MenuEntry> MenuEntries { get; } = new();
     private string? _selectedMenuGroup;
@@ -406,7 +410,28 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    public MenuEntry? SelectedMenu { get => _selectedMenu; set => Set(ref _selectedMenu, value); }
+    public MenuEntry? SelectedMenu
+    {
+        get => _selectedMenu;
+        set
+        {
+            if (!Set(ref _selectedMenu, value)) return;
+            MenuTiers.Clear();
+            if (value is { Tiers: > 0 })
+            {
+                MenuTiers.Add("Current stock");
+                for (var i = 1; i <= value.Tiers; i++) MenuTiers.Add($"Stock {i}");
+            }
+            SelectedTier = 0;
+            OnPropertyChanged(nameof(HasTiers));
+        }
+    }
+
+    /// <summary>Shop stock to preview: 0 = what the save has; n = stage n-1, put back when the shop closes (JeanSansTerre).</summary>
+    public System.Collections.ObjectModel.ObservableCollection<string> MenuTiers { get; } = new();
+    private int _selectedTier;
+    public int SelectedTier { get => _selectedTier; set => Set(ref _selectedTier, value); }
+    public bool HasTiers => SelectedMenu is { Tiers: > 0 };
 
     private void RefreshMenus()
     {

@@ -443,10 +443,16 @@
                 <DockPanel Margin="12,10">
                     <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                         <Button DockPanel.Dock="Left" Content="Open" Command="{Binding OpenMenuCommand}" MinWidth="80"/>
+                        <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding MenuTiers}" SelectedIndex="{Binding SelectedTier}" Width="120" Margin="6,0,0,0"
+                                  Visibility="{Binding HasTiers, Converter={StaticResource BoolToVis}}"
+                                  ToolTip="Opens the shop with a later stock. Your save's own stock comes back when you close the shop."/>
                         <Button DockPanel.Dock="Right" Content="Read menus" Command="{Binding ScanMenusCommand}" Margin="6,0,0,0"
-                                ToolTip="Reads the game's windows, shops and the NPC options that open them."/>
+                                Visibility="{Binding IsTestBuild, Converter={StaticResource BoolToVis}}"
+                                ToolTip="Test builds: writes ToolsOfP-menus.txt and lists every other window and shop."/>
+                        <Button DockPanel.Dock="Right" Content="Unlock P-Organ" Command="{Binding UnlockPOrganCommand}" Margin="6,0,0,0"
+                                ToolTip="Unlocks the P-Organ as the story does. This is saved with your game."/>
                         <ContentControl Style="{StaticResource Info}" Content="How it works" Margin="8,0,0,0"
-                                        Tag="Test version. Click Read menus with a save loaded, then double-click a menu to open it wherever you are."/>
+                                        Tag="Double-click a menu to open it wherever you are. Shops show what your save has unlocked so far."/>
                     </DockPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>

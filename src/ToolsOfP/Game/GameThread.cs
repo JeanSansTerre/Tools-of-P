@@ -137,6 +137,9 @@ public sealed class GameThread
         return 0;
     }
 
+    /// <summary>Where the parameter buffer sits in the game during a call (to point at data placed after the params).</summary>
+    public ulong ParamsAddress => _block == 0 ? 0 : _block + ParamsOff;
+
     public sealed record Param(string Name, int Offset, int Size);
 
     public (int Size, List<Param> Params) Parameters(ulong function)
@@ -153,14 +156,14 @@ public sealed class GameThread
     /// <paramref name="fill"/> writes the arguments into the parameter buffer, by parameter name.
     /// Returns the parameter buffer after the call (holds out-params and the return value), or null on timeout.
     /// </summary>
-    public byte[]? Call(ulong obj, ulong function, Action<byte[], Func<string, Param>>? fill = null)
+    public byte[]? Call(ulong obj, ulong function, Action<byte[], Func<string, Param>>? fill = null, int minSize = 0)
     {
         if (_block == 0) { LastError = "hook not installed"; return null; }
         if (obj == 0) { LastError = "target object is null"; return null; }
         if (function == 0) { LastError = "function not found"; return null; }
         var (size, ps) = Parameters(function);
         if (size < 0 || size > ParamsMax) { LastError = $"odd parameter size {size}"; return null; }
-        var buf = new byte[Math.Max(size, 8)];
+        var buf = new byte[Math.Max(Math.Max(size, 8), minSize)];
         Param Get(string n) => ps.FirstOrDefault(p => p.Name == n) ?? throw new InvalidOperationException($"No parameter '{n}'.");
         fill?.Invoke(buf, Get);
 

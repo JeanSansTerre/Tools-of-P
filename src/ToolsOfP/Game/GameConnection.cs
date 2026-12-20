@@ -238,6 +238,7 @@ public sealed partial class GameConnection : IDisposable
         }
 
         StepArrivalLock(now);
+        StepMenuRestore(now);
 
         while (_commands.TryDequeue(out var cmd))
         {
