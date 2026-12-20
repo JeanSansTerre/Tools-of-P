@@ -1,5 +1,6 @@
 Test build: special weapons.
 
+- Warps: owned Stargazers use the same warp as unowned ones (the menu warp crashed after spending Quartz at the P-Organ).
 - Warps: the arrival lock is lifted through the controller the player has at that moment (a crash at "unlocking" after spending Quartz at the P-Organ). The warp log notes when the controller was replaced.
 - Items: Quartz is listed again (in Materials); it was taken for an unnamed item.
 - Items: Faded Whistle and Daylight-Wreathed Horn are in Key Items.

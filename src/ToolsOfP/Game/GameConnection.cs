@@ -1521,6 +1521,8 @@ public sealed partial class GameConnection : IDisposable
         return activated;
     }
 
+    private const bool UseMenuWarp = false;
+
     private string NameOf(ulong fname) => _ue!.Name((int)(uint)fname) + ((fname >> 32) is var n and > 0 ? "_" + (n - 1) : "");
 
     private string ReadFString(ulong data, int num)
@@ -1561,7 +1563,9 @@ public sealed partial class GameConnection : IDisposable
         // Activated Stargazers: the menu's own warp. Not activated: the world's teleport. The menu's warp to a
         // Stargazer the save hasn't activated crashed the game (JeanSansTerre, 1.0.83+: Shipwreck, Coolant Control Room);
         // the invisible walking it was meant to fix is now handled by the arrival lock.
-        if (start != 0 && activatedNow)
+        // 1.0.153: the menu's warp (ExecuteAction_TeleportStart) crashed after spending Quartz at the P-Organ, every
+        // time, while the world's teleport didn't (JeanSansTerre). Every Stargazer now uses the world's teleport.
+        if (start != 0 && activatedNow && UseMenuWarp)
             r = gt.Call(player, start, (b, p) =>
             {
                 BitConverter.TryWriteBytes(b.AsSpan(p("TeleportTorsionCoil").Offset), warp.Code);
