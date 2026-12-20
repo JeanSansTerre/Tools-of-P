@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Warps: the tool asks the game again which Stargazers this save has activated before warping (a list from another save crashed the game).
+- No Ailments: Overheat, Electric Shock and Decay also block that element's damage. Any ailment that still gets applied is taken off at once (for Corruption and Disruption); names seen go to ToolsOfP-ailments-seen.txt.
 - No Clip: speed is in m/s (default 10), with faster/slower hotkeys (1 m/s per press).
 - Items: the Level drop-down no longer shows "[3," or a red box. Golden and red records are read from the game's icons (_G / _R).
 - No Clip: rising and sinking move the character smoothly (velocity instead of small jumps). Turning No Clip off in mid-air puts you on the ground below, so the fall can't kill you.

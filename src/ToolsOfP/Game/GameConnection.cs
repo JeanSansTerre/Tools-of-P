@@ -163,6 +163,7 @@ public sealed class GameConnection : IDisposable
         _noClipCommands = new();
         _getLocFn = _setLocFn = _traceFn = _sysLib = 0; _getLocRet = null;
         _noClipPlayer = _noClipMove = 0;
+        _appliedFn = _takeOffFn = 0; _appliedRet = null;
         _patch = null;
         _patchTried = false;
         _detours.Clear();
@@ -272,6 +273,10 @@ public sealed class GameConnection : IDisposable
             Freeze(_player, Stat.Legion, Stat.LegionMax, InfiniteLegion && settled);
             Freeze(_player, Stat.Poise, Stat.PoiseMax, InfinitePoise && settled);
             HoldResists(settled);
+            ApplyStates(_fireImmune, AilmentImmune[0] && settled ? _player : 0, now);
+            ApplyStates(_electricImmune, AilmentImmune[1] && settled ? _player : 0, now);
+            ApplyStates(_acidImmune, AilmentImmune[2] && settled ? _player : 0, now);
+            if (settled && now >= _nextCleanse && AilmentImmune.Any(a => a)) { _nextCleanse = now.AddMilliseconds(200); CleanseAilments(); }
             ApplyNoClip(NoClip && settled);
             ApplyStates(_superArmor, InfinitePoise && settled ? _player : 0, now);
             if (settled) ApplyNoRoll(NoRoll || NoClip);
@@ -566,6 +571,56 @@ public sealed class GameConnection : IDisposable
         }
     }
 
+    // Ailments whose resistance doesn't stop them (Corruption and Disruption, JeanSansTerre 1.0.120): takes the applied
+    // ailment off right away (ULAbnormalComponent at Character+0x8C8: GetAppliedAbnormals, TakeOff(name, true)).
+    // Names are matched by element; every name seen goes to ToolsOfP-ailments-seen.txt to check the matching.
+    private static readonly string[][] AilmentKeys =
+    {
+        new[] { "Fire", "Overheat", "Burn" }, new[] { "Electric", "Shock" }, new[] { "Acid", "Decay" },
+        new[] { "Curse", "Corruption" }, new[] { "Contamination", "Contami", "Disruption" }, new[] { "Break" }, new[] { "Impact", "Stun" },
+    };
+    private DateTime _nextCleanse;
+    private readonly HashSet<string> _abnormalsSeen = new();
+    private ulong _appliedFn, _takeOffFn;
+    private GameThread.Param? _appliedRet;
+
+    private void CleanseAilments()
+    {
+        var gt = Gt();
+        if (gt is null) return;
+        var ue = _ue!;
+        var comp = ue.P(_player + 0x8C8);
+        if (comp == 0) return;
+        if (_appliedFn == 0)
+        {
+            _appliedFn = gt.Function("LAbnormalComponent", "GetAppliedAbnormals");
+            _takeOffFn = gt.Function("LAbnormalComponent", "TakeOff");
+            _appliedRet = _appliedFn == 0 ? null : gt.Parameters(_appliedFn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        }
+        if (_appliedRet is null || _takeOffFn == 0) return;
+        var r = gt.Call(comp, _appliedFn);
+        if (r is null || _appliedRet.Size < 0x10) return;
+        var arr = BitConverter.ToUInt64(r, _appliedRet.Offset);
+        var count = BitConverter.ToInt32(r, _appliedRet.Offset + 8);
+        var newSeen = false;
+        for (var i = 0; arr != 0 && i < Math.Min(count, 64); i++)
+        {
+            var code = ue.R<ulong>(arr + (ulong)(i * 8)); // TArray<FName>
+            var name = NameOf(code);
+            if (name.Length == 0 || name == "None") continue;
+            newSeen |= _abnormalsSeen.Add(name);
+            if (name.StartsWith("Buff", StringComparison.OrdinalIgnoreCase) || name.Contains("Weapon", StringComparison.OrdinalIgnoreCase)) continue;
+            for (var k = 0; k < AilmentKeys.Length && k < AilmentImmune.Length; k++)
+            {
+                if (!AilmentImmune[k] || !AilmentKeys[k].Any(key => name.Contains(key, StringComparison.OrdinalIgnoreCase))) continue;
+                gt.Call(comp, _takeOffFn, (b, p) => { BitConverter.TryWriteBytes(b.AsSpan(p("InAbnormalCodeName").Offset), code); b[p("Immediately").Offset] = 1; });
+                break;
+            }
+        }
+        if (newSeen)
+            try { File.WriteAllLines(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-ailments-seen.txt"), _abnormalsSeen.Order()); } catch { }
+    }
+
     // No Clip: AActor::SetActorEnableCollision(false) and UCharacterMovementComponent::SetMovementMode(MOVE_Flying),
     // like the engine's Ghost cheat. ACharacter::CharacterMovement +0x248, MovementMode +0x168.
     // Flying has no braking by default, so the character slid like on ice (JeanSansTerre): set MaxFlySpeed (+0x198),
@@ -777,7 +832,12 @@ public sealed class GameConnection : IDisposable
         // deals damage but doesn't interrupt what you're doing (JeanSansTerre, 1.0.43). Grabs are left alone.
         "ActionState_Immune_HitActionDMGStand", "ActionState_Immune_HitActionKnockBack",
         "ActionState_Immune_HitActionDownAwayUp", "ActionState_Immune_HitActionDownDragStamp", "ActionState_Immune_Groggy");
-    private IEnumerable<StateCheat> StateCheats => new[] { _superArmor };
+    // Overheat / Electric Shock / Decay also block the element's damage itself (JeanSansTerre: flamethrowers and electric
+    // traps still hurt with only the ailment blocked): the game's ActionState_Immune_<element>_Hit states.
+    private readonly StateCheat _fireImmune = new("No Overheat", "ActionState_Immune_Fire_Hit");
+    private readonly StateCheat _electricImmune = new("No Electric Shock", "ActionState_Immune_Electric_Hit");
+    private readonly StateCheat _acidImmune = new("No Decay", "ActionState_Immune_Acid_Hit");
+    private IEnumerable<StateCheat> StateCheats => new[] { _superArmor, _fireImmune, _electricImmune, _acidImmune };
 
     private CommandBlock? _cmdBlock;
     private bool _cmdTried;
@@ -1425,6 +1485,32 @@ public sealed class GameConnection : IDisposable
         Message?.Invoke(warps.Count == 0 ? "No Stargazers found." : $"{warps.Count} Stargazers found.");
     });
 
+    /// <summary>The Stargazers the loaded save has activated (CalcTeleportList, then GetTeleportList per chapter); null if unknown.</summary>
+    private HashSet<ulong>? ActivatedStargazers(GameThread gt)
+    {
+        var ue = _ue!;
+        var data = ue.FindInstances("LGameDataSystem").FirstOrDefault();
+        var list = gt.Function("LGameDataSystem", "GetTeleportList");
+        var outParam = list == 0 ? null : gt.Parameters(list).Params.FirstOrDefault(p => p.Name == "outTeleportLocationList");
+        if (data == 0 || outParam is null) return null;
+        var calc = gt.Function("LGameDataSystem", "CalcTeleportList");
+        if (calc != 0) gt.Call(data, calc);
+        var activated = new HashSet<ulong>();
+        for (var category = 0; category < 24; category++)
+        {
+            var r = gt.Call(data, list, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("CategoryIndex").Offset), category));
+            if (r is null) return category == 0 ? null : activated;
+            var arr = BitConverter.ToUInt64(r, outParam.Offset);
+            var count = BitConverter.ToInt32(r, outParam.Offset + 8);
+            for (var i = 0; arr != 0 && i < Math.Min(count, 200); i++)
+            {
+                var e = arr + (ulong)(i * 0x20);
+                if (ue.R<byte>(e + 8) != 0) activated.Add(ue.R<ulong>(e));
+            }
+        }
+        return activated;
+    }
+
     private string NameOf(ulong fname) => _ue!.Name((int)(uint)fname) + ((fname >> 32) is var n and > 0 ? "_" + (n - 1) : "");
 
     private string ReadFString(ulong data, int num)
@@ -1448,6 +1534,15 @@ public sealed class GameConnection : IDisposable
         var ue = _ue!;
         var start = gt.Function("LPCCharacter", "ExecuteAction_TeleportStart");
         var player = _player;
+        // Ask the game again: the list may come from another save, where this Stargazer was activated. The menu's warp
+        // to one this save hasn't activated crashes the game (JeanSansTerre, 1.0.120).
+        var now = ActivatedStargazers(gt);
+        var activatedNow = now?.Contains(warp.Code) ?? warp.Activated;
+        if (now is not null && Stargazers.Any(w => w.Code != 0 && w.Activated != now.Contains(w.Code)))
+        {
+            Stargazers = Stargazers.Select(w => w.Code == 0 ? w : w with { Activated = now.Contains(w.Code) }).ToList();
+            StargazersChanged?.Invoke();
+        }
         ReleaseCharacters(); // the world is torn down during the load: stop writing to it
         _pauseUntil = DateTime.UtcNow.AddSeconds(8);
         ArmArrivalLock();
@@ -1456,7 +1551,7 @@ public sealed class GameConnection : IDisposable
         // Activated Stargazers: the menu's own warp. Not activated: the world's teleport. The menu's warp to a
         // Stargazer the save hasn't activated crashed the game (JeanSansTerre, 1.0.83+: Shipwreck, Coolant Control Room);
         // the invisible walking it was meant to fix is now handled by the arrival lock.
-        if (start != 0 && warp.Activated)
+        if (start != 0 && activatedNow)
             r = gt.Call(player, start, (b, p) =>
             {
                 BitConverter.TryWriteBytes(b.AsSpan(p("TeleportTorsionCoil").Offset), warp.Code);
