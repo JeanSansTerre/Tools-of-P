@@ -1,5 +1,6 @@
 Test build: special weapons.
 
+- No Ailments: Freeze (DLC) toggle.
 - No Ailments: the applied-ailment list is read correctly now (it held pointers, not names), so Corruption and Disruption can be taken off. ToolsOfP-ailments-seen.txt lists real names.
 - Warps: the tool asks the game again which Stargazers this save has activated before warping (a list from another save crashed the game).
 - No Ailments: Overheat, Electric Shock and Decay also block that element's damage. Any ailment that still gets applied is taken off at once (for Corruption and Disruption); names seen go to ToolsOfP-ailments-seen.txt.

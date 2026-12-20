@@ -63,6 +63,7 @@ public enum Stat : byte
     ContaminationResist = 126,  // E_CONTAMINATION_DEBUFF_RESIST (Disruption?)
     ImpactResist = 136,         // E_IMPACT_DEBUFF_RESIST
     BreakResist = 137,          // E_BREAK_DEBUFF_RESIST
+    FrozenResist = 190,         // E_FROZEN_DEBUFF_RESIST (Freeze, DLC)
     FablePerUnit = 132, // E_MAX_FRENZY_GAUGE_PER_UNIT
     FableUnits = 133,   // E_FRENZY_UNIT_COUNT
 }

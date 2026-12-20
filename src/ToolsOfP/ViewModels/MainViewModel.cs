@@ -78,6 +78,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new(this, 4, "Disruption", "Disruption never builds up on you. My guess: the game calls it contamination."),
             new(this, 5, "Break", "Break never builds up on you (E_BREAK_DEBUFF_RESIST)."),
             new(this, 6, "Shock", "Shock never builds up on you. My guess: the game calls it impact."),
+            new(this, 7, "Freeze", "Freeze (DLC) never builds up on you."),
         };
         CustomWarps = new System.Collections.ObjectModel.ObservableCollection<CustomWarp>(Settings.CustomWarps);
         SaveCustomCommand = new RelayCommand(() =>

@@ -530,7 +530,7 @@ public sealed class GameConnection : IDisposable
     // Status ailment immunity: every ailment resistance held at a huge value with the per-stat cheat flag, so
     // build-up never fills the gauge. Writes ToolsOfP-ailments.txt the first time (values before, to check the scale).
     public static readonly Stat[] ResistStats =
-        { Stat.FireResist, Stat.ElectricResist, Stat.AcidResist, Stat.CurseResist, Stat.ContaminationResist, Stat.BreakResist, Stat.ImpactResist };
+        { Stat.FireResist, Stat.ElectricResist, Stat.AcidResist, Stat.CurseResist, Stat.ContaminationResist, Stat.BreakResist, Stat.ImpactResist, Stat.FrozenResist };
     private const int ResistHeld = 99_999;
     private readonly bool[] _resistHeld = new bool[ResistStats.Length];
     private bool _resistLogged;
@@ -577,7 +577,7 @@ public sealed class GameConnection : IDisposable
     private static readonly string[][] AilmentKeys =
     {
         new[] { "Fire", "Overheat", "Burn" }, new[] { "Electric", "Shock" }, new[] { "Acid", "Decay" },
-        new[] { "Curse", "Corruption" }, new[] { "Contamination", "Contami", "Disruption" }, new[] { "Break" }, new[] { "Impact", "Stun" },
+        new[] { "Curse", "Corruption" }, new[] { "Contamination", "Contami", "Disruption" }, new[] { "Break" }, new[] { "Impact", "Stun" }, new[] { "Frozen", "Freeze", "Frost", "Cold" },
     };
     private DateTime _nextCleanse;
     private readonly HashSet<string> _abnormalsSeen = new();
