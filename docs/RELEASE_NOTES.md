@@ -1,5 +1,6 @@
 Test build: special weapons.
 
+- Items: Key Items category (the game's own key group: station, city hall, arcade, abbey keys and so on).
 - Items: one entry per amulet, with a Level drop-down for its +1/+2/+3 versions.
 - Items: gift copies show their sell price; the second copy of two letters is marked (with memo).
 - Debug logs (ToolsOfP-*.txt) are written by test builds only; a public release needs only ToolsOfP.exe.

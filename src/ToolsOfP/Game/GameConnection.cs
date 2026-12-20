@@ -1832,6 +1832,7 @@ public sealed class GameConnection : IDisposable
                 if (name.Length == 0 || name.StartsWith("$*") || name.Contains("korean", StringComparison.OrdinalIgnoreCase)) name = StargazerNames.Name(codeName);
                 var category = first < ItemCategories.Length ? ItemCategories[first] : "Other";
                 if (first == 5) category = second is >= 25 and <= 27 ? "Handles" : second is >= 28 and <= 32 ? "Blades" : category;
+                if (first == 4 && second == 13) category = "Key Items"; // the game's own key sub-category (JeanSansTerre: own tab, as on the wiki)
                 log.AppendLine($"{codeName}\t{name}\tcat {first}/{second}\tstack {maxStack}");
                 if (codeName.Contains("Record", StringComparison.OrdinalIgnoreCase) && first == 4)
                 {
