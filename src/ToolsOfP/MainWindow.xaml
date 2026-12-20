@@ -439,6 +439,34 @@
                 </DockPanel>
             </TabItem>
 
+            <TabItem Header="Menu">
+                <DockPanel Margin="12,10">
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                        <Button DockPanel.Dock="Left" Content="Open" Command="{Binding OpenMenuCommand}" MinWidth="80"/>
+                        <Button DockPanel.Dock="Right" Content="Read menus" Command="{Binding ScanMenusCommand}" Margin="6,0,0,0"
+                                ToolTip="Reads the game's windows, shops and the NPC options that open them."/>
+                        <ContentControl Style="{StaticResource Info}" Content="How it works" Margin="8,0,0,0"
+                                        Tag="Test version. Click Read menus with a save loaded, then double-click a menu to open it wherever you are."/>
+                    </DockPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/><ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <ListBox ItemsSource="{Binding MenuGroups}" SelectedItem="{Binding SelectedMenuGroup}" Margin="0,0,6,0"/>
+                        <ListBox Grid.Column="1" ItemsSource="{Binding MenuEntries}" SelectedItem="{Binding SelectedMenu}">
+                            <ListBox.InputBindings>
+                                <MouseBinding Gesture="LeftDoubleClick" Command="{Binding OpenMenuCommand}"/>
+                            </ListBox.InputBindings>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Detail}"/>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </DockPanel>
+            </TabItem>
+
             <TabItem Header="Bosses">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="12,10">

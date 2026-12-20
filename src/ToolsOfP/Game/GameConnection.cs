@@ -24,7 +24,7 @@ public sealed record GameSnapshot(
 /// and runs one worker thread that reads the game, keeps the cheats applied and runs queued commands.
 /// All game memory access happens on that thread; the UI only reads <see cref="Snapshot"/> and queues commands.
 /// </summary>
-public sealed class GameConnection : IDisposable
+public sealed partial class GameConnection : IDisposable
 {
     private readonly ConcurrentQueue<Action> _commands = new();
     private readonly CancellationTokenSource _cts = new();

@@ -125,6 +125,35 @@ public sealed class Unreal
         return false;
     }
 
+    /// <summary>The object at a GUObjectArray index (what a TWeakObjectPtr stores), or 0.</summary>
+    public ulong ObjectAt(int index)
+    {
+        if (index < 0 || index >= NumObjects) return 0;
+        var chunk = P(P(ObjectArray + 0x10) + (ulong)(index / ChunkElems) * 8);
+        return chunk == 0 ? 0 : P(chunk + (ulong)(index % ChunkElems) * ItemSize);
+    }
+
+    /// <summary>
+    /// The live pairs of a TMap whose key and value are 8 bytes each (e.g. TMap&lt;FName, UClass*&gt;, a data table's
+    /// RowMap TMap&lt;FName, uint8*&gt;). TSparseArray: Data +0, Num +8; AllocationFlags TBitArray at +0x10 (4 inline
+    /// dwords, heap pointer +0x20, MaxBits +0x2C). Elements are 0x18: key, value, hash links.
+    /// </summary>
+    public List<(ulong Key, ulong Value)> MapPairs(ulong map)
+    {
+        var result = new List<(ulong, ulong)>();
+        var data = P(map);
+        var num = R<int>(map + 8);
+        if (data == 0 || num <= 0 || num > 200_000) return result;
+        var flags = R<int>(map + 0x2C) > 128 ? P(map + 0x20) : map + 0x10;
+        for (var i = 0; i < num; i++)
+        {
+            if (((R<uint>(flags + (ulong)(i / 32 * 4)) >> (i % 32)) & 1) == 0) continue;
+            var e = data + (ulong)i * 0x18;
+            result.Add((R<ulong>(e), R<ulong>(e + 8)));
+        }
+        return result;
+    }
+
     public IEnumerable<ulong> Objects()
     {
         var chunks = P(ObjectArray + 0x10);

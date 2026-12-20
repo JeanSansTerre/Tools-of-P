@@ -69,6 +69,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         LoadItemsCommand = new RelayCommand(() => _game.LoadItems(), () => InGame);
         RefreshWarpCategories();
         LoadWarpsCommand = new RelayCommand(() => _game.LoadStargazers(), () => InGame);
+        _game.MenusChanged += () => App.Current?.Dispatcher.BeginInvoke(RefreshMenus);
+        ScanMenusCommand = new RelayCommand(() => { LastAction = "Reading the game's menus..."; _game.ScanMenus(); }, () => InGame);
+        OpenMenuCommand = new RelayCommand(() => { if (SelectedMenu is { } m) _game.OpenMenu(m); }, () => InGame && SelectedMenu is not null);
         Ailments = new AilmentToggle[]
         {
             new(this, 0, "Overheat", "Overheat (fire) never builds up on you."),
@@ -381,6 +384,38 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     // ---------- Items ----------
     public ItemGroup ItemList { get; } = new();
+
+    // ---------- Menu tab ----------
+
+    public RelayCommand ScanMenusCommand { get; }
+    public RelayCommand OpenMenuCommand { get; }
+    public System.Collections.ObjectModel.ObservableCollection<string> MenuGroups { get; } = new();
+    public System.Collections.ObjectModel.ObservableCollection<MenuEntry> MenuEntries { get; } = new();
+    private string? _selectedMenuGroup;
+    private MenuEntry? _selectedMenu;
+
+    public string? SelectedMenuGroup
+    {
+        get => _selectedMenuGroup;
+        set
+        {
+            if (!Set(ref _selectedMenuGroup, value)) return;
+            MenuEntries.Clear();
+            foreach (var m in _game.Menus.Where(m => m.Group == value)) MenuEntries.Add(m);
+            SelectedMenu = MenuEntries.FirstOrDefault();
+        }
+    }
+
+    public MenuEntry? SelectedMenu { get => _selectedMenu; set => Set(ref _selectedMenu, value); }
+
+    private void RefreshMenus()
+    {
+        var keep = SelectedMenuGroup;
+        MenuGroups.Clear();
+        foreach (var g in _game.Menus.Select(m => m.Group).Distinct()) MenuGroups.Add(g);
+        _selectedMenuGroup = null;
+        SelectedMenuGroup = keep is not null && MenuGroups.Contains(keep) ? keep : MenuGroups.FirstOrDefault();
+    }
     public RelayCommand GiveItemCommand { get; }
     public RelayCommand LoadItemsCommand { get; }
     private bool _itemsRequested;
