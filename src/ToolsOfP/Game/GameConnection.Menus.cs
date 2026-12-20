@@ -255,19 +255,15 @@ public sealed partial class GameConnection
         }
         if (menu.RowName == "Quartz")
         {
-            // The P-Organ prop puts the quartz system in edit mode before showing the window; without it the window
-            // only says the P-Organ needs activating (JeanSansTerre). ULQuartzSystem::bUpgradeSystemEnable +0x88 is the
-            // story unlock (content command E_ENABLE_QUARTZ_SYSTEM).
+            // ULQuartzSystem::bUpgradeSystemEnable +0x88 is the story unlock (content command E_ENABLE_QUARTZ_SYSTEM).
+            // No edit mode here: only the Recalibrate window (UIW_Quartz_Custom_C) opens and closes it itself; in the
+            // P-Organ window it held the upgrades back until a reload (JeanSansTerre's 1.0.146 script dump and 1.0.149 test).
             var quartz = ue.FindInstances("LQuartzSystem").FirstOrDefault();
-            var edit = gt.Function("LQuartzSystem", "OpenQuartzEffectEditMode");
             log.AppendLine($"quartz system {quartz:X}: upgrade enabled {ue.R<byte>(quartz + 0x88)}, edit mode {ue.R<byte>(quartz + 0x218)}");
             // Not unlocked by the story yet: unlock it only while the window is open (JeanSansTerre: automatic, and the save's
             // own state comes back on close). A plain flag write, undone the same way.
             var unlocked = quartz != 0 && ue.R<byte>(quartz + 0x88) == 0 && _porganRestore is null && ue.W(quartz + 0x88, (byte)1);
-            // Watch the window either way: edit mode stayed on after closing (JeanSansTerre's 1.0.140 log), so end it then.
             if (quartz != 0 && _porganRestore is null) _porganRestore = new PorganRestore(quartz, main, DateTime.UtcNow, unlocked, QuartzState(quartz));
-            if (quartz != 0 && edit != 0 && gt.Call(quartz, edit) is null) log.AppendLine("OpenQuartzEffectEditMode failed: " + gt.LastError);
-            log.AppendLine($"after: edit mode {ue.R<byte>(quartz + 0x218)}");
         }
         // Preview another stock (JeanSansTerre, Dec 20): set the shop's stage variable, then put it back once the window closes.
         if (tier >= 0 && menu.TierVariable.Length > 0 && _menuRestore is null)
@@ -411,8 +407,6 @@ public sealed partial class GameConnection
                             var r = g is not null && close != 0 && g.Call(q.Quartz, close) is not null;
                             log.AppendLine($"CloseQuartzEffectEditMode: {r}, edit mode now {_ue!.R<byte>(q.Quartz + 0x218)}");
                         }
-                        // Only after the window really closed: its Destruct is what saves the upgrades.
-                        if (q.SeenOpen) ApplyQuartzFromSave(g, q.Quartz, log);
                         if (log.Length > 0) WriteMenuLog(log);
                     });
                 if (Diag.Enabled && !_quartzDumped) Enqueue(DumpQuartzScript);
@@ -499,25 +493,5 @@ public sealed partial class GameConnection
         if (fns.Count == 0) return;
         var file = WriteScriptReport(fns, "ToolsOfP-porgan-script.txt", 400, 1);
         _quartzDumped = file is not null;
-    }
-
-    /// <summary>
-    /// The P-Organ window only installs into the quartz system and saves (UIW_Quartz_C script, JeanSansTerre's 1.0.146 dump:
-    /// InstallSlotFromUI, then LGameDataSystem.SaveGameDataFromUI on Destruct); the upgrades only took effect after a
-    /// reload. So re-run what a load does for the P-Organ: ULQuartzSystem::OnGameDataCharacterSync(save, bLoad=true).
-    /// </summary>
-    private void ApplyQuartzFromSave(GameThread? gt, ulong quartz, StringBuilder log)
-    {
-        var ue = _ue!;
-        var data = ue.FindInstances("LGameDataSystem").FirstOrDefault();
-        var save = data == 0 ? 0 : ue.P(data + 0xA0);               // CharacterSaveGame
-        var sync = gt?.Function("LQuartzSystem", "OnGameDataCharacterSync") ?? 0;
-        if (gt is null || save == 0 || sync == 0) { log.AppendLine($"apply from save: not found (save {save:X}, sync {sync:X})"); return; }
-        var r = gt.Call(quartz, sync, (b, p) =>
-        {
-            BitConverter.TryWriteBytes(b.AsSpan(p("CharacterSaveGame").Offset), save);
-            b[p("bLoad").Offset] = 1;
-        });
-        log.AppendLine($"apply from save (OnGameDataCharacterSync load): {(r is null ? gt.LastError : "ok")}");
     }
 }
