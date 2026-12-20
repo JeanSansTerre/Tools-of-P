@@ -400,13 +400,20 @@ public sealed partial class GameConnection
                 // Lock it again only if nothing was spent in it; otherwise it stays unlocked like the story unlock.
                 var changed = same && QuartzState(q.Quartz) != q.State;
                 var ok = same && (!q.Unlocked || changed || u.W(q.Quartz + 0x88, (byte)0));
-                if (same && u.R<byte>(q.Quartz + 0x218) != 0)
+                if (same)
                     Enqueue(() =>
                     {
                         var g = Gt();
-                        var close = g?.Function("LQuartzSystem", "CloseQuartzEffectEditMode") ?? 0;
-                        var r = g is not null && close != 0 && g.Call(q.Quartz, close) is not null;
-                        WriteMenuLog(new StringBuilder($"CloseQuartzEffectEditMode: {r}, edit mode now {_ue!.R<byte>(q.Quartz + 0x218)}"));
+                        var log = new StringBuilder();
+                        if (_ue!.R<byte>(q.Quartz + 0x218) != 0)
+                        {
+                            var close = g?.Function("LQuartzSystem", "CloseQuartzEffectEditMode") ?? 0;
+                            var r = g is not null && close != 0 && g.Call(q.Quartz, close) is not null;
+                            log.AppendLine($"CloseQuartzEffectEditMode: {r}, edit mode now {_ue!.R<byte>(q.Quartz + 0x218)}");
+                        }
+                        // Only after the window really closed: its Destruct is what saves the upgrades.
+                        if (q.SeenOpen) ApplyQuartzFromSave(g, q.Quartz, log);
+                        if (log.Length > 0) WriteMenuLog(log);
                     });
                 if (Diag.Enabled && !_quartzDumped) Enqueue(DumpQuartzScript);
                 try { if (Diag.Enabled) File.AppendAllText(Diag.File("ToolsOfP-menuopen.txt"), $"P-Organ closed: unlocked by tool {q.Unlocked}, changed {changed} ({q.State} -> {(same ? QuartzState(q.Quartz) : "?")}), ok {ok} (seen open {q.SeenOpen})\n"); } catch { }
@@ -492,5 +499,25 @@ public sealed partial class GameConnection
         if (fns.Count == 0) return;
         var file = WriteScriptReport(fns, "ToolsOfP-porgan-script.txt", 400, 1);
         _quartzDumped = file is not null;
+    }
+
+    /// <summary>
+    /// The P-Organ window only installs into the quartz system and saves (UIW_Quartz_C script, JeanSansTerre's 1.0.146 dump:
+    /// InstallSlotFromUI, then LGameDataSystem.SaveGameDataFromUI on Destruct); the upgrades only took effect after a
+    /// reload. So re-run what a load does for the P-Organ: ULQuartzSystem::OnGameDataCharacterSync(save, bLoad=true).
+    /// </summary>
+    private void ApplyQuartzFromSave(GameThread? gt, ulong quartz, StringBuilder log)
+    {
+        var ue = _ue!;
+        var data = ue.FindInstances("LGameDataSystem").FirstOrDefault();
+        var save = data == 0 ? 0 : ue.P(data + 0xA0);               // CharacterSaveGame
+        var sync = gt?.Function("LQuartzSystem", "OnGameDataCharacterSync") ?? 0;
+        if (gt is null || save == 0 || sync == 0) { log.AppendLine($"apply from save: not found (save {save:X}, sync {sync:X})"); return; }
+        var r = gt.Call(quartz, sync, (b, p) =>
+        {
+            BitConverter.TryWriteBytes(b.AsSpan(p("CharacterSaveGame").Offset), save);
+            b[p("bLoad").Offset] = 1;
+        });
+        log.AppendLine($"apply from save (OnGameDataCharacterSync load): {(r is null ? gt.LastError : "ok")}");
     }
 }
