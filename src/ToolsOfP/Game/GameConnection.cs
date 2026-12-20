@@ -1895,6 +1895,22 @@ public sealed class GameConnection : IDisposable
             for (var lvl = 1; lvl < levels.Count; lvl++) items.Remove(partCodes[$"{basePart.CodeName}_{lvl}"]);
             items.Add(basePart with { MaxLevel = levels.Count - 1, LevelCodes = levels.ToArray() });
         }
+        // Amulets: upgraded versions are separate items named "<name> +N", not always with related codes
+        // (Patience Amulet is AC_atk_L2_3, its +1 AC_mgmt_stat_L2_9_1). One entry per amulet with a Level drop-down (JeanSansTerre).
+        var plus = new System.Text.RegularExpressions.Regex(@"^(.*) \+(\d+)$");
+        foreach (var group in items.Where(it => it.Category == "Amulets").ToList()
+                     .GroupBy(it => plus.Match(it.Name) is { Success: true } m ? m.Groups[1].Value : it.Name))
+        {
+            var byLevel = new Dictionary<int, Item>();
+            foreach (var it in group)
+                byLevel[plus.Match(it.Name) is { Success: true } m ? int.Parse(m.Groups[2].Value) : 0] = it;
+            if (byLevel.Count < 2 || !byLevel.TryGetValue(0, out var baseAmulet)) continue;
+            var levels = new List<ulong>();
+            for (var lvl = 0; byLevel.TryGetValue(lvl, out var a); lvl++) levels.Add(a.Code);
+            if (levels.Count < 2) continue;
+            for (var lvl = 0; lvl < levels.Count; lvl++) items.Remove(byLevel[lvl]);
+            items.Add(baseAmulet with { MaxLevel = levels.Count - 1, LevelCodes = levels.ToArray() });
+        }
         // Items the game has no English name for are unused (JeanSansTerre: blank letters and databox interpretations).
         // Only when the names came through at all, so a failed name lookup never empties the list.
         var unnamed = items.Where(it => !it.IsWeapon && it.Name == StargazerNames.Name(it.CodeName)).ToList();
