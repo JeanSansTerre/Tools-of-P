@@ -254,7 +254,7 @@ public sealed partial class GameConnection
                 b[p("bPaused").Offset] = 1;
             });
             CamLog($"SetGamePaused: {(r is null ? gt.LastError : okP is null ? "?" : r[okP.Offset] != 0 ? "paused" : "refused")}");
-            if (r is not null && okP is not null && r[okP.Offset] != 0) { _frozenBy = FreezeKind.Pause; return; }
+            if (r is not null && okP is not null && r[okP.Offset] != 0) { _frozenBy = FreezeKind.Pause; LockInput(true); return; }
             RestoreFullTick();
         }
 
@@ -268,9 +268,27 @@ public sealed partial class GameConnection
         });
         CamLog($"time dilation {Fmt(dil)} -> 0.0001: {(set is null ? gt.LastError : "ok")}");
         if (set is null) return;
-        gt.Call(_camController, gt.Function("Controller", "SetIgnoreMoveInput"), (b, p) => b[p("bNewMoveInput").Offset] = 1);
-        gt.Call(_camController, gt.Function("Controller", "SetIgnoreLookInput"), (b, p) => b[p("bNewLookInput").Offset] = 1);
         _frozenBy = FreezeKind.Dilation;
+        LockInput(true);
+    }
+
+    /// <summary>
+    /// The character still turned with the left stick while the game was paused (JeanSansTerre, 1.0.171): the controller
+    /// keeps ticking for the camera, and turning the pawn is part of that tick. So while frozen the controller ignores
+    /// move and look input and the character's own input is off (AActor::DisableInput / EnableInput).
+    /// </summary>
+    private void LockInput(bool on)
+    {
+        var gt = _gt;
+        if (gt is null || _camController == 0) return;
+        var pc = _camController;
+        byte v = on ? (byte)1 : (byte)0;
+        gt.Call(pc, gt.Function("Controller", "SetIgnoreMoveInput"), (b, p) => b[p("bNewMoveInput").Offset] = v);
+        gt.Call(pc, gt.Function("Controller", "SetIgnoreLookInput"), (b, p) => b[p("bNewLookInput").Offset] = v);
+        if (_camPlayer == _player && _player != 0)
+            gt.Call(_player, gt.Function("Actor", on ? "DisableInput" : "EnableInput"),
+                (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("PlayerController").Offset), pc));
+        CamLog(on ? "input locked" : "input unlocked");
     }
 
     private void RestoreFullTick()
@@ -305,9 +323,8 @@ public sealed partial class GameConnection
                 BitConverter.TryWriteBytes(b.AsSpan(p("WorldContextObject").Offset), player);
                 BitConverter.TryWriteBytes(b.AsSpan(p("TimeDilation").Offset), dil);
             });
-            gt.Call(_camController, gt.Function("Controller", "SetIgnoreMoveInput"), (b, p) => b[p("bNewMoveInput").Offset] = 0);
-            gt.Call(_camController, gt.Function("Controller", "SetIgnoreLookInput"), (b, p) => b[p("bNewLookInput").Offset] = 0);
         }
+        if (_frozenBy != FreezeKind.None) LockInput(false);
         CamLog($"unfrozen ({_frozenBy})");
         _frozenBy = FreezeKind.None;
     }
@@ -317,9 +334,11 @@ public sealed partial class GameConnection
     {
         if (Camera == CameraMode.Normal || _player == 0) return; // _player is 0 for a moment while it's looked up again
         if (_player != _camPlayer) { EndFreecam(false); Message?.Invoke("Freecam off (new area)."); return; }
-        if (Camera != CameraMode.Free || _gt is not { } gt) return;
-
+        if (_gt is not { } gt) return;
         var now = Environment.TickCount64;
+        if (now >= _camNextViewCheck) { _camNextViewCheck = now + 100; KeepViewTarget(gt); }
+        if (Camera != CameraMode.Free) return;
+
         var dt = Math.Clamp((now - _camLastTicks) / 1000f, 0f, 0.1f);
         _camLastTicks = now;
         var pad = ToolsOfP.Native.XInput.Sticks();
@@ -339,6 +358,28 @@ public sealed partial class GameConnection
         _camY += (fy * ly + ryv * lx) * speed;
         _camZ += (fz * ly + up) * speed;
         MoveCamera(gt);
+    }
+
+    private long _camNextViewCheck;
+    private bool _camViewLogged;
+
+    /// <summary>
+    /// Opening a menu gave the view back to the character while the freecam was on (JeanSansTerre, 1.0.171), so the game
+    /// stayed frozen behind the normal camera. When the game puts the view back on the character, the freecam camera
+    /// is put back. Any other view target (a cutscene camera) is left alone.
+    /// </summary>
+    private void KeepViewTarget(GameThread gt)
+    {
+        if (_camActor == 0 || _camController == 0) return;
+        var target = CallPtr(gt, _camController, gt.Function("Controller", "GetViewTarget"));
+        if (target == 0 || target == _camActor || target != _player) return;
+        var cam = _camActor;
+        gt.Call(_camController, gt.Function("PlayerController", "SetViewTargetWithBlend"), (b, p) =>
+        {
+            BitConverter.TryWriteBytes(b.AsSpan(p("NewViewTarget").Offset), cam);
+            BitConverter.TryWriteBytes(b.AsSpan(p("BlendTime").Offset), 0f);
+        });
+        if (!_camViewLogged) { _camViewLogged = true; CamLog("the game took the view back (menu?): freecam camera set again"); }
     }
 
     private void MoveCamera(GameThread gt)
