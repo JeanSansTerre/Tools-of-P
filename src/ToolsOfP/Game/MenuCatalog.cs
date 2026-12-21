@@ -33,10 +33,10 @@ public static class MenuCatalog
         // Shop_Krat / Shop_Venigni (0-3) and with the NG+ round.
         new("Shops", "Polendina's Shop", "Polendina, Hotel Krat (ShopKeeper)", "Shop", "ShopKeeper", "Shop_Krat", 4),
         new("Shops", "Pulcinella's Shop", "Pulcinella, Hotel Krat (Venignishop)", "Shop", "Venignishop", "Shop_Venigni", 4),
-        new("Shops", "Elysion Boulevard Merchant", "Wandering merchant, Elysion Boulevard (CH02_ShopKeeper)", "Shop", "CH02_ShopKeeper"),
         // Same merchant as Elysion Boulevard (q_merchant_nst), second stock. JeanSansTerre: a shop by the Cerasani Alley Stargazer
         // that's gone after the Green Monster of the Swamp; best match, unconfirmed.
         new("Shops", "Cerasani Alley Merchant", "Wandering merchant by the Cerasani Alley Stargazer, gone later in the story (dummy_market)", "Shop", "dummy_market"),
+        new("Shops", "Elysion Boulevard Merchant", "Wandering merchant, Elysion Boulevard (CH02_ShopKeeper)", "Shop", "CH02_ShopKeeper"),
         new("Shops", "Malum District Merchant", "Black market, Malum District (CH05_ShopKeeper)", "Shop", "CH05_ShopKeeper"),
         new("Shops", "Test Subject 826's Shop", "Test Subject 826 (CH06_ShopKeeper)", "Shop", "CH06_ShopKeeper"),
         new("Shops", "Lorenzini Arcade Merchant", "Merchant, Lorenzini Arcade (CH07_ShopKeeper)", "Shop", "CH07_ShopKeeper"),

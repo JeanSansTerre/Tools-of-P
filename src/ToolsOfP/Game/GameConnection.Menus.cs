@@ -214,8 +214,40 @@ public sealed partial class GameConnection
         return ue.FindInstances("UIW_Main_C").LastOrDefault();
     }
 
-    /// <summary>Opens a game menu anywhere: (shop code into ULItemSystem, then) UIW_Main_C::RequestOpenWindow(row).</summary>
-    public void OpenMenu(MenuEntry menu, int tier = -1) => Enqueue(() =>
+    /// <summary>True when this save's P-Organ isn't unlocked yet (ULQuartzSystem::bUpgradeSystemEnable +0x88 is 0),
+    /// null when it can't be read. Activating it from the tool is permanent for the save (JeanSansTerre asks first).</summary>
+    public bool? POrganLocked()
+    {
+        try
+        {
+            var ue = _ue;
+            if (ue is null || _player == 0) return null;
+            var quartz = ue.FindInstances("LQuartzSystem").FirstOrDefault();
+            return quartz == 0 ? null : ue.R<byte>(quartz + 0x88) == 0;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>The Stargazer's "Activate P-Organ" option (LINK_UPGRADE_CORE_LEVEL): unlocks the next phase so Quartz can
+    /// be spent (JeanSansTerre: the P-Organ said "Phase 1 must be activated"). Keeps the P-Organ unlocked once it worked.</summary>
+    private bool ActivatePOrganPhase(GameThread gt, StringBuilder log)
+    {
+        var ue = _ue!;
+        var quartz = ue.FindInstances("LQuartzSystem").FirstOrDefault();
+        var upgrade = gt.Function("LQuartzSystem", "RequestUpgradeCoreLevel");
+        if (quartz == 0 || upgrade == 0) { log.AppendLine("RequestUpgradeCoreLevel: not found"); return false; }
+        var wasEnabled = ue.R<byte>(quartz + 0x88);
+        if (wasEnabled == 0) ue.W(quartz + 0x88, (byte)1);
+        var done = gt.Call(quartz, upgrade) is not null;
+        // Only a refused call puts the flag back (JeanSansTerre, Dec 20: the unlock stays once Quartz can be spent).
+        if (wasEnabled == 0 && !done) ue.W(quartz + 0x88, (byte)0);
+        log.AppendLine($"RequestUpgradeCoreLevel: {(done ? "ok" : gt.LastError)} (upgrade enabled was {wasEnabled})");
+        return done;
+    }
+
+    /// <summary>Opens a game menu anywhere: (shop code into ULItemSystem, then) UIW_Main_C::RequestOpenWindow(row).
+    /// activatePOrgan: the person agreed to unlock this save's P-Organ for good; done first for the P-Organ menus.</summary>
+    public void OpenMenu(MenuEntry menu, int tier = -1, bool activatePOrgan = false) => Enqueue(() =>
     {
         if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         var gt = Gt();
@@ -227,20 +259,15 @@ public sealed partial class GameConnection
         var log = new StringBuilder($"{menu.Group} / {menu.Name} / {menu.RowName} {menu.ShopCode}: main widget {main:X}\n");
         if (menu.RowName == "@CoreLevel")
         {
-            // Not a window: the Stargazer's "Activate P-Organ" option (LINK_UPGRADE_CORE_LEVEL) unlocks the next phase
-            // for Quartz (JeanSansTerre: the P-Organ said "Phase 1 must be activated" and had nowhere to spend it).
-            var quartz = ue.FindInstances("LQuartzSystem").FirstOrDefault();
-            var upgrade = gt.Function("LQuartzSystem", "RequestUpgradeCoreLevel");
-            if (quartz == 0 || upgrade == 0) { Message?.Invoke("Activate P-Organ Phase: the game's function wasn't found."); return; }
-            var wasEnabled = ue.R<byte>(quartz + 0x88);
-            if (wasEnabled == 0) ue.W(quartz + 0x88, (byte)1);
-            var done = gt.Call(quartz, upgrade) is not null;
-            // Spending Quartz keeps the P-Organ unlocked (JeanSansTerre, Dec 20: locking it again while its upgrades applied
-            // may have crashed a later warp). Only a refused call puts the flag back.
-            if (wasEnabled == 0 && !done) ue.W(quartz + 0x88, (byte)0);
-            log.AppendLine($"RequestUpgradeCoreLevel: {(done ? "ok" : gt.LastError)} (upgrade enabled was {wasEnabled})");
+            var done = ActivatePOrganPhase(gt, log);
             WriteMenuLog(log);
             Message?.Invoke(done ? "Asked the game to activate the next P-Organ phase." : "Activate P-Organ Phase failed: " + gt.LastError);
+            return;
+        }
+        if (activatePOrgan && menu.RowName is "Quartz" or "Quartz_Custom" && !ActivatePOrganPhase(gt, log))
+        {
+            WriteMenuLog(log);
+            Message?.Invoke("Couldn't activate the P-Organ: " + gt.LastError);
             return;
         }
         var row = MenuName(menu.RowName, false);

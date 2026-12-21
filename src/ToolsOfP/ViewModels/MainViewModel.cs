@@ -71,7 +71,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         LoadWarpsCommand = new RelayCommand(() => _game.LoadStargazers(), () => InGame);
         _game.MenusChanged += () => App.Current?.Dispatcher.BeginInvoke(RefreshMenus);
         ScanMenusCommand = new RelayCommand(() => { LastAction = "Reading the game's menus..."; _game.ScanMenus(); }, () => InGame);
-        OpenMenuCommand = new RelayCommand(() => { if (SelectedMenu is { } m) _game.OpenMenu(m, m.Tiers > 0 ? SelectedTier - 1 : -1); }, () => InGame && SelectedMenu is not null);
+        OpenMenuCommand = new RelayCommand(OpenSelectedMenu, () => InGame && SelectedMenu is not null);
         UnlockPOrganCommand = new RelayCommand(() => _game.UnlockPOrgan(), () => InGame);
         RefreshMenus();
         Ailments = new AilmentToggle[]
@@ -391,6 +391,28 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public RelayCommand ScanMenusCommand { get; }
     public RelayCommand OpenMenuCommand { get; }
+
+    /// <summary>The P-Organ menus on a save where it isn't unlocked yet: warn first that activating it is permanent
+    /// for this save (JeanSansTerre), then activate and open.</summary>
+    private async void OpenSelectedMenu()
+    {
+        if (SelectedMenu is not { } m) return;
+        var tier = m.Tiers > 0 ? SelectedTier - 1 : -1;
+        var activate = false;
+        if (m.RowName is "Quartz" or "Quartz_Custom" or "@CoreLevel")
+        {
+            var locked = await Task.Run(() => _game.POrganLocked());
+            if (locked == true)
+            {
+                var answer = System.Windows.MessageBox.Show(
+                    "The P-Organ isn't unlocked on this save yet.\n\nOpening it will activate the P-Organ permanently for this save. Continue?",
+                    "Tools of P", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
+                if (answer != System.Windows.MessageBoxResult.Yes) return;
+                activate = m.RowName != "@CoreLevel";
+            }
+        }
+        _game.OpenMenu(m, tier, activate);
+    }
     public RelayCommand UnlockPOrganCommand { get; }
     public bool IsTestBuild => Diag.Enabled;
     public System.Collections.ObjectModel.ObservableCollection<string> MenuGroups { get; } = new();
