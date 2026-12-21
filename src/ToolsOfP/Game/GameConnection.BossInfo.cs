@@ -139,6 +139,7 @@ public sealed partial class GameConnection
         // Only fire, electric and acid can be put on an enemy (weapons, grindstones, throwables); the other
         // ailments are only for the player's character (JeanSansTerre, as the wiki lists for bosses).
         var cur = new float[3];
+        var gaugeMax = new float[3];
         var active = new bool[3];
         var remainRatio = new float[3];
         var ue = _ue!;
@@ -170,12 +171,14 @@ public sealed partial class GameConnection
                 remainRatio[k] = Math.Max(remainRatio[k], Math.Clamp((float)remain / maxDur, 0, 1));
             }
         }
-        if (comp != 0) FindBuildup(comp, code, cur);
+        if (comp != 0) FindBuildup(comp, code, cur, gaugeMax);
 
         var result = new List<BossAilment>();
         for (var k = 0; k < 3; k++)
         {
-            var max = stats.GetValueOrDefault(AilmentResistStat[k]);
+            // The live gauge's full mark when the boss has one (it rises after each proc: Parade Master's decay
+            // went 186 -> 279 in JeanSansTerre's 1.0.178 log), else the resistance stat.
+            var max = gaugeMax[k] >= 1 ? (int)MathF.Round(gaugeMax[k]) : stats.GetValueOrDefault(AilmentResistStat[k]);
             if (max <= 0 && !active[k]) continue;
             result.Add(new BossAilment(k, AilmentLabels[k], active[k] ? max : Math.Clamp(cur[k], 0, max), max, active[k], remainRatio[k]));
         }
@@ -195,12 +198,12 @@ public sealed partial class GameConnection
     // (building up or running) in a TArray, as pointers or inline FLDurableAbnormal (0x2A8 each); its
     // FLBuildupInfo +0x248 holds the gauge. Test builds also log every value that changes in the component and
     // in the blocks its arrays point to, so the real place shows up after a few fire/electric/acid hits.
-    private const int DurableSize = 0x2A8, CompSize = 0x2D0;
+    private const int CompSize = 0x2D0;
     private readonly Dictionary<ulong, Dictionary<ulong, byte[]>> _abnormalBlocks = new();
     private int _diffLines;
     private readonly Dictionary<ulong, int> _diffCounts = new(); // a slot that keeps changing (a timer) is logged 3 times only
 
-    private void FindBuildup(ulong comp, string code, float[] cur)
+    private void FindBuildup(ulong comp, string code, float[] cur, float[] gaugeMax)
     {
         var ue = _ue!;
         var compBytes = new byte[CompSize];
@@ -217,9 +220,7 @@ public sealed partial class GameConnection
             {
                 // Pointer entries
                 var e = ue.P(ptr + (ulong)(i * 8));
-                if (e >= 0x10000 && (e & 7) == 0) TryBuildupEntry(e, cur, blocks, $"array +0x{off:X}[{i}]*");
-                // Inline FLDurableAbnormal entries
-                TryBuildupEntry(ptr + (ulong)(i * DurableSize), cur, null, null);
+                if (e >= 0x10000 && (e & 7) == 0) TryBuildupEntry(e, cur, gaugeMax, blocks, $"array +0x{off:X}[{i}]*");
             }
         }
         if (!Diag.Enabled || _diffLines > 1500) return;
@@ -245,7 +246,10 @@ public sealed partial class GameConnection
         }
     }
 
-    private void TryBuildupEntry(ulong e, float[] cur, List<(ulong, int, string)>? blocks, string? what)
+    // Found in JeanSansTerre's 1.0.178 log: ULAbnormalComponent+0xD0 is a TArray of FLDurableAbnormal pointers that holds
+    // Elemental_Debuff_Fire / _Electric / _Acid_Dot while they build up. ActiveBuildup (+0x248): MaxGauge +0x14,
+    // CurrentGauge +0x18 (fire 154 then sinking slowly, decay 236 of 279; both 0 again after a proc).
+    private void TryBuildupEntry(ulong e, float[] cur, float[] gaugeMax, List<(ulong, int, string)>? blocks, string? what)
     {
         var ue = _ue!;
         var name = NameOf(ue.R<ulong>(e + 0x10));
@@ -253,10 +257,9 @@ public sealed partial class GameConnection
         var k = AilmentOf(name);
         if (k < 0) return;
         blocks?.Add((e + 0x240, 0x60, $"{what} {name} buildup"));
-        float a = ue.R<float>(e + Abnormal_Buildup + Buildup_Max), b = ue.R<float>(e + Abnormal_Buildup + Buildup_Current);
-        // Whichever of the two gauge fields isn't the full mark is the current buildup.
-        var v = MathF.Min(float.IsFinite(a) ? a : 0, float.IsFinite(b) ? b : 0);
-        if (v > 0 && v < 1e6f) cur[k] = MathF.Max(cur[k], v);
+        float max = ue.R<float>(e + Abnormal_Buildup + Buildup_Max), now = ue.R<float>(e + Abnormal_Buildup + Buildup_Current);
+        if (float.IsFinite(max) && max > 0 && max < 1e6f) gaugeMax[k] = MathF.Max(gaugeMax[k], max);
+        if (float.IsFinite(now) && now > 0 && now < 1e6f) cur[k] = MathF.Max(cur[k], now);
     }
 
     /// <summary>The whole stat table of a character in one read: ELSecondStat -> Value.</summary>
