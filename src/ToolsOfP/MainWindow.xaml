@@ -502,6 +502,44 @@
                             <Button Content="25%" Command="{Binding BossHpCommand}" CommandParameter="25" Margin="0,0,6,4"/>
                             <Button Content="1 HP" Command="{Binding BossHpCommand}" CommandParameter="1" Margin="0,0,6,4"/>
                         </WrapPanel>
+
+                        <TextBlock Text="Boss overlay" Foreground="{StaticResource Accent}" Margin="0,12,0,6"/>
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Content="{Binding BossOverlayButtonText}" Command="{Binding ToggleBossOverlayCommand}" Margin="0,0,6,4"
+                                    ToolTip="A see-through window above the game with the nearest boss's info. Drag it to move it. Needs the game in borderless or windowed mode."/>
+                        </WrapPanel>
+                        <StackPanel DataContext="{Binding BossOverlay}">
+                            <WrapPanel Margin="0,0,0,6">
+                                <CheckBox Content="HP" IsChecked="{Binding ShowHp}" Margin="0,0,14,4"/>
+                                <CheckBox Content="Phase" IsChecked="{Binding ShowPhase}" Margin="0,0,14,4"
+                                          ToolTip="Counts the game's phase changes: a new move set, or the boss turning into its next form."/>
+                                <CheckBox Content="Stagger" IsChecked="{Binding ShowStagger}" Margin="0,0,14,4"
+                                          ToolTip="The gauge that opens the boss to a fatal attack when full."/>
+                                <CheckBox Content="Damage reduction" IsChecked="{Binding ShowReductions}" Margin="0,0,14,4"
+                                          ToolTip="How much the boss reduces each damage type, as the game stores it."/>
+                                <CheckBox Content="Ailment resistance" IsChecked="{Binding ShowResists}" Margin="0,0,14,4"
+                                          ToolTip="How hard each ailment is to build up on the boss, as the game stores it."/>
+                            </WrapPanel>
+                            <Grid Margin="0,0,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="90"/><ColumnDefinition Width="*" MaxWidth="260"/><ColumnDefinition Width="50"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Opacity" VerticalAlignment="Center" ToolTip="The whole overlay, text included."/>
+                                <Slider Grid.Column="1" Minimum="10" Maximum="100" Value="{Binding Opacity}" SmallChange="5" LargeChange="10" IsSnapToTickEnabled="True" TickFrequency="5" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Opacity, StringFormat={}{0}%}" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                            </Grid>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="90"/><ColumnDefinition Width="*" MaxWidth="260"/><ColumnDefinition Width="50"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Background" VerticalAlignment="Center" ToolTip="Only the dark backdrop behind the text."/>
+                                <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Background}" SmallChange="5" LargeChange="10" IsSnapToTickEnabled="True" TickFrequency="5" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Background, StringFormat={}{0}%}" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                            </Grid>
+                            <CheckBox Content="Click-through" IsChecked="{Binding ClickThrough}" Margin="0,0,0,4"
+                                      ToolTip="Clicks go through the overlay to the game. Turn it off to move the overlay."/>
+                            <CheckBox Content="Hide when no boss is near" IsChecked="{Binding HideWithoutBoss}" Margin="0,0,0,4"/>
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

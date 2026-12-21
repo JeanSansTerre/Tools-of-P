@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Bosses: boss overlay. A see-through window above the game shows the nearest boss's HP, phase, stagger gauge, damage reductions and ailment resistances. Each part can be turned off, and the window's opacity and backdrop have their own sliders. Drag it to move it; Click-through lets clicks reach the game. Needs the game in borderless or windowed mode. Hotkey: Boss overlay. Test builds write ToolsOfP-bossinfo.txt (every boss stat and phase change).
+
 - Freecam: the game is paused the plain way again and the tool shows the flying camera itself, so the controller code that kept turning the character with the left stick no longer runs while frozen.
 
 - Freecam: the character keeps its facing while frozen (it no longer follows the controller's rotation then, and gets its exact facing back when the game unfreezes). Going back to Normal puts the camera behind the character.

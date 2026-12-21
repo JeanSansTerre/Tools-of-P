@@ -17,6 +17,7 @@ public partial class MainWindow : Window
         _vm = new MainViewModel();
         DataContext = _vm;
         PreviewMouseDown += Window_PreviewMouseDown;
+        _vm.BossOverlay.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(BossOverlayViewModel.IsVisible)) SyncBossOverlay(); };
 
         var s = _vm.Settings;
         if (s.WindowLeft is { } l && s.WindowTop is { } t
@@ -143,6 +144,20 @@ public partial class MainWindow : Window
         return false;
     }
 
+    // ---------- Boss overlay (Bosses tab) ----------
+
+    private BossOverlayWindow? _overlay;
+
+    private void SyncBossOverlay()
+    {
+        if (_vm.BossOverlay.IsVisible)
+        {
+            _overlay ??= new BossOverlayWindow(_vm.BossOverlay, _vm.Settings);
+            _overlay.Show();
+        }
+        else _overlay?.Hide();
+    }
+
     // Own title bar buttons (WindowChrome).
     private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void Maximize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
@@ -156,6 +171,7 @@ public partial class MainWindow : Window
         _vm.Settings.WindowLeft = Left;
         _vm.Settings.WindowTop = Top;
         if (WindowState == WindowState.Normal) { _vm.Settings.WindowWidth = Width; _vm.Settings.WindowHeight = Height; }
+        _overlay?.Close();
         _vm.Dispose();
         base.OnClosing(e);
     }

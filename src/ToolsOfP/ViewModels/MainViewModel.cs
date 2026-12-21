@@ -59,6 +59,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         };
         PlayerHpCommand = new RelayCommand(() => _game.RefillHp(), () => InGame);
         BossHpCommand = new RelayCommand(p => _game.SetBossHpPercent(int.Parse((string)p!)), _ => InGame);
+        BossOverlay = new BossOverlayViewModel(Settings, _game);
+        BossOverlay.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(BossOverlayViewModel.IsOpen)) OnPropertyChanged(nameof(BossOverlayButtonText)); };
+        ToggleBossOverlayCommand = new RelayCommand(ToggleBossOverlay);
         RecordHotkeyCommand = new RelayCommand(p => StartRecording(p as HotkeyActionViewModel));
         ClearHotkeyCommand = new RelayCommand(p => ClearHotkey(p as HotkeyActionViewModel));
 
@@ -157,6 +160,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new("BossHp.50", "Boss HP: 50%", () => _game.SetBossHpPercent(50)),
             new("BossHp.25", "Boss HP: 25%", () => _game.SetBossHpPercent(25)),
             new("BossHp.1", "Boss HP: 1", () => _game.SetBossHpPercent(1)),
+            new("BossOverlay", "Boss overlay", ToggleBossOverlay),
         };
         foreach (var a in HotkeyActions)
             if (Settings.Hotkeys.TryGetValue(a.Id, out var b)) a.Binding = b;
@@ -527,6 +531,16 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand PlayerHpCommand { get; }
     public RelayCommand BossHpCommand { get; }
 
+    public BossOverlayViewModel BossOverlay { get; }
+    public RelayCommand ToggleBossOverlayCommand { get; }
+    public string BossOverlayButtonText => BossOverlay.IsOpen ? "Hide boss overlay" : "Show boss overlay";
+
+    private void ToggleBossOverlay()
+    {
+        BossOverlay.IsOpen = !BossOverlay.IsOpen;
+        LastAction = BossOverlay.IsOpen ? "Boss overlay on." : "Boss overlay off.";
+    }
+
     public bool BossesCantDie
     {
         get => _game.BossesCantDie;
@@ -586,6 +600,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             LevelText = "-";
             foreach (var r in Stats) { r.Value = -1; if (!r.Editing) r.Box = ""; }
             BossText = "No boss nearby";
+            BossOverlay.Update(Array.Empty<BossInfo>());
             return;
         }
         HpText = s.HpCheatFlag ? $"{s.Hp} / {s.HpMax}   (cheat flag on, cheat value {s.HpCheatValue})" : $"{s.Hp} / {s.HpMax}";
@@ -603,6 +618,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
         BossText = s.Bosses.Count == 0 ? "No boss nearby"
             : string.Join("\n", s.Bosses.Select(b => $"{b.Name}: {b.Hp} / {b.HpMax}"));
+        BossOverlay.Update(_game.BossInfos);
     }
 
     // ---------- Hotkeys ----------

@@ -188,6 +188,7 @@ public sealed partial class GameConnection : IDisposable
         ProcessId = 0; _noClipPlayer = 0;
         _player = 0;
         _bosses = new();
+        ResetBossInfo();
     }
 
     // ---------- Worker step ----------
@@ -315,8 +316,10 @@ public sealed partial class GameConnection : IDisposable
         if (ue is null || _player == 0)
         {
             Snapshot = new GameSnapshot(ue is not null, _status, _detail, false, 0, 0, 0, 0, 0, 0, false, Array.Empty<BossSnapshot>());
+            if (BossInfos.Count > 0) BossInfos = Array.Empty<BossInfo>();
             return;
         }
+        PublishBossInfo();
         var he = StatEntry(_player, Stat.Hp);
         var bosses = _bosses
             .Select(b => new BossSnapshot(b, BossName(b), StatValue(b, Stat.Hp), StatValue(b, Stat.HpMax)))
@@ -792,6 +795,7 @@ public sealed partial class GameConnection : IDisposable
         _frozen.Clear();
         _player = 0;
         _bosses = new();
+        ResetBossInfo();
     }
 
     private static Stat MaxOf(Stat s) => s switch

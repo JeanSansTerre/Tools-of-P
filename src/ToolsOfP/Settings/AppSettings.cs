@@ -47,6 +47,18 @@ public sealed class AppSettings
     public int FreecamSpeed { get; set; } = 5;
     /// <summary>Bosses can't die: refill a boss to full when it drops below this % of its max HP.</summary>
     public int BossRefillPercent { get; set; } = 10;
+    /// <summary>Boss overlay (Bosses tab): opacity of the whole window and of its backdrop, in %.</summary>
+    public int BossOverlayOpacity { get; set; } = 100;
+    public int BossOverlayBackground { get; set; } = 60;
+    public bool BossOverlayHp { get; set; } = true;
+    public bool BossOverlayPhase { get; set; } = true;
+    public bool BossOverlayStagger { get; set; } = true;
+    public bool BossOverlayReductions { get; set; } = true;
+    public bool BossOverlayResists { get; set; } = true;
+    public bool BossOverlayClickThrough { get; set; }
+    public bool BossOverlayHideWithoutBoss { get; set; }
+    public double? BossOverlayLeft { get; set; }
+    public double? BossOverlayTop { get; set; }
     public double? WindowLeft { get; set; }
     public double? WindowTop { get; set; }
     public double? WindowWidth { get; set; }
