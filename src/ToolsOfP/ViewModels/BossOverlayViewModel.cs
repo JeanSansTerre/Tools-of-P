@@ -21,6 +21,21 @@ public sealed class BossCard : ViewModelBase
     public string Reductions { get => _reductions; set => Set(ref _reductions, value); }
     public string Resists { get => _resists; set => Set(ref _resists, value); }
 
+    private IReadOnlyList<AilmentBar> _ailments = Array.Empty<AilmentBar>();
+    public IReadOnlyList<AilmentBar> Ailments
+    {
+        get => _ailments;
+        set
+        {
+            // Same bars as before: keep the list, so the window doesn't redraw it five times a second.
+            if (value.Count == _ailments.Count && value.Zip(_ailments).All(p => p.First.Equals(p.Second))) return;
+            _ailments = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasAilments));
+        }
+    }
+    public bool HasAilments => _ailments.Count > 0;
+
     public bool HasStagger => StaggerText.Length > 0;
     public bool HasReductions => Reductions.Length > 0;
     public bool HasResists => Resists.Length > 0;
@@ -33,12 +48,39 @@ public sealed class BossCard : ViewModelBase
         PhaseText = $"Phase {b.Phase}";
         StaggerText = b.StaggerMax > 0 ? $"{Math.Max(0, b.Stagger):N0} / {b.StaggerMax:N0}" : "";
         StaggerRatio = b.StaggerMax > 0 ? Math.Clamp((double)b.Stagger / b.StaggerMax, 0, 1) : 0;
-        Reductions = string.Join("   ", b.Reductions.Select(s => $"{s.Label} {s.Value}"));
+        // The game stores reductions x100: 1000 is the wiki's "Slash 10" (JeanSansTerre).
+        Reductions = string.Join("   ", b.Reductions.Select(s => $"{s.Label} {s.Value / 100.0:0.#}"));
         Resists = string.Join("   ", b.Resists.Select(s => $"{s.Label} {s.Value}"));
+        Ailments = b.Ailments.Select(a => new AilmentBar(a)).ToList();
         OnPropertyChanged(nameof(HasStagger));
         OnPropertyChanged(nameof(HasReductions));
         OnPropertyChanged(nameof(HasResists));
     }
+}
+
+/// <summary>One ailment bar: fills as the ailment builds up, procs when full; then shows the time left.</summary>
+public sealed record AilmentBar(string Label, double Ratio, string Text, Brush Fill)
+{
+    private static Brush B(uint argb) { var b = new SolidColorBrush(Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb)); b.Freeze(); return b; }
+    private static readonly Brush[] Fills =
+    {
+        B(0xFFD9682B), // Overheat
+        B(0xFF5AA9E6), // Electric Shock
+        B(0xFF7FA83A), // Decay
+        B(0xFF9B5FC0), // Corruption
+        B(0xFFC24F7A), // Disruption
+        B(0xFFB8A27A), // Break
+        B(0xFFD8C65A), // Shock
+        B(0xFF9FD8E8), // Freeze
+    };
+
+    public AilmentBar(BossAilment a) : this(a.Label,
+        a.Active ? a.RemainRatio : a.Max > 0 ? Math.Clamp(a.Current / a.Max, 0, 1) : 0,
+        a.Active ? "PROC" : a.Max > 0 ? $"{Math.Clamp(a.Current / a.Max, 0, 1) * 100:0}%" : "",
+        a.Index >= 0 && a.Index < Fills.Length ? Fills[a.Index] : Fills[5]) { }
+
+    public bool Equals(AilmentBar? o) => o is not null && o.Label == Label && Math.Abs(o.Ratio - Ratio) < 0.005 && o.Text == Text;
+    public override int GetHashCode() => Label.GetHashCode();
 }
 
 /// <summary>The boss overlay's settings (Bosses tab) and the bosses it shows.</summary>

@@ -516,9 +516,9 @@
                                 <CheckBox Content="Stagger" IsChecked="{Binding ShowStagger}" Margin="0,0,14,4"
                                           ToolTip="The gauge that opens the boss to a fatal attack when full."/>
                                 <CheckBox Content="Damage reduction" IsChecked="{Binding ShowReductions}" Margin="0,0,14,4"
-                                          ToolTip="How much the boss reduces each damage type, as the game stores it."/>
-                                <CheckBox Content="Ailment resistance" IsChecked="{Binding ShowResists}" Margin="0,0,14,4"
-                                          ToolTip="How hard each ailment is to build up on the boss, as the game stores it."/>
+                                          ToolTip="How much the boss reduces each damage type, as on the wiki."/>
+                                <CheckBox Content="Ailments" IsChecked="{Binding ShowResists}" Margin="0,0,14,4"
+                                          ToolTip="A bar for each ailment building up on the boss. It procs when the bar is full; the bar then shows the time left."/>
                             </WrapPanel>
                             <Grid Margin="0,0,0,4">
                                 <Grid.ColumnDefinitions>

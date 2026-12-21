@@ -6,10 +6,13 @@ namespace ToolsOfP.Game;
 /// <summary>One labelled number on the boss overlay (a damage reduction or an ailment resistance).</summary>
 public sealed record BossStatLine(string Label, int Value);
 
+/// <summary>One ailment building up on a boss: the bar fills until it procs (Active).</summary>
+public sealed record BossAilment(int Index, string Label, float Current, float Max, bool Active, float RemainRatio);
+
 /// <summary>What the boss overlay shows for one boss.</summary>
 public sealed record BossInfo(
     ulong Address, string Name, int Hp, int HpMax, int Phase, int Stagger, int StaggerMax,
-    IReadOnlyList<BossStatLine> Reductions, IReadOnlyList<BossStatLine> Resists);
+    IReadOnlyList<BossStatLine> Reductions, IReadOnlyList<BossStatLine> Resists, IReadOnlyList<BossAilment> Ailments);
 
 /// <summary>
 /// Boss overlay data (Bosses tab). Everything is read from memory except the English name, which comes once per
@@ -66,6 +69,7 @@ public sealed partial class GameConnection
     {
         _bossPhase.Clear();
         _swapPhase.Clear();
+        _bossAilments.Clear();
         BossInfos = Array.Empty<BossInfo>();
     }
 
@@ -100,9 +104,76 @@ public sealed partial class GameConnection
             list.Add((dist, new BossInfo(b, _bossNames.GetValueOrDefault(code) ?? code, hp, hpMax, phase,
                 stats.GetValueOrDefault(StatGroggy), stats.GetValueOrDefault(StatGroggyMax),
                 ReductionStats.Where(s => stats.ContainsKey(s.Stat)).Select(s => new BossStatLine(s.Label, stats[s.Stat])).ToList(),
-                BossResistStats.Where(s => stats.ContainsKey(s.Stat)).Select(s => new BossStatLine(s.Label, stats[s.Stat])).ToList())));
+                BossResistStats.Where(s => stats.ContainsKey(s.Stat)).Select(s => new BossStatLine(s.Label, stats[s.Stat])).ToList(),
+                BossAilments(b, code))));
         }
         BossInfos = list.OrderBy(x => x.Dist).Take(3).Select(x => x.Info).ToList();
+    }
+
+    // ---------- Ailment buildup ----------
+    // ULAbnormalComponent (Character+0x8C8) GetAppliedAbnormals -> TArray of FLDurableAbnormal pointers (as for No Ailments).
+    // FLDurableAbnormal: AbnormalName +0x10, RemainDuration +0x74, MaxDuration +0x78, ActiveBuildup FLBuildupInfo +0x248,
+    // ActiveGauge FLBuildupInfo +0x270 (MaxGauge +0x14, CurrentGauge +0x18 floats, Visible +0x1C).
+    private const int Abnormal_Remain = 0x74, Abnormal_MaxDuration = 0x78, Abnormal_Buildup = 0x248, Abnormal_Gauge = 0x270;
+    private const int Buildup_Max = 0x14, Buildup_Current = 0x18;
+    private static readonly string[] AilmentLabels = { "Overheat", "Electric Shock", "Decay", "Corruption", "Disruption", "Break", "Shock", "Freeze" };
+    private readonly Dictionary<ulong, (DateTime At, List<BossAilment> List)> _bossAilments = new();
+    private readonly HashSet<string> _bossAbnormalLogged = new(StringComparer.OrdinalIgnoreCase);
+
+    private List<BossAilment> BossAilments(ulong npc, string code)
+    {
+        var now = DateTime.UtcNow;
+        if (_bossAilments.TryGetValue(npc, out var c) && now - c.At < TimeSpan.FromMilliseconds(150)) return c.List;
+        var list = ReadBossAilments(npc, code);
+        _bossAilments[npc] = (now, list);
+        return list;
+    }
+
+    private List<BossAilment> ReadBossAilments(ulong npc, string code)
+    {
+        var result = new List<BossAilment>();
+        if (DateTime.UtcNow < _pauseUntil) return result;
+        var gt = Gt();
+        var ue = _ue!;
+        var comp = ue.P(npc + 0x8C8);
+        if (gt is null || comp == 0) return result;
+        if (_appliedFn == 0)
+        {
+            _appliedFn = gt.Function("LAbnormalComponent", "GetAppliedAbnormals");
+            _appliedRet = _appliedFn == 0 ? null : gt.Parameters(_appliedFn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        }
+        if (_appliedRet is null || _appliedRet.Size < 0x10) return result;
+        var r = gt.Call(comp, _appliedFn);
+        if (r is null) return result;
+        var arr = BitConverter.ToUInt64(r, _appliedRet.Offset);
+        var count = BitConverter.ToInt32(r, _appliedRet.Offset + 8);
+        for (var i = 0; arr != 0 && i < Math.Min(count, 64); i++)
+        {
+            var ab = ue.R<ulong>(arr + (ulong)(i * 8));
+            if (ab < 0x10000) continue;
+            var name = NameOf(ue.R<ulong>(ab + 0x10));
+            if (name.Length == 0 || name == "None" || name.StartsWith("<bad")) continue;
+            float bMax = ue.R<float>(ab + Abnormal_Buildup + Buildup_Max), bCur = ue.R<float>(ab + Abnormal_Buildup + Buildup_Current);
+            float gMax = ue.R<float>(ab + Abnormal_Gauge + Buildup_Max), gCur = ue.R<float>(ab + Abnormal_Gauge + Buildup_Current);
+            int remain = ue.R<int>(ab + Abnormal_Remain), maxDur = ue.R<int>(ab + Abnormal_MaxDuration);
+            if (Diag.Enabled && _bossAbnormalLogged.Add($"{code}/{name}/{(remain > 0 ? 1 : 0)}"))
+                BossLog($"{code}: abnormal {name} buildup {bCur}/{bMax} gauge {gCur}/{gMax} remain {remain}/{maxDur}");
+            if (name.StartsWith("Buff", StringComparison.OrdinalIgnoreCase) || name.Contains("Weapon", StringComparison.OrdinalIgnoreCase)) continue;
+            var k = Array.FindIndex(AilmentKeys, keys => keys.Any(key => name.Contains(key, StringComparison.OrdinalIgnoreCase)));
+            if (k < 0 || k >= AilmentLabels.Length) continue;
+            var (cur, max) = bMax > 0 ? (bCur, bMax) : (gCur, gMax);
+            if (!float.IsFinite(cur) || !float.IsFinite(max) || max <= 0 || max > 1e7f) { cur = 0; max = 0; }
+            // Procced: the ailment runs for its duration (the bar then shows the time left).
+            var active = remain > 0 && maxDur > 0 && (max <= 0 || cur >= max * 0.999f);
+            var remainRatio = maxDur > 0 ? Math.Clamp((float)remain / maxDur, 0, 1) : 0;
+            if (max <= 0 && !active) continue;
+            var existing = result.FindIndex(a => a.Index == k);
+            var entry = new BossAilment(k, AilmentLabels[k], cur, max, active, remainRatio);
+            if (existing < 0) result.Add(entry);
+            else if (active || (!result[existing].Active && cur / max > result[existing].Current / Math.Max(1, result[existing].Max))) result[existing] = entry;
+        }
+        result.Sort((a, b) => a.Index.CompareTo(b.Index));
+        return result;
     }
 
     /// <summary>The whole stat table of a character in one read: ELSecondStat -> Value.</summary>
