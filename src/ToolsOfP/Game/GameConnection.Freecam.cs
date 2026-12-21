@@ -13,9 +13,10 @@ public enum CameraMode { Normal, Free, Locked }
 /// makes it the view target (APlayerController::SetViewTargetWithBlend). The camera actor is moved from the
 /// controller's sticks and triggers (read with XInput by the tool, not by the game).
 ///
-/// Freezing: UGameplayStatics::SetGamePaused. A paused world skips the camera update unless the player controller
-/// has bShouldPerformFullTickWhenPaused, so that flag is set while frozen. Paused, the game also ignores the
-/// player's buttons, so nothing happens to the character. If the flag or the pause isn't available, the fallback is
+/// Freezing: UGameplayStatics::SetGamePaused. A paused world skips the camera update, so the screen shows the camera
+/// manager's cached view, which the tool writes directly. (Setting bShouldPerformFullTickWhenPaused instead let the
+/// game keep turning the character, JeanSansTerre 1.0.173; it's only used when the cache isn't found.) If the pause isn't
+/// available, the fallback is
 /// the slowest global time dilation (0.0001) with the character's move and look input ignored and the trigger
 /// attacks dropped (as with No Clip).
 /// Normal again: the view target goes back to the character and the camera actor is destroyed.
@@ -165,6 +166,7 @@ public sealed partial class GameConnection
         }
 
         _camActor = cam; _camPlayer = player; _camController = pc;
+        FindViewCache(pcm);
         (_camX, _camY, _camZ) = (loc[0], loc[1], loc[2]);
         (_camPitch, _camYaw) = (rot[0], rot[1]);
         MoveCamera(gt);
@@ -242,22 +244,19 @@ public sealed partial class GameConnection
         var ue = _ue!;
         var statics = StaticsCdo();
         var player = _player;
+        // Best: paused, with the controller's minimal paused tick. The view then comes from the camera manager's
+        // cached view, which the tool writes itself (WriteViewCache). The full paused tick (1.0.171-173) let the
+        // game's controller code keep turning the character with the left stick (JeanSansTerre).
+        if (_camCache.Count > 0 && Pause(gt, statics, player)) { _frozenBy = FreezeKind.Pause; LockInput(true); WriteViewCache(); return; }
+
         var (flag, mask) = BoolProperty(_camController, "bShouldPerformFullTickWhenPaused");
         CamLog($"full tick flag at 0x{flag:X} mask 0x{mask:X2}");
-        if (flag != 0 && mask != 0)
+        if (_camCache.Count == 0 && flag != 0 && mask != 0)
         {
             var was = ue.R<byte>(flag);
             _fullTickFlag = (flag, mask, (was & mask) != 0);
             _memory!.TryWrite(flag, (byte)(was | mask));
-            var fn = gt.Function("GameplayStatics", "SetGamePaused");
-            var okP = fn == 0 ? null : gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
-            var r = gt.Call(statics, fn, (b, p) =>
-            {
-                BitConverter.TryWriteBytes(b.AsSpan(p("WorldContextObject").Offset), player);
-                b[p("bPaused").Offset] = 1;
-            });
-            CamLog($"SetGamePaused: {(r is null ? gt.LastError : okP is null ? "?" : r[okP.Offset] != 0 ? "paused" : "refused")}");
-            if (r is not null && okP is not null && r[okP.Offset] != 0) { _frozenBy = FreezeKind.Pause; LockInput(true); return; }
+            if (Pause(gt, statics, player)) { _frozenBy = FreezeKind.Pause; LockInput(true); return; }
             RestoreFullTick();
         }
 
@@ -339,6 +338,74 @@ public sealed partial class GameConnection
             BitConverter.TryWriteBytes(b.AsSpan(o), pitch); BitConverter.TryWriteBytes(b.AsSpan(o + 4), yaw);
         });
 
+    private bool Pause(GameThread gt, ulong statics, ulong player)
+    {
+        var fn = gt.Function("GameplayStatics", "SetGamePaused");
+        var okP = fn == 0 ? null : gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        var r = gt.Call(statics, fn, (b, p) =>
+        {
+            BitConverter.TryWriteBytes(b.AsSpan(p("WorldContextObject").Offset), player);
+            b[p("bPaused").Offset] = 1;
+        });
+        CamLog($"SetGamePaused: {(r is null ? gt.LastError : okP is null ? "?" : r[okP.Offset] != 0 ? "paused" : "refused")}" +
+               (_fullTickFlag.Address != 0 ? " (full tick)" : " (minimal tick, view written by the tool)"));
+        return r is not null && okP is not null && r[okP.Offset] != 0;
+    }
+
+    /// <summary>A reflected property of a class or struct (with its parents): its offset and the FProperty.</summary>
+    private (int Offset, ulong Prop) Property(ulong structObj, string name)
+    {
+        var ue = _ue!;
+        for (var cls = structObj; cls != 0; cls = ue.P(cls + 0x40))
+            for (var p = ue.P(cls + 0x50); p != 0; p = ue.P(p + 0x20))
+                if (ue.FNameAt(p + 0x28) == name) return (ue.R<int>(p + 0x4C), p);
+        return (-1, 0);
+    }
+
+    /// <summary>The struct of an FStructProperty (+0x78), or 0.</summary>
+    private ulong StructOfProperty(ulong prop) =>
+        prop != 0 && _ue!.FNameAt(_ue.P(prop + 0x08)) == "StructProperty" ? _ue.P(prop + 0x78) : 0;
+
+    /// <summary>Addresses of the camera manager's cached view (CameraCachePrivate and LastFrameCameraCachePrivate,
+    /// FCameraCacheEntry.POV: FMinimalViewInfo Location, Rotation): what the screen shows while the game is paused.</summary>
+    private readonly List<(ulong Location, ulong Rotation)> _camCache = new();
+
+    private void FindViewCache(ulong pcm)
+    {
+        _camCache.Clear();
+        var ue = _ue!;
+        var sb = new StringBuilder("view cache:");
+        foreach (var name in new[] { "CameraCachePrivate", "LastFrameCameraCachePrivate" })
+        {
+            var (off, prop) = Property(ue.ClassOf(pcm), name);
+            var entry = StructOfProperty(prop);
+            var (povOff, povProp) = entry == 0 ? (-1, 0UL) : Property(entry, "POV");
+            var view = StructOfProperty(povProp);
+            var (locOff, _) = view == 0 ? (-1, 0UL) : Property(view, "Location");
+            var (rotOff, _) = view == 0 ? (-1, 0UL) : Property(view, "Rotation");
+            sb.Append($" {name} +0x{off:X} POV +0x{povOff:X} Location +0x{locOff:X} Rotation +0x{rotOff:X};");
+            if (off < 0 || povOff < 0 || locOff < 0 || rotOff < 0) continue;
+            var pov = pcm + (ulong)(off + povOff);
+            _camCache.Add((pov + (ulong)locOff, pov + (ulong)rotOff));
+        }
+        if (_camCache.Count > 0)
+        {
+            var (l, r) = _camCache[0];
+            sb.Append($" now {ue.R<float>(l):0} {ue.R<float>(l + 4):0} {ue.R<float>(l + 8):0} / {ue.R<float>(r):0.#} {ue.R<float>(r + 4):0.#}");
+        }
+        CamLog(sb.ToString());
+    }
+
+    private void WriteViewCache()
+    {
+        if (_frozenBy != FreezeKind.Pause || _fullTickFlag.Address != 0) return;
+        foreach (var (l, r) in _camCache)
+        {
+            _memory!.TryWrite(l, _camX); _memory.TryWrite(l + 4, _camY); _memory.TryWrite(l + 8, _camZ);
+            _memory.TryWrite(r, _camPitch); _memory.TryWrite(r + 4, _camYaw); _memory.TryWrite(r + 8, 0f);
+        }
+    }
+
     private void RestoreFullTick()
     {
         var (a, mask, was) = _fullTickFlag;
@@ -393,7 +460,7 @@ public sealed partial class GameConnection
         static float Dz(float v) => Math.Abs(v) < 0.15f ? 0 : (v - Math.Sign(v) * 0.15f) / 0.85f;
         float lx = Dz(pad.LX), ly = Dz(pad.LY), rx = Dz(pad.RX), ry = Dz(pad.RY);
         float up = (pad.RT > 0.1f ? pad.RT : 0) - (pad.LT > 0.1f ? pad.LT : 0);
-        if (lx == 0 && ly == 0 && rx == 0 && ry == 0 && up == 0) return;
+        if (lx == 0 && ly == 0 && rx == 0 && ry == 0 && up == 0) { WriteViewCache(); return; } // kept, in case the game writes it
 
         _camYaw += rx * LookSpeed * dt;
         _camPitch = Math.Clamp(_camPitch + ry * LookSpeed * dt, -89f, 89f);
@@ -405,7 +472,8 @@ public sealed partial class GameConnection
         _camX += (fx * ly + rxv * lx) * speed;
         _camY += (fy * ly + ryv * lx) * speed;
         _camZ += (fz * ly + up) * speed;
-        MoveCamera(gt);
+        WriteViewCache(); // what the paused screen shows
+        MoveCamera(gt);   // where Locked takes over
     }
 
     private long _camNextViewCheck;

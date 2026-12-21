@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Freecam: the game is paused the plain way again and the tool shows the flying camera itself, so the controller code that kept turning the character with the left stick no longer runs while frozen.
+
 - Freecam: the character keeps its facing while frozen (it no longer follows the controller's rotation then, and gets its exact facing back when the game unfreezes). Going back to Normal puts the camera behind the character.
 
 - Freecam: the character no longer turns with the sticks while the game is frozen (its input is off until the freecam unfreezes). Opening a menu no longer drops back to the normal camera behind a frozen game: the freecam camera is put back.
