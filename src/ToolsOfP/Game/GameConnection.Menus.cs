@@ -253,8 +253,9 @@ public sealed partial class GameConnection
             log.AppendLine($"active shop was {NameOf(ue.R<ulong>(items + ItemSystem_ActiveShop))}, now {menu.ShopCode}");
             ue.W(items + ItemSystem_ActiveShop, shop);
         }
-        if (menu.RowName == "Quartz")
+        if (menu.RowName is "Quartz" or "Quartz_Custom")
         {
+            var custom = menu.RowName == "Quartz_Custom";
             // ULQuartzSystem::bUpgradeSystemEnable +0x88 is the story unlock (content command E_ENABLE_QUARTZ_SYSTEM).
             // No edit mode here: only the Recalibrate window (UIW_Quartz_Custom_C) opens and closes it itself; in the
             // P-Organ window it held the upgrades back until a reload (JeanSansTerre's 1.0.146 script dump and 1.0.149 test).
@@ -263,7 +264,7 @@ public sealed partial class GameConnection
             // Not unlocked by the story yet: unlock it only while the window is open (JeanSansTerre: automatic, and the save's
             // own state comes back on close). A plain flag write, undone the same way.
             var unlocked = quartz != 0 && ue.R<byte>(quartz + 0x88) == 0 && _porganRestore is null && ue.W(quartz + 0x88, (byte)1);
-            if (quartz != 0 && _porganRestore is null) _porganRestore = new PorganRestore(quartz, main, DateTime.UtcNow, unlocked, QuartzState(quartz));
+            if (quartz != 0 && _porganRestore is null) _porganRestore = new PorganRestore(quartz, main, DateTime.UtcNow, unlocked, QuartzState(quartz), custom);
         }
         // Preview another stock (JeanSansTerre, Dec 20): set the shop's stage variable, then put it back once the window closes.
         if (tier >= 0 && menu.TierVariable.Length > 0 && _menuRestore is null)
@@ -373,7 +374,7 @@ public sealed partial class GameConnection
 
     private MenuRestore? _menuRestore;
 
-    private sealed record PorganRestore(ulong Quartz, ulong Main, DateTime Since, bool Unlocked, string State)
+    private sealed record PorganRestore(ulong Quartz, ulong Main, DateTime Since, bool Unlocked, string State, bool Custom = false)
     {
         public bool SeenOpen { get; set; }
     }
@@ -407,10 +408,20 @@ public sealed partial class GameConnection
                             var r = g is not null && close != 0 && g.Call(q.Quartz, close) is not null;
                             log.AppendLine($"CloseQuartzEffectEditMode: {r}, edit mode now {_ue!.R<byte>(q.Quartz + 0x218)}");
                         }
+                        // Recalibrate (JeanSansTerre, Dec 21): its changes must take effect right away like the P-Organ's. The
+                        // window's own script only opens/closes edit mode; nothing in it calls ULQuartzSystem::Apply,
+                        // which the game's own exit path probably does natively. Call it once the window is gone.
+                        if (q.Custom && q.SeenOpen && g is not null)
+                        {
+                            var apply = g.Function("LQuartzSystem", "Apply");
+                            log.AppendLine($"Recalibrate closed: state {QuartzState(q.Quartz)}, edit mode {_ue!.R<byte>(q.Quartz + 0x218)}");
+                            var r = apply != 0 && g.Call(q.Quartz, apply) is not null;
+                            log.AppendLine($"Apply: {(r ? "ok" : g.LastError)}, state now {QuartzState(q.Quartz)}");
+                        }
                         if (log.Length > 0) WriteMenuLog(log);
                     });
                 if (Diag.Enabled && !_quartzDumped) Enqueue(DumpQuartzScript);
-                try { if (Diag.Enabled) File.AppendAllText(Diag.File("ToolsOfP-menuopen.txt"), $"P-Organ closed: unlocked by tool {q.Unlocked}, changed {changed} ({q.State} -> {(same ? QuartzState(q.Quartz) : "?")}), ok {ok} (seen open {q.SeenOpen})\n"); } catch { }
+                try { if (Diag.Enabled) File.AppendAllText(Diag.File("ToolsOfP-menuopen.txt"), $"{(q.Custom ? "Recalibrate" : "P-Organ")} closed: unlocked by tool {q.Unlocked}, changed {changed} ({q.State} -> {(same ? QuartzState(q.Quartz) : "?")}), ok {ok} (seen open {q.SeenOpen})\n"); } catch { }
             }
         }
         if (_menuRestore is not { } m || now < m.NextCheck) return;
@@ -484,14 +495,14 @@ public sealed partial class GameConnection
         if (_quartzDumped) return;
         var ue = _ue!;
         var fns = new List<ulong>();
-        foreach (var name in new[] { "UIW_Quartz_C", "UIW_Quartz_Custom_C" })
+        foreach (var name in new[] { "UIW_Quartz_C", "UIW_Quartz_Custom_C", "UIW_Module_ResetOrgan_Custom_C" })
         {
             var cls = ue.Objects().FirstOrDefault(o => ue.ObjName(o) == name && ue.ObjName(ue.ClassOf(o)).EndsWith("GeneratedClass"));
             for (var f = cls == 0 ? 0 : ue.P(cls + 0x48); f != 0 && fns.Count < 400; f = ue.P(f + 0x28))
                 if (ue.ObjName(ue.ClassOf(f)) == "Function") fns.Add(f);
         }
         if (fns.Count == 0) return;
-        var file = WriteScriptReport(fns, "ToolsOfP-porgan-script.txt", 400, 1);
+        var file = WriteScriptReport(fns, "ToolsOfP-porgan-script2.txt", 400, 1);
         _quartzDumped = file is not null;
     }
 }
