@@ -404,7 +404,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             var locked = await Task.Run(() => _game.POrganLocked());
             if (locked == true)
             {
-                if (!await AskAsync("The P-Organ isn't unlocked on this save yet. Opening it will activate the P-Organ permanently for this save.", "Activate")) return;
+                if (!await AskAsync("The P-Organ isn't unlocked on this save yet. Opening it will activate the P-Organ permanently for this save. If you have no Quartz for the activation, the tool provides the one it costs.", "Activate")) return;
                 activate = true;
             }
         }

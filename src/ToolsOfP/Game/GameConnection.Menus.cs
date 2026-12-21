@@ -230,19 +230,72 @@ public sealed partial class GameConnection
 
     /// <summary>The Stargazer's "Activate P-Organ" option (LINK_UPGRADE_CORE_LEVEL): unlocks the next phase so Quartz can
     /// be spent (JeanSansTerre: the P-Organ said "Phase 1 must be activated"). Keeps the P-Organ unlocked once it worked.</summary>
-    private bool ActivatePOrganPhase(GameThread gt, StringBuilder log)
+    private bool ActivatePOrganPhase(GameThread gt, StringBuilder log, bool provideCost = false)
     {
         var ue = _ue!;
         var quartz = ue.FindInstances("LQuartzSystem").FirstOrDefault();
         var upgrade = gt.Function("LQuartzSystem", "RequestUpgradeCoreLevel");
         if (quartz == 0 || upgrade == 0) { log.AppendLine("RequestUpgradeCoreLevel: not found"); return false; }
+        var before = CoreLevel(gt, quartz);
+        log.AppendLine($"core level before: {before}");
+        // Activating costs a Quartz; without one the game silently refuses (JeanSansTerre, 1.0.168). Hand over the one it
+        // costs when there's none, so the save ends up as it was apart from the activation (JeanSansTerre's choice).
+        if (provideCost) ProvideActivationItem(gt, log);
         var wasEnabled = ue.R<byte>(quartz + 0x88);
         if (wasEnabled == 0) ue.W(quartz + 0x88, (byte)1);
         var done = gt.Call(quartz, upgrade) is not null;
+        Thread.Sleep(300);
+        var after = CoreLevel(gt, quartz);
+        // The call "works" even when the game refuses (no Quartz). Logged only: GetEnabledCoreLevel may not be the
+        // number activation raises, so it doesn't decide anything yet.
+        if (before >= 0 && after >= 0 && after <= before) log.AppendLine("core level didn't change");
         // Only a refused call puts the flag back (JeanSansTerre, Dec 20: the unlock stays once Quartz can be spent).
         if (wasEnabled == 0 && !done) ue.W(quartz + 0x88, (byte)0);
-        log.AppendLine($"RequestUpgradeCoreLevel: {(done ? "ok" : gt.LastError)} (upgrade enabled was {wasEnabled})");
+        log.AppendLine($"RequestUpgradeCoreLevel: {(done ? "ok" : gt.LastError)} (upgrade enabled was {wasEnabled}), core level now {after}");
         return done;
+    }
+
+    private static int CoreLevel(GameThread gt, ulong quartz)
+    {
+        var fn = gt.Function("LQuartzSystem", "GetEnabledCoreLevel");
+        var ret = fn == 0 ? null : gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        var r = ret is null ? null : gt.Call(quartz, fn);
+        return r is null ? -1 : BitConverter.ToInt32(r, ret!.Offset);
+    }
+
+    /// <summary>Gives one of the item the P-Organ activation costs (ULCommonConstantValues::GetQuartzSystemLevelUpItemCodeName,
+    /// else the Quartz item) when the player has none: ULItemSystem::CreateItem + ULPlayerInventory::AddItem, as the
+    /// Items tab does.</summary>
+    private void ProvideActivationItem(GameThread gt, StringBuilder log)
+    {
+        var ue = _ue!;
+        var consts = ue.FindInstancesIncludingDefaults("LCommonConstantValues").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
+        ulong NameFrom(string fnName)
+        {
+            var fn = gt.Function("LCommonConstantValues", fnName);
+            var ret = fn == 0 ? null : gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+            var r = consts == 0 || ret is null ? null : gt.Call(consts, fn);
+            return r is null ? 0 : BitConverter.ToUInt64(r, ret!.Offset);
+        }
+        var code = NameFrom("GetQuartzSystemLevelUpItemCodeName");
+        var quartzItem = NameFrom("GetQuartzItemCodeName");
+        log.AppendLine($"activation item {NameOf(code)}, quartz item {NameOf(quartzItem)}");
+        if ((uint)code == 0) code = quartzItem;
+        var system = ue.FindInstances("LItemSystem").FirstOrDefault();
+        var inventory = system == 0 ? 0 : ue.P(system + 0x180);   // ULItemSystem::PlayerInventory
+        var countFn = gt.Function("LPlayerInventory", "GetItemTotalCountByCodeName");
+        var countRet = countFn == 0 ? null : gt.Parameters(countFn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        var create = gt.Function("LItemSystem", "CreateItem");
+        var createRet = create == 0 ? null : gt.Parameters(create).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        var add = gt.Function("LPlayerInventory", "AddItem");
+        if ((uint)code == 0 || inventory == 0 || countRet is null || createRet is null || add == 0) { log.AppendLine("activation item: can't give (not found)"); return; }
+        var c = gt.Call(inventory, countFn, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("CodeName").Offset), code));
+        var have = c is null ? -1 : BitConverter.ToInt32(c, countRet.Offset);
+        if (have != 0) { log.AppendLine($"activation item: have {have}"); return; }
+        var r = gt.Call(system, create, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("CodeName").Offset), code));
+        var obj = r is null ? 0 : BitConverter.ToUInt64(r, createRet.Offset);
+        var ok = obj != 0 && gt.Call(inventory, add, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("Item").Offset), obj)) is not null;
+        log.AppendLine($"activation item: had none, gave 1: {ok}");
     }
 
     /// <summary>Opens a game menu anywhere: (shop code into ULItemSystem, then) UIW_Main_C::RequestOpenWindow(row).
@@ -266,7 +319,7 @@ public sealed partial class GameConnection
         }
         if (activatePOrgan && menu.RowName is "Quartz" or "Quartz_Custom")
         {
-            if (!ActivatePOrganPhase(gt, log))
+            if (!ActivatePOrganPhase(gt, log, provideCost: true))
             {
                 WriteMenuLog(log);
                 Message?.Invoke("Couldn't activate the P-Organ: " + gt.LastError);
