@@ -160,7 +160,9 @@ public sealed partial class GameConnection
                 BossLog($"{code}: abnormal {name} buildup {bCur}/{bMax} gauge {gCur}/{gMax} remain {remain}/{maxDur}");
             if (name.StartsWith("Buff", StringComparison.OrdinalIgnoreCase) || name.Contains("Weapon", StringComparison.OrdinalIgnoreCase)) continue;
             var k = Array.FindIndex(AilmentKeys, keys => keys.Any(key => name.Contains(key, StringComparison.OrdinalIgnoreCase)));
-            if (k < 0 || k >= AilmentLabels.Length) continue;
+            // Only fire, electric and acid can be put on an enemy (weapons, grindstones, throwables); the other
+            // ailments are only for the player's character (JeanSansTerre, as the wiki lists for bosses).
+            if (k is < 0 or > 2) continue;
             var (cur, max) = bMax > 0 ? (bCur, bMax) : (gCur, gMax);
             if (!float.IsFinite(cur) || !float.IsFinite(max) || max <= 0 || max > 1e7f) { cur = 0; max = 0; }
             // Procced: the ailment runs for its duration (the bar then shows the time left).
