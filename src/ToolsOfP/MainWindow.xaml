@@ -559,10 +559,10 @@
             <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="4"
                     Padding="16" MaxWidth="380" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <StackPanel>
-                    <TextBlock Text="{Binding AskText}" TextWrapping="Wrap" Margin="0,0,0,14"/>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="{Binding AskYesText}" Command="{Binding AskYesCommand}" MinWidth="80" Margin="0,0,8,0"/>
-                        <Button Content="Cancel" Command="{Binding AskNoCommand}" MinWidth="80" IsCancel="True"/>
+                    <TextBlock Text="{Binding AskText}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,14"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button Content="{Binding AskYesText}" Command="{Binding AskYesCommand}" MinWidth="90" Margin="4,0"/>
+                        <Button Content="Cancel" Command="{Binding AskNoCommand}" MinWidth="90" Margin="4,0" IsCancel="True"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
