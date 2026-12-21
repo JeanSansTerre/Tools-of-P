@@ -163,6 +163,8 @@ public sealed partial class GameConnection : IDisposable
         _noClipCommands = new();
         _getLocFn = _setLocFn = _traceFn = _sysLib = 0; _getLocRet = null;
         _noClipPlayer = _noClipMove = 0;
+        _camActor = _camPlayer = _camController = 0; _frozenBy = FreezeKind.None; _fullTickFlag = default; _staticsCdo = 0;
+        if (_cameraMode != 0) { _cameraMode = 0; CameraChanged?.Invoke(CameraMode.Normal); }
         _appliedFn = _takeOffFn = _takeOffIdFn = 0; _appliedRet = null;
         _patch = null;
         _patchTried = false;
@@ -245,6 +247,7 @@ public sealed partial class GameConnection : IDisposable
             try { cmd(); }
             catch (Exception ex) { Message?.Invoke("Failed: " + ex.Message); }
         }
+        StepFreecam();
 
         if (_player != 0)
         {
@@ -280,7 +283,7 @@ public sealed partial class GameConnection : IDisposable
             if (settled && now >= _nextCleanse && AilmentImmune.Any(a => a)) { _nextCleanse = now.AddMilliseconds(200); CleanseAilments(); }
             ApplyNoClip(NoClip && settled);
             ApplyStates(_superArmor, InfinitePoise && settled ? _player : 0, now);
-            if (settled) ApplyNoRoll(NoRoll || NoClip);
+            if (settled) ApplyNoRoll(NoRoll || NoClip || _frozenBy == FreezeKind.Dilation);
             if (NoRoll && settled && _cmdBlock is null) StopDodges(); // fallback when the command block couldn't be installed
         }
         else { _patch?.SetOneShotKill(false, 0); _patch?.SetKeep(0); }
@@ -899,7 +902,7 @@ public sealed partial class GameConnection : IDisposable
         if (_cmdBlock is null) return;
         var mgr = ue.P(_player + Offsets.Character_ActMgrComponent);
         // The block holds 3 names: while No Clip is on, the trigger actions (JeanSansTerre: triggers fly up/down instead).
-        var clip = NoClip && _noClipCommands.Count > 0;
+        var clip = (NoClip || _frozenBy == FreezeKind.Dilation) && _noClipCommands.Count > 0; // and a time-dilation freecam
         if (_cmdState == (on, mgr, clip)) return;
         _cmdBlock.Set(on && mgr != 0, mgr, clip ? _noClipCommands : _blockedCommands);
         _cmdState = (on, mgr, clip);
@@ -2635,6 +2638,7 @@ public sealed partial class GameConnection : IDisposable
         BossesCantDie = NoDamage = BossesNoDamage = NoDeath = false;
         InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = OneShotKill = NoAilments = false;
         AllNoDamage = AllNoDeath = DisableAi = NoRoll = NoClip = false;
+        ResetCamera(); // unfreezes the game and gives it its camera back
         Thread.Sleep(300); // the worker removes No Damage / No Death on its next steps
         _cts.Cancel();
         _thread.Join(1000);

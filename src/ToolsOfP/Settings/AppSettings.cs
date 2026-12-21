@@ -43,6 +43,8 @@ public sealed class AppSettings
     public int HpStep { get; set; } = 10;
     /// <summary>No Clip flying speed in m/s (JeanSansTerre wants it kept, in m/s). Builds 1.0.117-119 stored cm/s.</summary>
     public int NoClipSpeed { get; set; } = 10;
+    /// <summary>Freecam flying speed in m/s (JeanSansTerre: like No Clip, in m/s).</summary>
+    public int FreecamSpeed { get; set; } = 5;
     /// <summary>Bosses can't die: refill a boss to full when it drops below this % of its max HP.</summary>
     public int BossRefillPercent { get; set; } = 10;
     public double? WindowLeft { get; set; }

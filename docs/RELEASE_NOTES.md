@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Freecam: one button (and hotkey) cycles Normal, Free and Locked. Free freezes the game and flies the camera through walls (left stick moves, right stick looks, RT up, LT down); Locked leaves the camera where it is and the game runs again. Speed box in m/s with faster/slower hotkeys. Test builds write ToolsOfP-freecam.txt.
+
 - Warps: owned Stargazers use the same warp as unowned ones (the menu warp crashed after spending Quartz at the P-Organ).
 - Warps: the arrival lock is lifted through the controller the player has at that moment (a crash at "unlocking" after spending Quartz at the P-Organ). The warp log notes when the controller was replaced.
 - Items: Quartz is listed again (in Materials); it was taken for an unnamed item.

@@ -139,6 +139,29 @@ internal static class XInput
         return (l, r, sx, sy);
     }
 
+    /// <summary>Triggers (0..1) and both sticks (-1..1) of the first connected controller that is being used.</summary>
+    public static (float LT, float RT, float LX, float LY, float RX, float RY) Sticks()
+    {
+        if (_broken) return default;
+        (float, float, float, float, float, float) best = default;
+        float bestMag = -1;
+        for (uint i = 0; i < 4; i++)
+        {
+            try
+            {
+                var res = _use910 ? GetState910(i, out var s) : GetState14(i, out s);
+                if (res != 0) continue;
+                float lx = s.ThumbLX / 32767f, ly = s.ThumbLY / 32767f, rx = s.ThumbRX / 32767f, ry = s.ThumbRY / 32767f;
+                float lt = s.LeftTrigger / 255f, rt = s.RightTrigger / 255f;
+                var mag = lx * lx + ly * ly + rx * rx + ry * ry + lt + rt;
+                if (mag > bestMag) { bestMag = mag; best = (lt, rt, Math.Clamp(lx, -1, 1), Math.Clamp(ly, -1, 1), Math.Clamp(rx, -1, 1), Math.Clamp(ry, -1, 1)); }
+            }
+            catch (DllNotFoundException) when (!_use910) { _use910 = true; i--; }
+            catch { _broken = true; return default; }
+        }
+        return best;
+    }
+
     /// <summary>Buttons held on all connected Xbox-type controllers, OR-ed together.</summary>
     public static ushort HeldButtons()
     {

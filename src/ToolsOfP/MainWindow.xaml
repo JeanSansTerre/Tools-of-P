@@ -150,6 +150,22 @@
                             </Grid>
                         </StackPanel>
 
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <Button Content="{Binding FreecamText}" Command="{Binding FreecamCommand}" Width="130" VerticalAlignment="Center"
+                                    ToolTip="Each press goes to the next camera. Normal: the game's camera. Free: the game freezes and the camera flies through walls (left stick moves, right stick looks, right trigger up, left trigger down). Locked: the camera stays where you left it and the game runs again. The Freecam hotkey does the same."/>
+                            <TextBlock Text="Speed (m/s)" VerticalAlignment="Center" Margin="14,0,6,0"/>
+                            <Grid Width="80" Height="26">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                <TextBox Text="{Binding FreecamSpeed}" Grid.RowSpan="2" MaxLength="3"
+                                         Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
+                                         PreviewMouseWheel="FreecamSpeed_MouseWheel"
+                                         ToolTip="Freecam flying speed in metres per second. Kept between sessions. Arrows or mouse wheel (Shift for 10), or the Freecam faster/slower hotkeys."/>
+                                <RepeatButton Grid.Column="1" Content="▲" Click="FreecamSpeedUp" Style="{StaticResource SpinButton}"/>
+                                <RepeatButton Grid.Column="1" Grid.Row="1" Content="▼" Click="FreecamSpeedDown" Style="{StaticResource SpinButton}"/>
+                            </Grid>
+                        </StackPanel>
+
                         <TextBlock Text="No Ailments" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
                         <ItemsControl ItemsSource="{Binding Ailments}" Margin="0,0,0,10">
                             <ItemsControl.ItemsPanel>

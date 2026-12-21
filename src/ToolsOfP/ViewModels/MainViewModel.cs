@@ -29,6 +29,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         if (Settings.NoClipSpeed > 200) Settings.NoClipSpeed /= 100; // was cm/s
         _game.NoClipSpeed = Math.Clamp(Settings.NoClipSpeed, 1, 200) * 100;
+        _game.FreecamSpeed = Math.Clamp(Settings.FreecamSpeed, 1, 200) * 100;
+        _game.CameraChanged += _ => App.Current?.Dispatcher.BeginInvoke(() => OnPropertyChanged(nameof(FreecamText)));
+        FreecamCommand = new RelayCommand(() => _game.CycleCamera(), () => InGame);
         CheckUpdatesCommand = new RelayCommand(() => _ = CheckUpdatesAsync(userAsked: true), () => !_updating);
         InstallUpdateCommand = new RelayCommand(() => _ = InstallUpdateAsync(), () => _update is not null && !_updating);
         SaveTokenCommand = new RelayCommand(SaveToken);
@@ -139,6 +142,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new("NoClip.Down", "No Clip: sink", () => _game.NoClipMove(-1)),
             new("NoClip.Faster", "No Clip: faster", () => { NoClipSpeed += 1; LastAction = $"No Clip speed: {NoClipSpeed} m/s"; }),
             new("NoClip.Slower", "No Clip: slower", () => { NoClipSpeed -= 1; LastAction = $"No Clip speed: {NoClipSpeed} m/s"; }),
+            new("Freecam", "Freecam", () => _game.CycleCamera()),
+            new("Freecam.Faster", "Freecam: faster", () => { FreecamSpeed += 1; LastAction = $"Freecam speed: {FreecamSpeed} m/s"; }),
+            new("Freecam.Slower", "Freecam: slower", () => { FreecamSpeed -= 1; LastAction = $"Freecam speed: {FreecamSpeed} m/s"; }),
             new("Toggle.AllNoDeath", "All: No Death", () => AllNoDeath = !AllNoDeath),
             new("Toggle.AllNoDamage", "All: No Damage", () => AllNoDamage = !AllNoDamage),
             new("AddErgo", "Ergo up", () => _game.AddErgo(Settings.ErgoAmount)),
@@ -232,6 +238,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         NoDamage = NoDeath = BossesNoDamage = BossesCantDie = false;
         InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = NoAilments = false;
         OneShotKill = DisableAi = AllNoDeath = AllNoDamage = NoRoll = NoClip = false;
+        _game.ResetCamera();
         LastAction = "All cheats off.";
     }
 
@@ -264,6 +271,23 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         get => Settings.NoClipSpeed;
         set { Settings.NoClipSpeed = Math.Clamp(value, 1, 200); _game.NoClipSpeed = Settings.NoClipSpeed * 100; Settings.Save(); OnPropertyChanged(); }
+    }
+
+    /// <summary>Freecam button: cycles the game's camera, a frozen flying camera, and that camera locked in place.</summary>
+    public RelayCommand FreecamCommand { get; }
+
+    public string FreecamText => _game.Camera switch
+    {
+        CameraMode.Free => "Freecam: Free",
+        CameraMode.Locked => "Freecam: Locked",
+        _ => "Freecam: Normal",
+    };
+
+    /// <summary>Freecam flying speed in m/s, kept in the settings.</summary>
+    public int FreecamSpeed
+    {
+        get => Settings.FreecamSpeed;
+        set { Settings.FreecamSpeed = Math.Clamp(value, 1, 200); _game.FreecamSpeed = Settings.FreecamSpeed * 100; Settings.Save(); OnPropertyChanged(); }
     }
 
     /// <summary>One toggle per status ailment (JeanSansTerre).</summary>
