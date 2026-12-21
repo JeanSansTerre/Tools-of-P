@@ -163,7 +163,7 @@ public sealed partial class GameConnection : IDisposable
         _noClipCommands = new();
         _getLocFn = _setLocFn = _traceFn = _sysLib = 0; _getLocRet = null;
         _noClipPlayer = _noClipMove = 0;
-        _camActor = _camPlayer = _camController = 0; _frozenBy = FreezeKind.None; _fullTickFlag = default; _staticsCdo = 0;
+        _camActor = _camPlayer = _camController = 0; _frozenBy = FreezeKind.None; _fullTickFlag = default; _staticsCdo = 0; _camYawFlag = default; _camPlayerRot = _camControlRot = null;
         if (_cameraMode != 0) { _cameraMode = 0; CameraChanged?.Invoke(CameraMode.Normal); }
         _appliedFn = _takeOffFn = _takeOffIdFn = 0; _appliedRet = null;
         _patch = null;

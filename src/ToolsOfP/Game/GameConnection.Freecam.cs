@@ -201,7 +201,10 @@ public sealed partial class GameConnection
                     BitConverter.TryWriteBytes(b.AsSpan(p("BlendTime").Offset), 0f);
                 });
             if (_camActor != 0) gt.Call(_camActor, gt.Function("Actor", "K2_DestroyActor"));
-            CamLog("back to the game's camera");
+            // Camera behind the character again (JeanSansTerre): the controller faces where the character faces.
+            var rot = CallFloats(gt, _player, gt.Function("Actor", "K2_GetActorRotation"), 3);
+            if (rot is not null && _camController != 0) SetControlRotation(gt, _camController, -10f, rot[1]);
+            CamLog($"back to the game's camera, behind the character (yaw {Fmt(rot)})");
         }
         else if (_frozenBy != FreezeKind.None && gt is not null && _player != 0)
         {
@@ -285,11 +288,56 @@ public sealed partial class GameConnection
         byte v = on ? (byte)1 : (byte)0;
         gt.Call(pc, gt.Function("Controller", "SetIgnoreMoveInput"), (b, p) => b[p("bNewMoveInput").Offset] = v);
         gt.Call(pc, gt.Function("Controller", "SetIgnoreLookInput"), (b, p) => b[p("bNewLookInput").Offset] = v);
-        if (_camPlayer == _player && _player != 0)
-            gt.Call(_player, gt.Function("Actor", on ? "DisableInput" : "EnableInput"),
-                (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("PlayerController").Offset), pc));
-        CamLog(on ? "input locked" : "input unlocked");
+        if (_camPlayer != _player || _player == 0) return;
+        var player = _player;
+        gt.Call(player, gt.Function("Actor", on ? "DisableInput" : "EnableInput"),
+            (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("PlayerController").Offset), pc));
+        // The character still turned with the left stick behind a locked input (JeanSansTerre, 1.0.172): the game turns it
+        // from its own code. So the character stops following the controller's rotation while frozen
+        // (APawn::bUseControllerRotationYaw), and on unfreezing it and the controller get their rotation back.
+        if (on)
+        {
+            _camPlayerRot = CallFloats(gt, player, gt.Function("Actor", "K2_GetActorRotation"), 3);
+            _camControlRot = CallFloats(gt, pc, gt.Function("Controller", "GetControlRotation"), 3);
+            var (a, mask) = BoolProperty(player, "bUseControllerRotationYaw");
+            if (a != 0 && mask != 0)
+            {
+                var v0 = _ue!.R<byte>(a);
+                _camYawFlag = (a, mask, (v0 & mask) != 0);
+                _memory!.TryWrite(a, (byte)(v0 & ~mask));
+            }
+            CamLog($"input locked; character rotation {Fmt(_camPlayerRot)}, control rotation {Fmt(_camControlRot)}, controller-yaw flag 0x{a:X}/{mask:X2} was {_camYawFlag.Was}");
+        }
+        else
+        {
+            var (a, mask, was) = _camYawFlag;
+            if (a != 0) { var v0 = _ue!.R<byte>(a); _memory!.TryWrite(a, was ? (byte)(v0 | mask) : (byte)(v0 & ~mask)); }
+            _camYawFlag = default;
+            if (_camPlayerRot is { } r) SetRotation(gt, player, r);
+            if (_camControlRot is { } c) SetControlRotation(gt, pc, c[0], c[1]);
+            var now = CallFloats(gt, player, gt.Function("Actor", "K2_GetActorRotation"), 3);
+            CamLog($"input unlocked; character rotation back to {Fmt(_camPlayerRot)} (now {Fmt(now)})");
+            _camPlayerRot = _camControlRot = null;
+        }
     }
+
+    private float[]? _camPlayerRot, _camControlRot;
+    private (ulong Address, byte Mask, bool Was) _camYawFlag;
+
+    private static void SetRotation(GameThread gt, ulong actor, float[] r) =>
+        gt.Call(actor, gt.Function("Actor", "K2_SetActorRotation"), (b, p) =>
+        {
+            var o = p("NewRotation").Offset;
+            BitConverter.TryWriteBytes(b.AsSpan(o), r[0]); BitConverter.TryWriteBytes(b.AsSpan(o + 4), r[1]); BitConverter.TryWriteBytes(b.AsSpan(o + 8), r[2]);
+            b[p("bTeleportPhysics").Offset] = 1;
+        });
+
+    private static void SetControlRotation(GameThread gt, ulong controller, float pitch, float yaw) =>
+        gt.Call(controller, gt.Function("Controller", "SetControlRotation"), (b, p) =>
+        {
+            var o = p("NewRotation").Offset;
+            BitConverter.TryWriteBytes(b.AsSpan(o), pitch); BitConverter.TryWriteBytes(b.AsSpan(o + 4), yaw);
+        });
 
     private void RestoreFullTick()
     {
