@@ -264,11 +264,17 @@ public sealed partial class GameConnection
             Message?.Invoke(done ? "Asked the game to activate the next P-Organ phase." : "Activate P-Organ Phase failed: " + gt.LastError);
             return;
         }
-        if (activatePOrgan && menu.RowName is "Quartz" or "Quartz_Custom" && !ActivatePOrganPhase(gt, log))
+        if (activatePOrgan && menu.RowName is "Quartz" or "Quartz_Custom")
         {
-            WriteMenuLog(log);
-            Message?.Invoke("Couldn't activate the P-Organ: " + gt.LastError);
-            return;
+            if (!ActivatePOrganPhase(gt, log))
+            {
+                WriteMenuLog(log);
+                Message?.Invoke("Couldn't activate the P-Organ: " + gt.LastError);
+                return;
+            }
+            // Opening in the same breath showed a window that still wasn't activated (JeanSansTerre, 1.0.166): the phase
+            // only lands a few frames later. Give it time, like the separate Activate step had.
+            Thread.Sleep(1000);
         }
         var row = MenuName(menu.RowName, false);
         var shop = menu.ShopCode.Length == 0 ? 0 : MenuName(menu.ShopCode, true);

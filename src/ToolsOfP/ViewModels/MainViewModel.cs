@@ -399,16 +399,13 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         if (SelectedMenu is not { } m) return;
         var tier = m.Tiers > 0 ? SelectedTier - 1 : -1;
         var activate = false;
-        if (m.RowName is "Quartz" or "Quartz_Custom" or "@CoreLevel")
+        if (m.RowName is "Quartz" or "Quartz_Custom")
         {
             var locked = await Task.Run(() => _game.POrganLocked());
             if (locked == true)
             {
-                var answer = System.Windows.MessageBox.Show(
-                    "The P-Organ isn't unlocked on this save yet.\n\nOpening it will activate the P-Organ permanently for this save. Continue?",
-                    "Tools of P", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
-                if (answer != System.Windows.MessageBoxResult.Yes) return;
-                activate = m.RowName != "@CoreLevel";
+                if (!await AskAsync("The P-Organ isn't unlocked on this save yet. Opening it will activate the P-Organ permanently for this save.", "Activate")) return;
+                activate = true;
             }
         }
         _game.OpenMenu(m, tier, activate);
@@ -454,6 +451,35 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private int _selectedTier;
     public int SelectedTier { get => _selectedTier; set => Set(ref _selectedTier, value); }
     public bool HasTiers => SelectedMenu is { Tiers: > 0 };
+
+    // In-app confirmation (JeanSansTerre: no Windows message box, same style as the app). Shown over the window.
+    private TaskCompletionSource<bool>? _ask;
+    private string _askText = "", _askYes = "Yes";
+    public string AskText { get => _askText; private set => Set(ref _askText, value); }
+    public string AskYesText { get => _askYes; private set => Set(ref _askYes, value); }
+    private bool _isAsking;
+    public bool IsAsking { get => _isAsking; private set => Set(ref _isAsking, value); }
+    public RelayCommand AskYesCommand => _askYesCommand ??= new RelayCommand(() => EndAsk(true));
+    public RelayCommand AskNoCommand => _askNoCommand ??= new RelayCommand(() => EndAsk(false));
+    private RelayCommand? _askYesCommand, _askNoCommand;
+
+    private Task<bool> AskAsync(string text, string yes)
+    {
+        _ask?.TrySetResult(false);
+        _ask = new TaskCompletionSource<bool>();
+        AskText = text;
+        AskYesText = yes;
+        IsAsking = true;
+        return _ask.Task;
+    }
+
+    private void EndAsk(bool yes)
+    {
+        IsAsking = false;
+        var ask = _ask;
+        _ask = null;
+        ask?.TrySetResult(yes);
+    }
 
     private void RefreshMenus()
     {

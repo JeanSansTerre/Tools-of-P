@@ -11,7 +11,6 @@ public static class MenuCatalog
         // Hotel Krat NPCs: Sophia, Eugénie (BlackSmith), the P-Organ.
         new("Hotel Krat", "Level Up", "Sophia: Level up", "CharacterUpgrade", ""),
         new("Hotel Krat", "P-Organ", "P-Organ: Activate P-Organ", "Quartz", ""),
-        new("Hotel Krat", "Activate P-Organ Phase", "Stargazer: Activate P-Organ (spends Quartz, ULQuartzSystem::RequestUpgradeCoreLevel)", "@CoreLevel", ""),
         new("Hotel Krat", "Recalibrate P-Organ", "Pieta / golden tree: Recalibrate P-Organ", "Quartz_Custom", ""),
         new("Hotel Krat", "Weapon Upgrade", "Eugénie: Upgrade Weapon", "BladeReinforced", ""),
         new("Hotel Krat", "Crank", "Eugénie: Alter handle", "HandleCorrection", ""),
