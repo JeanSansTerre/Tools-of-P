@@ -55,6 +55,9 @@ public sealed class AppSettings
     public bool BossOverlayStagger { get; set; } = true;
     public bool BossOverlayReductions { get; set; } = true;
     public bool BossOverlayResists { get; set; } = true;
+    public bool BossOverlayOverheat { get; set; } = true;
+    public bool BossOverlayElectric { get; set; } = true;
+    public bool BossOverlayDecay { get; set; } = true;
     public bool BossOverlayClickThrough { get; set; }
     public bool BossOverlayHideWithoutBoss { get; set; }
     public double? BossOverlayLeft { get; set; }

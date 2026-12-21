@@ -71,7 +71,7 @@
 
                             <StackPanel Margin="0,4,0,0" Visibility="{Binding DataContext.ShowResists, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="Ailments" Foreground="{StaticResource Muted}" FontSize="11"/>
-                                <TextBlock Text="None building up" Foreground="{StaticResource Muted}" FontSize="11" FontStyle="Italic">
+                                <TextBlock Text="None" Foreground="{StaticResource Muted}" FontSize="11" FontStyle="Italic">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Style.Triggers>
@@ -85,7 +85,7 @@
                                         <DataTemplate>
                                             <DockPanel Margin="0,2,0,0">
                                                 <TextBlock DockPanel.Dock="Left" Text="{Binding Label}" FontSize="11" Width="96" VerticalAlignment="Center"/>
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Text}" FontSize="11" Width="38" TextAlignment="Right" VerticalAlignment="Center"/>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Text}" FontSize="11" Width="76" TextAlignment="Right" VerticalAlignment="Center"/>
                                                 <Grid VerticalAlignment="Center">
                                                     <Border Background="#80000000" Height="8" CornerRadius="2"/>
                                                     <Border Background="{Binding Fill}" Height="8" CornerRadius="2" RenderTransformOrigin="0,0.5">

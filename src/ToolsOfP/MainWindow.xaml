@@ -518,7 +518,12 @@
                                 <CheckBox Content="Damage reduction" IsChecked="{Binding ShowReductions}" Margin="0,0,14,4"
                                           ToolTip="How much the boss reduces each damage type, as on the wiki."/>
                                 <CheckBox Content="Ailments" IsChecked="{Binding ShowResists}" Margin="0,0,14,4"
-                                          ToolTip="A bar for each ailment building up on the boss. It procs when the bar is full; the bar then shows the time left."/>
+                                          ToolTip="A bar for each ailment on the boss: buildup / the boss's resistance. It procs when the bar is full; the bar then shows the time left."/>
+                            </WrapPanel>
+                            <WrapPanel Margin="20,0,0,6" IsEnabled="{Binding ShowResists}">
+                                <CheckBox Content="Overheat" IsChecked="{Binding ShowOverheat}" Margin="0,0,14,4"/>
+                                <CheckBox Content="Electric Shock" IsChecked="{Binding ShowElectric}" Margin="0,0,14,4"/>
+                                <CheckBox Content="Decay" IsChecked="{Binding ShowDecay}" Margin="0,0,14,4"/>
                             </WrapPanel>
                             <Grid Margin="0,0,0,4">
                                 <Grid.ColumnDefinitions>

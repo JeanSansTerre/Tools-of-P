@@ -70,6 +70,7 @@ public sealed partial class GameConnection
         _bossPhase.Clear();
         _swapPhase.Clear();
         _bossAilments.Clear();
+        _abnormalBlocks.Clear();
         BossInfos = Array.Empty<BossInfo>();
     }
 
@@ -105,7 +106,7 @@ public sealed partial class GameConnection
                 stats.GetValueOrDefault(StatGroggy), stats.GetValueOrDefault(StatGroggyMax),
                 ReductionStats.Where(s => stats.ContainsKey(s.Stat)).Select(s => new BossStatLine(s.Label, stats[s.Stat])).ToList(),
                 BossResistStats.Where(s => stats.ContainsKey(s.Stat)).Select(s => new BossStatLine(s.Label, stats[s.Stat])).ToList(),
-                BossAilments(b, code))));
+                BossAilments(b, code, stats))));
         }
         BossInfos = list.OrderBy(x => x.Dist).Take(3).Select(x => x.Info).ToList();
     }
@@ -120,62 +121,142 @@ public sealed partial class GameConnection
     private readonly Dictionary<ulong, (DateTime At, List<BossAilment> List)> _bossAilments = new();
     private readonly HashSet<string> _bossAbnormalLogged = new(StringComparer.OrdinalIgnoreCase);
 
-    private List<BossAilment> BossAilments(ulong npc, string code)
+    private List<BossAilment> BossAilments(ulong npc, string code, Dictionary<byte, int> stats)
     {
         var now = DateTime.UtcNow;
         if (_bossAilments.TryGetValue(npc, out var c) && now - c.At < TimeSpan.FromMilliseconds(150)) return c.List;
-        var list = ReadBossAilments(npc, code);
+        var list = ReadBossAilments(npc, code, stats);
         _bossAilments[npc] = (now, list);
         return list;
     }
 
-    private List<BossAilment> ReadBossAilments(ulong npc, string code)
+    /// <summary>Fire, electric and acid resistance stats: the buildup a boss takes before the ailment procs
+    /// (Parade Master's fire resistance 274 was the gauge of its Elemental_Debuff_Fire when it procced, JeanSansTerre's log).</summary>
+    private static readonly byte[] AilmentResistStat = { 122, 123, 124 };
+
+    private List<BossAilment> ReadBossAilments(ulong npc, string code, Dictionary<byte, int> stats)
     {
-        var result = new List<BossAilment>();
-        if (DateTime.UtcNow < _pauseUntil) return result;
-        var gt = Gt();
+        // Only fire, electric and acid can be put on an enemy (weapons, grindstones, throwables); the other
+        // ailments are only for the player's character (JeanSansTerre, as the wiki lists for bosses).
+        var cur = new float[3];
+        var active = new bool[3];
+        var remainRatio = new float[3];
         var ue = _ue!;
         var comp = ue.P(npc + 0x8C8);
-        if (gt is null || comp == 0) return result;
-        if (_appliedFn == 0)
+        var gt = DateTime.UtcNow < _pauseUntil ? null : Gt();
+        if (gt is not null && comp != 0)
         {
-            _appliedFn = gt.Function("LAbnormalComponent", "GetAppliedAbnormals");
-            _appliedRet = _appliedFn == 0 ? null : gt.Parameters(_appliedFn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+            if (_appliedFn == 0)
+            {
+                _appliedFn = gt.Function("LAbnormalComponent", "GetAppliedAbnormals");
+                _appliedRet = _appliedFn == 0 ? null : gt.Parameters(_appliedFn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+            }
+            var r = _appliedRet is { Size: >= 0x10 } ? gt.Call(comp, _appliedFn) : null;
+            var arr = r is null ? 0 : BitConverter.ToUInt64(r, _appliedRet!.Offset);
+            var count = r is null ? 0 : BitConverter.ToInt32(r, _appliedRet!.Offset + 8);
+            for (var i = 0; arr != 0 && i < Math.Min(count, 64); i++)
+            {
+                var ab = ue.R<ulong>(arr + (ulong)(i * 8));
+                if (ab < 0x10000) continue;
+                var name = NameOf(ue.R<ulong>(ab + 0x10));
+                if (name.Length == 0 || name == "None" || name.StartsWith("<bad")) continue;
+                float b14 = ue.R<float>(ab + Abnormal_Buildup + Buildup_Max), b18 = ue.R<float>(ab + Abnormal_Buildup + Buildup_Current);
+                int remain = ue.R<int>(ab + Abnormal_Remain), maxDur = ue.R<int>(ab + Abnormal_MaxDuration);
+                if (Diag.Enabled && _bossAbnormalLogged.Add($"{code}/{name}/{(remain > 0 ? 1 : 0)}"))
+                    BossLog($"{code}: abnormal {name} buildup +14 {b14} +18 {b18} remain {remain}/{maxDur}");
+                var k = AilmentOf(name);
+                if (k < 0 || remain <= 0 || maxDur <= 0) continue;
+                active[k] = true;
+                remainRatio[k] = Math.Max(remainRatio[k], Math.Clamp((float)remain / maxDur, 0, 1));
+            }
         }
-        if (_appliedRet is null || _appliedRet.Size < 0x10) return result;
-        var r = gt.Call(comp, _appliedFn);
-        if (r is null) return result;
-        var arr = BitConverter.ToUInt64(r, _appliedRet.Offset);
-        var count = BitConverter.ToInt32(r, _appliedRet.Offset + 8);
-        for (var i = 0; arr != 0 && i < Math.Min(count, 64); i++)
+        if (comp != 0) FindBuildup(comp, code, cur);
+
+        var result = new List<BossAilment>();
+        for (var k = 0; k < 3; k++)
         {
-            var ab = ue.R<ulong>(arr + (ulong)(i * 8));
-            if (ab < 0x10000) continue;
-            var name = NameOf(ue.R<ulong>(ab + 0x10));
-            if (name.Length == 0 || name == "None" || name.StartsWith("<bad")) continue;
-            float bMax = ue.R<float>(ab + Abnormal_Buildup + Buildup_Max), bCur = ue.R<float>(ab + Abnormal_Buildup + Buildup_Current);
-            float gMax = ue.R<float>(ab + Abnormal_Gauge + Buildup_Max), gCur = ue.R<float>(ab + Abnormal_Gauge + Buildup_Current);
-            int remain = ue.R<int>(ab + Abnormal_Remain), maxDur = ue.R<int>(ab + Abnormal_MaxDuration);
-            if (Diag.Enabled && _bossAbnormalLogged.Add($"{code}/{name}/{(remain > 0 ? 1 : 0)}"))
-                BossLog($"{code}: abnormal {name} buildup {bCur}/{bMax} gauge {gCur}/{gMax} remain {remain}/{maxDur}");
-            if (name.StartsWith("Buff", StringComparison.OrdinalIgnoreCase) || name.Contains("Weapon", StringComparison.OrdinalIgnoreCase)) continue;
-            var k = Array.FindIndex(AilmentKeys, keys => keys.Any(key => name.Contains(key, StringComparison.OrdinalIgnoreCase)));
-            // Only fire, electric and acid can be put on an enemy (weapons, grindstones, throwables); the other
-            // ailments are only for the player's character (JeanSansTerre, as the wiki lists for bosses).
-            if (k is < 0 or > 2) continue;
-            var (cur, max) = bMax > 0 ? (bCur, bMax) : (gCur, gMax);
-            if (!float.IsFinite(cur) || !float.IsFinite(max) || max <= 0 || max > 1e7f) { cur = 0; max = 0; }
-            // Procced: the ailment runs for its duration (the bar then shows the time left).
-            var active = remain > 0 && maxDur > 0 && (max <= 0 || cur >= max * 0.999f);
-            var remainRatio = maxDur > 0 ? Math.Clamp((float)remain / maxDur, 0, 1) : 0;
-            if (max <= 0 && !active) continue;
-            var existing = result.FindIndex(a => a.Index == k);
-            var entry = new BossAilment(k, AilmentLabels[k], cur, max, active, remainRatio);
-            if (existing < 0) result.Add(entry);
-            else if (active || (!result[existing].Active && cur / max > result[existing].Current / Math.Max(1, result[existing].Max))) result[existing] = entry;
+            var max = stats.GetValueOrDefault(AilmentResistStat[k]);
+            if (max <= 0 && !active[k]) continue;
+            result.Add(new BossAilment(k, AilmentLabels[k], active[k] ? max : Math.Clamp(cur[k], 0, max), max, active[k], remainRatio[k]));
         }
-        result.Sort((a, b) => a.Index.CompareTo(b.Index));
         return result;
+    }
+
+    private static int AilmentOf(string name)
+    {
+        if (name.StartsWith("Buff", StringComparison.OrdinalIgnoreCase) || name.Contains("Weapon", StringComparison.OrdinalIgnoreCase)) return -1;
+        var k = Array.FindIndex(AilmentKeys, keys => keys.Any(key => name.Contains(key, StringComparison.OrdinalIgnoreCase)));
+        return k is >= 0 and <= 2 ? k : -1;
+    }
+
+    // ---------- Finding the buildup before the proc ----------
+    // The applied list only holds an ailment once it procs. Its buildup before that is kept in the component's
+    // native data, which the header dump doesn't describe. Guess: the component keeps every abnormal it knows
+    // (building up or running) in a TArray, as pointers or inline FLDurableAbnormal (0x2A8 each); its
+    // FLBuildupInfo +0x248 holds the gauge. Test builds also log every value that changes in the component and
+    // in the blocks its arrays point to, so the real place shows up after a few fire/electric/acid hits.
+    private const int DurableSize = 0x2A8, CompSize = 0x2D0;
+    private readonly Dictionary<ulong, Dictionary<ulong, byte[]>> _abnormalBlocks = new();
+    private int _diffLines;
+    private readonly Dictionary<ulong, int> _diffCounts = new(); // a slot that keeps changing (a timer) is logged 3 times only
+
+    private void FindBuildup(ulong comp, string code, float[] cur)
+    {
+        var ue = _ue!;
+        var compBytes = new byte[CompSize];
+        if (!_memory!.Read(comp, compBytes)) return;
+        var blocks = new List<(ulong Address, int Size, string What)> { (comp, CompSize, "component") };
+        for (var off = 0xC8; off + 16 <= CompSize; off += 8)
+        {
+            var ptr = BitConverter.ToUInt64(compBytes, off);
+            var num = BitConverter.ToInt32(compBytes, off + 8);
+            var max = BitConverter.ToInt32(compBytes, off + 12);
+            if (ptr < 0x10000 || (ptr & 7) != 0 || num <= 0 || num > 64 || max < num || max > 1024) continue;
+            blocks.Add((ptr, Math.Min(num * 0x40, 0x800), $"array +0x{off:X} ({num})"));
+            for (var i = 0; i < num; i++)
+            {
+                // Pointer entries
+                var e = ue.P(ptr + (ulong)(i * 8));
+                if (e >= 0x10000 && (e & 7) == 0) TryBuildupEntry(e, cur, blocks, $"array +0x{off:X}[{i}]*");
+                // Inline FLDurableAbnormal entries
+                TryBuildupEntry(ptr + (ulong)(i * DurableSize), cur, null, null);
+            }
+        }
+        if (!Diag.Enabled || _diffLines > 1500) return;
+        if (!_abnormalBlocks.TryGetValue(comp, out var prev)) _abnormalBlocks[comp] = prev = new();
+        foreach (var (address, size, what) in blocks)
+        {
+            var now = new byte[size];
+            if (!_memory.Read(address, now)) continue;
+            if (prev.TryGetValue(address, out var old) && old.Length == size)
+            {
+                for (var o = 0; o + 4 <= size; o += 4)
+                {
+                    var a = BitConverter.ToInt32(old, o); var b = BitConverter.ToInt32(now, o);
+                    if (a == b) continue;
+                    var slot = address + (ulong)o;
+                    _diffCounts[slot] = _diffCounts.GetValueOrDefault(slot) + 1;
+                    if (_diffCounts[slot] > 3) continue;
+                    BossLog($"{code}: {what} +0x{o:X}: {a} -> {b} (float {BitConverter.ToSingle(old, o):0.##} -> {BitConverter.ToSingle(now, o):0.##})");
+                    if (++_diffLines > 1500) { BossLog("(change log full)"); return; }
+                }
+            }
+            prev[address] = now;
+        }
+    }
+
+    private void TryBuildupEntry(ulong e, float[] cur, List<(ulong, int, string)>? blocks, string? what)
+    {
+        var ue = _ue!;
+        var name = NameOf(ue.R<ulong>(e + 0x10));
+        if (name.Length == 0 || name == "None" || name.StartsWith("<bad") || !name.Contains("Debuff", StringComparison.OrdinalIgnoreCase)) return;
+        var k = AilmentOf(name);
+        if (k < 0) return;
+        blocks?.Add((e + 0x240, 0x60, $"{what} {name} buildup"));
+        float a = ue.R<float>(e + Abnormal_Buildup + Buildup_Max), b = ue.R<float>(e + Abnormal_Buildup + Buildup_Current);
+        // Whichever of the two gauge fields isn't the full mark is the current buildup.
+        var v = MathF.Min(float.IsFinite(a) ? a : 0, float.IsFinite(b) ? b : 0);
+        if (v > 0 && v < 1e6f) cur[k] = MathF.Max(cur[k], v);
     }
 
     /// <summary>The whole stat table of a character in one read: ELSecondStat -> Value.</summary>

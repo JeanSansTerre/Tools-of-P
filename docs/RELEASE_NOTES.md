@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Boss overlay: each ailment bar (Overheat, Electric Shock, Decay) has its own checkbox. The bars always show, with the buildup and the boss's resistance as numbers (for example 0 / 274: the boss procs at 274). The boss's name and the phase change were confirmed on Parade Master. The buildup before a proc isn't found yet; test builds log the ailment data that changes to ToolsOfP-bossinfo.txt.
+
 - Boss overlay: damage reductions read like the wiki (Slash 10, not 1000). Ailment numbers are replaced by one bar per ailment building up on the boss (Overheat, Electric Shock and Decay, the only ones a boss can get): it procs when the bar is full, then the bar shows the time left. Test builds log each ailment's gauge to ToolsOfP-bossinfo.txt.
 
 - Bosses: boss overlay. A see-through window above the game shows the nearest boss's HP, phase, stagger gauge, damage reductions and ailment resistances. Each part can be turned off, and the window's opacity and backdrop have their own sliders. Drag it to move it; Click-through lets clicks reach the game. Needs the game in borderless or windowed mode. Hotkey: Boss overlay. Test builds write ToolsOfP-bossinfo.txt (every boss stat and phase change).
