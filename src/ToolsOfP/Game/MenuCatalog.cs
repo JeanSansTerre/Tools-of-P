@@ -20,7 +20,6 @@ public static class MenuCatalog
 
         new("Legion Arm", "Switch Legion Arm", "Stargazer / Woodpecker: Switch Legion Arm", "SlaveArmEquipment", ""),
         new("Legion Arm", "Modify Legion Arm", "Woodpecker: Modify Legion Arm", "SlaveArmReinforce", ""),
-        new("Legion Arm", "Reset Legion Arm", "Pieta / golden tree: Reset Legion Arm", "SlaveArmReinforce_Reset", ""),
         new("Legion Arm", "Craft Legion Arm", "Woodpecker: Craft Legion Arm (special shop legion_arms_shop)", "ExchangeShop", "legion_arms_shop"),
 
         new("Stargazer", "Teleport", "Stargazer: Teleport to another Stargazer", "Teleport", ""),

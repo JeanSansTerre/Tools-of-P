@@ -402,21 +402,14 @@ public sealed partial class GameConnection
                     {
                         var g = Gt();
                         var log = new StringBuilder();
-                        if (_ue!.R<byte>(q.Quartz + 0x218) != 0)
+                        // Recalibrate opens and closes edit mode itself, and its save popup calls ULQuartzSystem::Apply
+                        // (UIW_Module_ResetOrgan_Custom_C.CheckSave, JeanSansTerre's 1.0.159 dump): leave it alone. An extra
+                        // Apply after closing made the game say "no changes have been made" (JeanSansTerre).
+                        if (!q.Custom && _ue!.R<byte>(q.Quartz + 0x218) != 0)
                         {
                             var close = g?.Function("LQuartzSystem", "CloseQuartzEffectEditMode") ?? 0;
                             var r = g is not null && close != 0 && g.Call(q.Quartz, close) is not null;
                             log.AppendLine($"CloseQuartzEffectEditMode: {r}, edit mode now {_ue!.R<byte>(q.Quartz + 0x218)}");
-                        }
-                        // Recalibrate (JeanSansTerre, Dec 21): its changes must take effect right away like the P-Organ's. The
-                        // window's own script only opens/closes edit mode; nothing in it calls ULQuartzSystem::Apply,
-                        // which the game's own exit path probably does natively. Call it once the window is gone.
-                        if (q.Custom && q.SeenOpen && g is not null)
-                        {
-                            var apply = g.Function("LQuartzSystem", "Apply");
-                            log.AppendLine($"Recalibrate closed: state {QuartzState(q.Quartz)}, edit mode {_ue!.R<byte>(q.Quartz + 0x218)}");
-                            var r = apply != 0 && g.Call(q.Quartz, apply) is not null;
-                            log.AppendLine($"Apply: {(r ? "ok" : g.LastError)}, state now {QuartzState(q.Quartz)}");
                         }
                         if (log.Length > 0) WriteMenuLog(log);
                     });
