@@ -59,7 +59,8 @@ public sealed class AppSettings
     public bool BossOverlayElectric { get; set; } = true;
     public bool BossOverlayDecay { get; set; } = true;
     public bool BossOverlayClickThrough { get; set; }
-    public bool BossOverlayHideWithoutBoss { get; set; }
+    /// <summary>The Bosses tab's overlay button, kept between sessions (JeanSansTerre).</summary>
+    public bool BossOverlayOn { get; set; }
     public double? BossOverlayLeft { get; set; }
     public double? BossOverlayTop { get; set; }
     public double? WindowLeft { get; set; }

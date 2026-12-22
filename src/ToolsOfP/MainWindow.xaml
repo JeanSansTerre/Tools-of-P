@@ -523,7 +523,7 @@
                         <TextBlock Text="Boss overlay" Foreground="{StaticResource Accent}" Margin="0,12,0,6"/>
                         <WrapPanel Margin="0,0,0,8">
                             <Button Content="{Binding BossOverlayButtonText}" Command="{Binding ToggleBossOverlayCommand}" Margin="0,0,6,4"
-                                    ToolTip="A see-through window above the game with the nearest boss's info. Drag it to move it. Needs the game in borderless or windowed mode."/>
+                                    ToolTip="A see-through window above the game with the nearest boss's info, shown only while a boss is near. Drag it to move it. Needs the game in borderless or windowed mode."/>
                         </WrapPanel>
                         <StackPanel DataContext="{Binding BossOverlay}">
                             <WrapPanel Margin="0,0,0,6">
@@ -560,7 +560,6 @@
                             </Grid>
                             <CheckBox Content="Click-through" IsChecked="{Binding ClickThrough}" Margin="0,0,0,4"
                                       ToolTip="Clicks go through the overlay to the game. Turn it off to move the overlay."/>
-                            <CheckBox Content="Hide when no boss is near" IsChecked="{Binding HideWithoutBoss}" Margin="0,0,0,4"/>
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>

@@ -90,7 +90,7 @@ public sealed class BossOverlayViewModel : ViewModelBase
     private readonly GameConnection _game;
     private bool _isOpen, _hasBoss;
 
-    public BossOverlayViewModel(AppSettings settings, GameConnection game) { _s = settings; _game = game; }
+    public BossOverlayViewModel(AppSettings settings, GameConnection game) { _s = settings; _game = game; _isOpen = settings.BossOverlayOn; game.BossInfoWanted = _isOpen; }
 
     public ObservableCollection<BossCard> Cards { get; } = new();
 
@@ -98,13 +98,13 @@ public sealed class BossOverlayViewModel : ViewModelBase
     public bool IsOpen
     {
         get => _isOpen;
-        set { if (Set(ref _isOpen, value)) { _game.BossInfoWanted = value; OnPropertyChanged(nameof(IsVisible)); } }
+        set { if (Set(ref _isOpen, value)) { _game.BossInfoWanted = value; _s.BossOverlayOn = value; _s.Save(); OnPropertyChanged(nameof(IsVisible)); } }
     }
 
     public bool HasBoss { get => _hasBoss; private set { if (Set(ref _hasBoss, value)) OnPropertyChanged(nameof(IsVisible)); } }
     public bool NoBoss => !HasBoss;
-    /// <summary>Open, and not hidden for lack of a boss.</summary>
-    public bool IsVisible => IsOpen && (HasBoss || !HideWithoutBoss);
+    /// <summary>On, and a boss is near: the overlay never shows without a boss (JeanSansTerre).</summary>
+    public bool IsVisible => IsOpen && HasBoss;
 
     public int Opacity
     {
@@ -140,11 +140,6 @@ public sealed class BossOverlayViewModel : ViewModelBase
     private bool ShowAilment(int index) => index switch { 0 => ShowOverheat, 1 => ShowElectric, 2 => ShowDecay, _ => false };
 
     public bool ClickThrough { get => _s.BossOverlayClickThrough; set { _s.BossOverlayClickThrough = value; _s.Save(); OnPropertyChanged(); } }
-    public bool HideWithoutBoss
-    {
-        get => _s.BossOverlayHideWithoutBoss;
-        set { _s.BossOverlayHideWithoutBoss = value; _s.Save(); OnPropertyChanged(); OnPropertyChanged(nameof(IsVisible)); }
-    }
 
     /// <summary>UI thread, every tick.</summary>
     public void Update(IReadOnlyList<BossInfo> bosses)

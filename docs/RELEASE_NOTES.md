@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Boss overlay: the button remembers on/off between sessions, and the overlay only shows while a boss is near (the "Hide when no boss is near" option is gone).
+
 - Bosses: boss phase. "Stay in phase" keeps a boss in its current phase however low its HP goes; "Next phase" sets its HP to where the next phase begins, so the game starts it (press it again for phase 3). Both have hotkeys. Bosses whose next phase is a new health bar stop at 1 HP with Stay in phase, and need one hit after Next phase. Test builds write ToolsOfP-bossphase.txt.
 
 - Boss overlay: while one ailment runs, the tool also looks for the other ailments' gauges outside the list it read before (a second bar stayed empty until the first ailment ended). Test builds log each ailment gauge found to ToolsOfP-bossinfo.txt.
