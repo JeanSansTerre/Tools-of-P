@@ -473,13 +473,13 @@ public sealed partial class GameConnection
         if (_porganRestore is { } q)
         {
             var u = _ue!;
-            var up = u.IsA(u.ClassOf(q.Main), "UIW_Main_C");
+            var up = u.IsLive(q.Main) && u.IsA(u.ClassOf(q.Main), "UIW_Main_C");
             if (up && u.R<byte>(q.Main + 0x370) != 0) q.SeenOpen = true;
             else if (q.SeenOpen || !up || now > q.Since.AddSeconds(5))
             {
                 _porganRestore = null;
                 // Only if the quartz system is still the same object (not torn down by a warp or quit).
-                var same = u.IsA(u.ClassOf(q.Quartz), "LQuartzSystem");
+                var same = u.IsLive(q.Quartz) && u.IsA(u.ClassOf(q.Quartz), "LQuartzSystem");
                 // Lock it again only if nothing was spent in it; otherwise it stays unlocked like the story unlock.
                 var changed = same && QuartzState(q.Quartz) != q.State;
                 var ok = same && (!q.Unlocked || changed || u.W(q.Quartz + 0x88, (byte)0));
@@ -506,7 +506,7 @@ public sealed partial class GameConnection
         if (_menuRestore is not { } m || now < m.NextCheck) return;
         m.NextCheck = now.AddMilliseconds(250);
         var ue = _ue!;
-        var alive = ue.IsA(ue.ClassOf(m.Main), "UIW_Main_C");
+        var alive = ue.IsLive(m.Main) && ue.IsA(ue.ClassOf(m.Main), "UIW_Main_C");
         var open = alive && ue.R<byte>(m.Main + 0x370) != 0;
         if (open) { m.SeenOpen = true; return; }
         // Closed again, gone (warp or quit), or never seen open within 5 s.

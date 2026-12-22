@@ -133,6 +133,45 @@ public sealed class Unreal
         return chunk == 0 ? 0 : P(chunk + (ulong)(index % ChunkElems) * ItemSize);
     }
 
+    // ---------- Is an object still there? ----------
+    // Memory of a deleted object keeps its class pointer for a while, so checking the class isn't enough: the object's
+    // slot in GUObjectArray (UObject::InternalIndex +0xC) must still hold it, without the PendingKill or Unreachable flag.
+    private const uint DeadFlags = 0x30000000;
+
+    /// <summary>False if this game build keeps its object slots differently: live checks are then skipped.</summary>
+    public bool CanCheckLive => _canCheckLive ??= TestLiveCheck();
+    private bool? _canCheckLive;
+
+    private bool TestLiveCheck()
+    {
+        int seen = 0, good = 0;
+        foreach (var obj in Objects().Take(2000)) { seen++; if (LiveItem(obj) != 0) good++; }
+        return seen > 0 && good >= seen * 9 / 10;
+    }
+
+    /// <summary>Address of the FUObjectItem that holds an object, or 0 if none does (deleted, or not an object).</summary>
+    public ulong ItemOf(ulong obj)
+    {
+        if (obj < 0x10000 || !_m.TryRead(obj + 0x0C, out int index) || index < 0 || index >= NumObjects) return 0;
+        var chunk = P(P(ObjectArray + 0x10) + (ulong)(index / ChunkElems) * 8);
+        if (chunk == 0) return 0;
+        var item = chunk + (ulong)(index % ChunkElems) * ItemSize;
+        return P(item) == obj ? item : 0;
+    }
+
+    /// <summary>As <see cref="ItemOf"/>, and 0 too for an object the game has marked for deletion.</summary>
+    public ulong LiveItem(ulong obj) => ItemOf(obj) is var item and not 0 && ItemHolds(item, obj) ? item : 0;
+
+    /// <summary>One quick read: does this slot still hold this object?</summary>
+    public bool ItemHolds(ulong item, ulong obj)
+    {
+        Span<byte> b = stackalloc byte[12];
+        return _m.Read(item, b) && BinaryPrimitives.ReadUInt64LittleEndian(b) == obj
+               && (BinaryPrimitives.ReadUInt32LittleEndian(b[8..]) & DeadFlags) == 0;
+    }
+
+    public bool IsLive(ulong obj) => obj != 0 && (!CanCheckLive || LiveItem(obj) != 0);
+
     /// <summary>
     /// The live pairs of a TMap whose key and value are 8 bytes each (e.g. TMap&lt;FName, UClass*&gt;, a data table's
     /// RowMap TMap&lt;FName, uint8*&gt;). TSparseArray: Data +0, Num +8; AllocationFlags TBitArray at +0x10 (4 inline

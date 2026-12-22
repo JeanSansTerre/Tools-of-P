@@ -181,7 +181,7 @@ public sealed partial class GameConnection
     private PhaseControl? Control(ulong boss)
     {
         var controller = _ue!.P(boss + Pawn_Controller);
-        if (controller == 0 || !_ue.IsA(_ue.ClassOf(controller), "LAIController")) return null;
+        if (!Alive(boss) || !_ue.IsLive(controller) || !_ue.IsA(_ue.ClassOf(controller), "LAIController")) return null;
         if (!_phaseControl.TryGetValue(boss, out var c) || c.Controller != controller)
             _phaseControl[boss] = c = new PhaseControl { Controller = controller };
         return c;
@@ -237,6 +237,7 @@ public sealed partial class GameConnection
     private void SetTrigger(PhaseTrigger t, bool move)
     {
         if (move == t.Moved) return;
+        if (t.Owner != 0 && !_ue!.IsLive(t.Owner)) return; // unloaded: never write there
         WriteTrigger(t, move);
         if (t.Owner == 0) return;
         if (move) _movedConditions[t.Address] = t; else _movedConditions.Remove(t.Address);
@@ -278,7 +279,7 @@ public sealed partial class GameConnection
         var ue = _ue!;
         foreach (var t in _movedConditions.Values)
         {
-            if (ue.ObjName(ue.ClassOf(t.Owner)) != t.OwnerClass) continue; // unloaded meanwhile
+            if (!ue.IsLive(t.Owner) || ue.ObjName(ue.ClassOf(t.Owner)) != t.OwnerClass) continue; // unloaded meanwhile
             var raw = t.IsFloat ? ue.R<float>(t.Address) : ue.R<int>(t.Address);
             if (raw < -MovedBy / 2) WriteTrigger(t, false);
         }
@@ -291,7 +292,7 @@ public sealed partial class GameConnection
         if (_ue is null) return;
         foreach (var c in _phaseControl.Values)
         {
-            if (!_ue.IsA(_ue.ClassOf(c.Controller), "LAIController")) continue;
+            if (!_ue.IsLive(c.Controller) || !_ue.IsA(_ue.ClassOf(c.Controller), "LAIController")) continue;
             foreach (var t in Triggers(c.Controller)) SetTrigger(t, false);
             HoldCurrentState(c, false);
         }

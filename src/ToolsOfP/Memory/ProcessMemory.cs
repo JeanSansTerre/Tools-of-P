@@ -42,6 +42,9 @@ public sealed unsafe class ProcessMemory : IDisposable
         }
     }
 
+    /// <summary>The game's exit code once it has closed: 0 for a normal exit, 0xC0000005 for an access violation...</summary>
+    public uint? ExitCode => HasExited && GetExitCodeProcess(_handle, out var code) ? code : null;
+
     public bool Read(ulong address, Span<byte> buffer)
     {
         if (address == 0 || buffer.IsEmpty) return false;

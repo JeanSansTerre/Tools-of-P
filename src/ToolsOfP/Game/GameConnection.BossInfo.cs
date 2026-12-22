@@ -99,7 +99,8 @@ public sealed partial class GameConnection
             if (!_bossNames.ContainsKey(code) && _bossNameAsked.Add(code) && info != 0)
             {
                 var infoPtr = info;
-                Enqueue(() => LookUpBossName(code, infoPtr));
+                var boss = b;
+                Enqueue(() => LookUpBossName(code, infoPtr, boss));
             }
 
             list.Add((dist, new BossInfo(b, _bossNames.GetValueOrDefault(code) ?? code, hp, hpMax, phase,
@@ -363,9 +364,10 @@ public sealed partial class GameConnection
     }
 
     /// <summary>The boss's English name from the game (an FText, turned into a string like the item names).</summary>
-    private void LookUpBossName(string code, ulong info)
+    private void LookUpBossName(string code, ulong info, ulong boss)
     {
-        if (DateTime.UtcNow < _pauseUntil || _player == 0) { _bossNameAsked.Remove(code); return; }
+        // The name data belongs to the boss: only while it's still there.
+        if (DateTime.UtcNow < _pauseUntil || _player == 0 || !Alive(boss) || _ue!.P(boss + Offsets.Npc_NPCInfo) != info) { _bossNameAsked.Remove(code); return; }
         var gt = Gt();
         if (gt is null) return;
         var ue = _ue!;
@@ -377,7 +379,7 @@ public sealed partial class GameConnection
         var name = "";
         if (lib != 0 && ret is not null && arg is not null)
         {
-            var r = gt.Call(lib, fn, (b, _) => BitConverter.TryWriteBytes(b.AsSpan(arg.Offset), info));
+            var r = gt.Call(lib, fn, (b, _) => BitConverter.TryWriteBytes(b.AsSpan(arg.Offset), info), owner: boss);
             var toString = gt.Function("KismetTextLibrary", "Conv_TextToString");
             var textLib = ue.FindInstancesIncludingDefaults("KismetTextLibrary").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
             var textRet = toString == 0 ? null : gt.Parameters(toString).Params.FirstOrDefault(p => p.Name == "ReturnValue");

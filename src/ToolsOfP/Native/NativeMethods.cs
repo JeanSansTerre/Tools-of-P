@@ -52,6 +52,9 @@ internal static unsafe class NativeMethods
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool FlushInstructionCache(IntPtr process, ulong address, nuint size);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
+
     public const uint MEM_RESERVE = 0x2000;
 
     // Keyboard hook

@@ -149,6 +149,7 @@ public sealed partial class GameConnection : IDisposable
     {
         try
         {
+            if (_memory is { HasExited: true }) WriteCrashReport();
             if (_memory is { HasExited: false })
             {
                 ReleaseBossPhases();
@@ -181,6 +182,7 @@ public sealed partial class GameConnection : IDisposable
         _durabilityHeld.Clear();
         _weaponFull.Clear();
         _weapons = new();
+        _items.Clear();
         foreach (var c in StateCheats) c.Reset();
         _dashClasses.Clear(); _stopFn = _lastStopped = 0;
         _aiDisabled = false;
@@ -200,6 +202,7 @@ public sealed partial class GameConnection : IDisposable
         var ue = _ue!;
         var now = DateTime.UtcNow;
 
+        DropDeadCharacters();
         if (now < _pauseUntil) _player = 0; // quitting: leave the old world alone until it's gone
         else if (_player == 0 || !ue.IsA(ue.ClassOf(_player), Offsets.PlayerClass))
         {
@@ -207,13 +210,14 @@ public sealed partial class GameConnection : IDisposable
             if (now >= _nextPlayerSearch)
             {
                 _nextPlayerSearch = now.AddSeconds(2);
-                _player = ue.FindInstances(Offsets.PlayerClass).FirstOrDefault();
+                _player = ue.FindInstances(Offsets.PlayerClass).FirstOrDefault(ue.IsLive);
+                if (_player != 0) Note($"player found {_player:X}");
             }
         }
         if (_player != 0 && now >= _nextBossSearch)
         {
             _nextBossSearch = now.AddSeconds(3);
-            _bosses = ue.FindInstances(Offsets.NpcClass).Where(n => Grade(n) == NpcGrade.Boss).ToList();
+            _bosses = ue.FindInstances(Offsets.NpcClass).Where(n => ue.IsLive(n) && Grade(n) == NpcGrade.Boss).ToList();
         }
 
         // A custom warp from another area: once the new world has a player (and a moment to settle), move there.
@@ -251,6 +255,8 @@ public sealed partial class GameConnection : IDisposable
             catch (Exception ex) { Message?.Invoke("Failed: " + ex.Message); }
         }
         StepFreecam();
+        DropDeadCharacters(); // the calls above can take a while: a load may have started meanwhile
+        NoteCheats();
         StepBossPhase(now);
 
         if (_player != 0)
@@ -351,6 +357,7 @@ public sealed partial class GameConnection : IDisposable
     private ulong StatEntry(ulong character, Stat stat)
     {
         var ue = _ue!;
+        if (!Alive(character)) return 0; // every stat write goes through here: never write into a deleted character
         var list = ue.P(ue.P(character + Offsets.Character_StatComponent) + Offsets.StatComponent_StatDataList);
         var data = ue.P(list + Offsets.StatList_StatList);
         var count = ue.R<int>(list + Offsets.StatList_StatList + 8);
@@ -462,7 +469,7 @@ public sealed partial class GameConnection : IDisposable
         var bc = Broadcast();
         var dispatcher = _ue!.FindInstances("LEventDispatcherSystem").FirstOrDefault();
         if (gt is null || bc == 0 || dispatcher == 0) return false;
-        return gt.RawCall(bc, dispatcher + Offsets.EventDispatcher_UIUpdateCurrentSoul, BitConverter.GetBytes(ergo), rdxIsParams: true) is not null;
+        return gt.RawCall(bc, dispatcher + Offsets.EventDispatcher_UIUpdateCurrentSoul, BitConverter.GetBytes(ergo), rdxIsParams: true, owner: dispatcher) is not null;
     }
 
     /// <summary>Makes the HUD redraw a character's HP bar (broadcasts its DelegateUI_SetHP).</summary>
@@ -476,7 +483,7 @@ public sealed partial class GameConnection : IDisposable
         var p = new byte[8];
         BitConverter.TryWriteBytes(p.AsSpan(0), Math.Clamp((float)hp / max, 0f, 1f));
         p[4] = 1; // ShowFlag
-        return gt.RawCall(bc, character + Offsets.Character_DelegateUI_SetHP, p, rdxIsParams: true) is not null;
+        return gt.RawCall(bc, character + Offsets.Character_DelegateUI_SetHP, p, rdxIsParams: true, owner: character) is not null;
     }
 
     private readonly Dictionary<(ulong, Stat), int> _frozen = new();
@@ -655,6 +662,7 @@ public sealed partial class GameConnection : IDisposable
     private void ApplyNoClip(bool on)
     {
         if (!on && _noClipPlayer == 0) return;
+        if (!Alive(_player)) return;
         var gt = Gt();
         if (gt is null) return;
         var ue = _ue!;
@@ -672,6 +680,7 @@ public sealed partial class GameConnection : IDisposable
             }
             if (move != 0 && mode != 0 && ue.R<byte>(move + 0x168) != 5)
                 gt.Call(move, mode, (b, p) => b[p("NewMovementMode").Offset] = 5); // MOVE_Flying
+            if (!Alive(_player)) return; // deleted during the calls above
             if (move != 0 && move == _noClipMove)
             {
                 float speed = Math.Clamp(NoClipSpeed, 100, 20000);
@@ -688,6 +697,7 @@ public sealed partial class GameConnection : IDisposable
                 if (_noClipMove != 0) _memory!.TryWrite(_noClipMove + Move_Velocity + 8, 0f);
                 if (!NoClip && Settled(_player)) DropToGround(gt); // only when switched off, never on a player that is going away
                 if (collision != 0) gt.Call(_player, collision, (b, p) => b[p("bNewActorEnableCollision").Offset] = 1);
+                if (!Alive(_player)) { _noClipPlayer = _noClipMove = 0; return; }
                 var move = ue.P(_player + 0x248);
                 if (move != 0 && move == _noClipMove && _noClipSaved.Accel > 0)
                 {
@@ -778,6 +788,53 @@ public sealed partial class GameConnection : IDisposable
 
     private DateTime _redrawHpAt;
     private DateTime _pauseUntil;
+
+    // GUObjectArray slot of each character and weapon the tool works on, for the quick "is it still there" check.
+    private readonly Dictionary<ulong, ulong> _items = new();
+
+    /// <summary>Whether the game still has this object. Dying, resting or any door that loads an area deletes the
+    /// characters, and their memory looks valid for a while after that.</summary>
+    private bool Alive(ulong obj)
+    {
+        if (obj == 0) return false;
+        var ue = _ue!;
+        if (!ue.CanCheckLive) return true;
+        if (_items.TryGetValue(obj, out var item) && ue.ItemHolds(item, obj)) return true;
+        item = ue.LiveItem(obj);
+        if (item == 0) { _items.Remove(obj); return false; }
+        _items[obj] = item;
+        return true;
+    }
+
+    /// <summary>Forgets the player and the bosses the game has deleted, with everything remembered about them: a new
+    /// character can get the same address and must be left alone until it has settled.</summary>
+    private void DropDeadCharacters()
+    {
+        if (_player != 0 && !Alive(_player))
+        {
+            Note($"player gone {_player:X}");
+            Forget(_player);
+            _player = 0;
+        }
+        if (_bosses.All(Alive)) return;
+        foreach (var b in _bosses.Where(b => !Alive(b))) { Note($"boss gone {b:X}"); Forget(b); }
+        _bosses = _bosses.Where(Alive).ToList();
+    }
+
+    private void Forget(ulong character)
+    {
+        _items.Remove(character);
+        _hpModes.Remove(character);
+        _firstSeen.Remove(character);
+        _bossPhase.Remove(character);
+        _bossAilments.Remove(character);
+        _phaseControl.Remove(character);
+        foreach (var key in _frozen.Keys.Where(k => k.Item1 == character).ToList()) _frozen.Remove(key);
+        foreach (var c in StateCheats) if (c.On == character) c.On = 0;
+        if (_noClipPlayer == character) _noClipPlayer = _noClipMove = 0;
+        if (_aiPlayer == character) _aiPlayer = 0;
+        if (character == _player) Array.Clear(_resistHeld);
+    }
 
     /// <summary>Takes every cheat off the current characters and forgets them, before their world goes away.</summary>
     private void ReleaseCharacters()
@@ -1136,9 +1193,12 @@ public sealed partial class GameConnection : IDisposable
         {
             _nextWeaponSearch = now.AddSeconds(2);
             _weapons = ue.FindInstances("LWeaponItem");
+            foreach (var gone in _durabilityHeld.Keys.Except(_weapons).ToList()) { _durabilityHeld.Remove(gone); _items.Remove(gone); }
         }
         foreach (var w in _weapons)
         {
+            // Writing into a weapon the game has deleted would damage whatever uses that memory now.
+            if (!Alive(w)) { _durabilityHeld.Remove(w); _items.Remove(w); continue; }
             var a = w + Offsets.WeaponItem_SharpnessPoint;
             if (!_memory!.TryRead(a, out int v) || v < 0 || v > 1_000_000) continue;
             if (_durabilityHeld.TryGetValue(w, out var held) && v < held) ue.W(a, held);
@@ -2605,7 +2665,7 @@ public sealed partial class GameConnection : IDisposable
             BitConverter.TryWriteBytes(p.AsSpan(0), cur);
             BitConverter.TryWriteBytes(p.AsSpan(4), Math.Max(cur, item.Value));
             p[8] = 1; // IsGrinding
-            gt.RawCall(bc, dispatcher + 0x1F8, p, rdxIsParams: true); // ULEventDispatcherSystem::OnUpdateWeaponSharpness
+            gt.RawCall(bc, dispatcher + 0x1F8, p, rdxIsParams: true, owner: dispatcher); // ULEventDispatcherSystem::OnUpdateWeaponSharpness
         }
 
         // Buffs that switch on below a durability threshold (the broken-weapon penalty) re-check right away.
