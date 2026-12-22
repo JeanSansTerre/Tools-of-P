@@ -201,6 +201,7 @@ public sealed partial class GameConnection
     private const int CompSize = 0x2D0;
     private readonly Dictionary<ulong, Dictionary<ulong, byte[]>> _abnormalBlocks = new();
     private int _diffLines;
+    private string _lastEntriesKey = "";
     private readonly Dictionary<ulong, int> _diffCounts = new(); // a slot that keeps changing (a timer) is logged 3 times only
 
     private void FindBuildup(ulong comp, string code, float[] cur, float[] gaugeMax)
@@ -209,18 +210,43 @@ public sealed partial class GameConnection
         var compBytes = new byte[CompSize];
         if (!_memory!.Read(comp, compBytes)) return;
         var blocks = new List<(ulong Address, int Size, string What)> { (comp, CompSize, "component") };
+        var seen = new HashSet<ulong>();
+        var found = new List<string>();
+        var arrays = new List<string>();
         for (var off = 0xC8; off + 16 <= CompSize; off += 8)
         {
             var ptr = BitConverter.ToUInt64(compBytes, off);
             var num = BitConverter.ToInt32(compBytes, off + 8);
             var max = BitConverter.ToInt32(compBytes, off + 12);
-            if (ptr < 0x10000 || (ptr & 7) != 0 || num <= 0 || num > 64 || max < num || max > 1024) continue;
+            if (ptr < 0x10000 || (ptr & 7) != 0 || num <= 0 || num > 256 || max < num || max > 4096) continue;
+            arrays.Add($"+0x{off:X}({num})");
             blocks.Add((ptr, Math.Min(num * 0x40, 0x800), $"array +0x{off:X} ({num})"));
-            for (var i = 0; i < num; i++)
+            // Every pointer-sized slot of the array's data, not only a plain pointer list: a TMap / TSet keeps a key
+            // and hash links next to each pointer. While one ailment ran, a second one's gauge wasn't in the
+            // +0xD0 pointer list (JeanSansTerre, 1.0.179).
+            var data = new byte[Math.Min(num * 0x30, 0xC00)];
+            if (!_memory.Read(ptr, data)) continue;
+            for (var o = 0; o + 8 <= data.Length; o += 8)
             {
-                // Pointer entries
-                var e = ue.P(ptr + (ulong)(i * 8));
-                if (e >= 0x10000 && (e & 7) == 0) TryBuildupEntry(e, cur, gaugeMax, blocks, $"array +0x{off:X}[{i}]*");
+                var e = BitConverter.ToUInt64(data, o);
+                if (e < 0x10000 || (e & 7) != 0 || !seen.Add(e)) continue;
+                if (TryBuildupEntry(e, cur, gaugeMax, blocks, $"array +0x{off:X} @0x{o:X}*") is { } f) found.Add($"+0x{off:X}@0x{o:X} {f}");
+            }
+        }
+        // The component's own pointer fields too (one object per ailment kind is possible).
+        for (var off = 0xC8; off + 8 <= CompSize; off += 8)
+        {
+            var e = BitConverter.ToUInt64(compBytes, off);
+            if (e < 0x10000 || (e & 7) != 0 || !seen.Add(e)) continue;
+            if (TryBuildupEntry(e, cur, gaugeMax, blocks, $"field +0x{off:X}*") is { } f) found.Add($"field +0x{off:X} {f}");
+        }
+        if (Diag.Enabled)
+        {
+            var key = string.Join(", ", found.Select(x => x[..x.LastIndexOf(' ')]));
+            if (key != _lastEntriesKey)
+            {
+                _lastEntriesKey = key;
+                BossLog($"{code}: ailment entries [{string.Join("; ", found)}] arrays [{string.Join(" ", arrays)}]");
             }
         }
         if (!Diag.Enabled || _diffLines > 1500) return;
@@ -249,17 +275,20 @@ public sealed partial class GameConnection
     // Found in JeanSansTerre's 1.0.178 log: ULAbnormalComponent+0xD0 is a TArray of FLDurableAbnormal pointers that holds
     // Elemental_Debuff_Fire / _Electric / _Acid_Dot while they build up. ActiveBuildup (+0x248): MaxGauge +0x14,
     // CurrentGauge +0x18 (fire 154 then sinking slowly, decay 236 of 279; both 0 again after a proc).
-    private void TryBuildupEntry(ulong e, float[] cur, float[] gaugeMax, List<(ulong, int, string)>? blocks, string? what)
+    private string? TryBuildupEntry(ulong e, float[] cur, float[] gaugeMax, List<(ulong, int, string)>? blocks, string? what)
     {
         var ue = _ue!;
-        var name = NameOf(ue.R<ulong>(e + 0x10));
-        if (name.Length == 0 || name == "None" || name.StartsWith("<bad") || !name.Contains("Debuff", StringComparison.OrdinalIgnoreCase)) return;
+        var fname = ue.R<ulong>(e + 0x10);
+        if ((uint)fname == 0 || (uint)fname > 0x4000000 || (fname >> 32) > 64) return null;
+        var name = NameOf(fname);
+        if (name.Length == 0 || name == "None" || name.StartsWith("<bad") || !name.StartsWith("Elemental_Debuff", StringComparison.OrdinalIgnoreCase)) return null;
         var k = AilmentOf(name);
-        if (k < 0) return;
+        if (k < 0) return null;
         blocks?.Add((e + 0x240, 0x60, $"{what} {name} buildup"));
         float max = ue.R<float>(e + Abnormal_Buildup + Buildup_Max), now = ue.R<float>(e + Abnormal_Buildup + Buildup_Current);
         if (float.IsFinite(max) && max > 0 && max < 1e6f) gaugeMax[k] = MathF.Max(gaugeMax[k], max);
         if (float.IsFinite(now) && now > 0 && now < 1e6f) cur[k] = MathF.Max(cur[k], now);
+        return $"{name} {now:0}/{max:0} remain {ue.R<int>(e + Abnormal_Remain)}";
     }
 
     /// <summary>The whole stat table of a character in one read: ELSecondStat -> Value.</summary>

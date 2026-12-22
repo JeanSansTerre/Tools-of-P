@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Boss overlay: while one ailment runs, the tool also looks for the other ailments' gauges outside the list it read before (a second bar stayed empty until the first ailment ended). Test builds log each ailment gauge found to ToolsOfP-bossinfo.txt.
+
 - Boss overlay: the ailment bars fill as the ailment builds up (read from the boss's own gauge, found in JeanSansTerre's log) and slowly drain as the game lets it wear off. The number after the slash is the boss's real proc mark, which rises after each proc.
 
 - Boss overlay: each ailment bar (Overheat, Electric Shock, Decay) has its own checkbox. The bars always show, with the buildup and the boss's resistance as numbers (for example 0 / 274: the boss procs at 274). The boss's name and the phase change were confirmed on Parade Master. The buildup before a proc isn't found yet; test builds log the ailment data that changes to ToolsOfP-bossinfo.txt.
