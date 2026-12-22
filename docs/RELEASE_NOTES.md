@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Bosses: Stay in phase and Next phase also look for HP checks inside a boss's behavior tree (Parade Master changed phase with Stay in phase on). ToolsOfP-bossphase.txt now holds each boss's whole tree.
+
 - Boss overlay: the button remembers on/off between sessions, and the overlay only shows while a boss is near (the "Hide when no boss is near" option is gone).
 
 - Bosses: boss phase. "Stay in phase" keeps a boss in its current phase however low its HP goes; "Next phase" sets its HP to where the next phase begins, so the game starts it (press it again for phase 3). Both have hotkeys. Bosses whose next phase is a new health bar stop at 1 HP with Stay in phase, and need one hit after Next phase. Test builds write ToolsOfP-bossphase.txt.

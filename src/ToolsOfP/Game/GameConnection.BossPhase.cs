@@ -5,9 +5,10 @@ namespace ToolsOfP.Game;
 /// <summary>
 /// Boss phases at will (Bosses tab): "Stay in phase" and "Next phase".
 ///
-/// A boss's AI data (ULBTreeStateMachineData) says at which HP it changes phase, in two places:
+/// A boss's AI data (ULBTreeStateMachineData) says at which HP it changes phase, in one of these places:
 ///  - SpecConditionActivators: "when HP is at PercentHP or below, use this skill / go to this AI state"
 ///    (ULNPCSpecConditionHP). The skill is the phase change itself.
+///  - Checks on HP inside the behavior trees (GameConnection.BossTree.cs).
 ///  - The AI states, each with an optional HP range (FLBTreeState::ConditionHP), copied per boss into
 ///    FLBTreeStateMachine::StateMap.
 /// Stay in phase moves the triggers that haven't fired yet out of reach (their value minus 1000), so the boss keeps
@@ -38,7 +39,8 @@ public sealed partial class GameConnection
     private const int State_Name = 0x20, State_Active = 0x28, State_ConditionType = 0x29;
 
     /// <summary>One HP trigger. Percent is on the game's own scale divided to 0-100.</summary>
-    private sealed record PhaseTrigger(string Key, ulong Address, bool IsFloat, double Percent, bool Moved, bool IsState);
+    private sealed record PhaseTrigger(string Key, ulong Address, bool IsFloat, double Percent, bool Moved, bool IsState,
+        ulong Owner = 0, string OwnerClass = ""); // the shared object it sits in; 0 = this boss's own data
 
     private sealed class PhaseControl
     {
@@ -49,7 +51,7 @@ public sealed partial class GameConnection
     }
 
     private readonly Dictionary<ulong, PhaseControl> _phaseControl = new();
-    private readonly HashSet<ulong> _movedConditions = new();   // asset objects holding a moved value
+    private readonly Dictionary<ulong, PhaseTrigger> _movedConditions = new();   // by address: moved values in shared objects
     private readonly HashSet<string> _phaseLogged = new(StringComparer.OrdinalIgnoreCase);
     private readonly StringBuilder _phaseLog = new();
     private int _phaseSkillLines;
@@ -59,6 +61,7 @@ public sealed partial class GameConnection
     {
         _phaseControl.Clear();
         _movedConditions.Clear();
+        ResetBossTrees();
         BossPhaseText = "";
     }
 
@@ -83,11 +86,13 @@ public sealed partial class GameConnection
             if (c is null) continue;
             var triggers = Triggers(c.Controller);
             var pct = 100.0 * hp / max;
+            // The same check can exist in several copies: they count as one, moved while any of them is.
+            var moved = triggers.Where(t => t.Moved).Select(t => t.Key).ToHashSet();
             foreach (var t in triggers)
             {
                 // A trigger in place with HP at or under it has fired; it stays fired when HP is refilled. Not judged
                 // in a boss's first seconds, while its HP is still being filled in.
-                if (!t.Moved && pct <= t.Percent)
+                if (!moved.Contains(t.Key) && pct <= t.Percent)
                 {
                     if (!Settled(b)) continue;
                     c.Fired.Add(t.Key);
@@ -154,7 +159,7 @@ public sealed partial class GameConnection
         }
 
         // Every trigger at this height goes back (the skill and the AI state can sit at the same HP).
-        foreach (var t in triggers.Where(t => !c.Fired.Contains(t.Key) && Math.Abs(t.Percent - next.Percent) < 0.01))
+        foreach (var t in triggers.Where(t => !c.Fired.Contains(t.Key) && Math.Abs(t.Percent - next.Percent) < 0.01).ToList())
         {
             SetTrigger(t, false);
             c.Fired.Add(t.Key);
@@ -212,7 +217,7 @@ public sealed partial class GameConnection
             var raw = ue.R<int>(condition + SpecHp_Percent);
             var moved = raw < -MovedBy / 2;
             var percent = moved ? raw + MovedBy : raw;
-            if (percent is > 0 and < 100) list.Add(new($"skill:{condition:X}", condition + SpecHp_Percent, false, percent, moved, false));
+            if (percent is > 0 and < 100) list.Add(new($"skill:{condition:X}", condition + SpecHp_Percent, false, percent, moved, false, condition, "LNPCSpecConditionHP"));
         }
         // AI states: a state that starts below full HP is a later phase; its range's upper end is the trigger.
         var states = States(controller).Where(s => s.Type == 1 && s.UpperType != 2).ToList();
@@ -222,6 +227,7 @@ public sealed partial class GameConnection
             var percent = Unmoved(s.Upper) * scale;
             if (percent is > 0 and < 99.99) list.Add(new($"state:{s.Name}", s.Address + State_UpperValue, true, percent, s.Upper < -MovedBy / 2, true));
         }
+        list.AddRange(TreeTriggers(controller));
         return list;
     }
 
@@ -231,16 +237,20 @@ public sealed partial class GameConnection
     private void SetTrigger(PhaseTrigger t, bool move)
     {
         if (move == t.Moved) return;
+        WriteTrigger(t, move);
+        if (t.Owner == 0) return;
+        if (move) _movedConditions[t.Address] = t; else _movedConditions.Remove(t.Address);
+    }
+
+    private void WriteTrigger(PhaseTrigger t, bool move)
+    {
         var ue = _ue!;
         if (t.IsFloat)
         {
             var v = ue.R<float>(t.Address);
             ue.W(t.Address, move ? (float)(v - MovedBy) : (float)Unmoved(v));
-            return;
         }
-        ue.W(t.Address, ue.R<int>(t.Address) + (int)(move ? -MovedBy : MovedBy));
-        var condition = t.Address - SpecHp_Percent;
-        if (move) _movedConditions.Add(condition); else _movedConditions.Remove(condition);
+        else ue.W(t.Address, ue.R<int>(t.Address) + (int)(move ? -MovedBy : MovedBy));
     }
 
     /// <summary>
@@ -266,11 +276,11 @@ public sealed partial class GameConnection
     private void RestoreConditions()
     {
         var ue = _ue!;
-        foreach (var condition in _movedConditions)
+        foreach (var t in _movedConditions.Values)
         {
-            if (ue.ObjName(ue.ClassOf(condition)) != "LNPCSpecConditionHP") continue; // unloaded meanwhile
-            var raw = ue.R<int>(condition + SpecHp_Percent);
-            if (raw < -MovedBy / 2) ue.W(condition + SpecHp_Percent, raw + (int)MovedBy);
+            if (ue.ObjName(ue.ClassOf(t.Owner)) != t.OwnerClass) continue; // unloaded meanwhile
+            var raw = t.IsFloat ? ue.R<float>(t.Address) : ue.R<int>(t.Address);
+            if (raw < -MovedBy / 2) WriteTrigger(t, false);
         }
         _movedConditions.Clear();
     }
@@ -388,6 +398,7 @@ public sealed partial class GameConnection
                     var other => other,
                 })));
             }
+            LogTree(c.Controller);
             PhaseLog($"  triggers: {(triggers.Count == 0 ? "none" : string.Join(", ", triggers.Select(t => $"{t.Key} {t.Percent:0.##}%")))}");
         }
         var skill = ue.R<ulong>(c.Controller + Ai_LastUsedSkill);
