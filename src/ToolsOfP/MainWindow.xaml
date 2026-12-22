@@ -503,6 +503,23 @@
                             <Button Content="1 HP" Command="{Binding BossHpCommand}" CommandParameter="1" Margin="0,0,6,4"/>
                         </WrapPanel>
 
+                        <TextBlock Text="Boss phase" Foreground="{StaticResource Accent}" Margin="0,12,0,6"/>
+                        <TextBlock Text="{Binding BossPhaseText}" Margin="0,0,0,6" TextWrapping="Wrap">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                    <Style.Triggers>
+                                        <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <CheckBox Content="Stay in phase" IsChecked="{Binding HoldBossPhase}" Margin="0,0,0,6"
+                                  ToolTip="The boss keeps its current phase however low its HP goes. A boss that changes phase when its health bar is empty stops at 1 HP."/>
+                        <WrapPanel>
+                            <Button Content="Next phase" Command="{Binding NextBossPhaseCommand}" Margin="0,0,6,4"
+                                    ToolTip="Sets the boss's HP to where its next phase begins, so the game starts it. With Stay in phase on, the boss then stays in that phase."/>
+                        </WrapPanel>
+
                         <TextBlock Text="Boss overlay" Foreground="{StaticResource Accent}" Margin="0,12,0,6"/>
                         <WrapPanel Margin="0,0,0,8">
                             <Button Content="{Binding BossOverlayButtonText}" Command="{Binding ToggleBossOverlayCommand}" Margin="0,0,6,4"

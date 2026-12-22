@@ -59,6 +59,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         };
         PlayerHpCommand = new RelayCommand(() => _game.RefillHp(), () => InGame);
         BossHpCommand = new RelayCommand(p => _game.SetBossHpPercent(int.Parse((string)p!)), _ => InGame);
+        NextBossPhaseCommand = new RelayCommand(_ => _game.NextBossPhase(), _ => InGame);
         BossOverlay = new BossOverlayViewModel(Settings, _game);
         BossOverlay.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(BossOverlayViewModel.IsOpen)) OnPropertyChanged(nameof(BossOverlayButtonText)); };
         ToggleBossOverlayCommand = new RelayCommand(ToggleBossOverlay);
@@ -131,6 +132,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new("Toggle.NoDeath", "No Death", () => NoDeath = !NoDeath),
             new("Toggle.BossesNoDamage", "Bosses: No Damage", () => BossesNoDamage = !BossesNoDamage),
             new("Toggle.BossesCantDie", "Bosses: No Death", () => BossesCantDie = !BossesCantDie),
+            new("Toggle.HoldBossPhase", "Boss: stay in phase", () => HoldBossPhase = !HoldBossPhase),
+            new("NextBossPhase", "Boss: next phase", () => _game.NextBossPhase()),
             new("Toggle.InfiniteStamina", "Infinite Stamina", () => InfiniteStamina = !InfiniteStamina),
             new("Toggle.InfiniteFable", "Infinite Fable", () => InfiniteFable = !InfiniteFable),
             new("Toggle.InfiniteLegion", "Infinite Legion", () => InfiniteLegion = !InfiniteLegion),
@@ -239,7 +242,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     /// <summary>Turns every cheat off (like the button in the earlier practice tools).</summary>
     public void DisableAll()
     {
-        NoDamage = NoDeath = BossesNoDamage = BossesCantDie = false;
+        NoDamage = NoDeath = BossesNoDamage = BossesCantDie = HoldBossPhase = false;
         InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = NoAilments = false;
         OneShotKill = DisableAi = AllNoDeath = AllNoDamage = NoRoll = NoClip = false;
         _game.ResetCamera();
@@ -530,6 +533,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand LaunchCommand { get; }
     public RelayCommand PlayerHpCommand { get; }
     public RelayCommand BossHpCommand { get; }
+    public RelayCommand NextBossPhaseCommand { get; }
 
     public BossOverlayViewModel BossOverlay { get; }
     public RelayCommand ToggleBossOverlayCommand { get; }
@@ -540,6 +544,16 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         BossOverlay.IsOpen = !BossOverlay.IsOpen;
         LastAction = BossOverlay.IsOpen ? "Boss overlay on." : "Boss overlay off.";
     }
+
+    /// <summary>Stay in phase: bosses keep their current phase whatever their HP.</summary>
+    public bool HoldBossPhase
+    {
+        get => _game.HoldBossPhase;
+        set { _game.HoldBossPhase = value; OnPropertyChanged(); LastAction = value ? "Stay in phase on." : "Stay in phase off."; }
+    }
+
+    private string _bossPhaseText = "";
+    public string BossPhaseText { get => _bossPhaseText; private set => Set(ref _bossPhaseText, value); }
 
     public bool BossesCantDie
     {
@@ -600,6 +614,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             LevelText = "-";
             foreach (var r in Stats) { r.Value = -1; if (!r.Editing) r.Box = ""; }
             BossText = "No boss nearby";
+            BossPhaseText = "";
             BossOverlay.Update(Array.Empty<BossInfo>());
             return;
         }
@@ -618,6 +633,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
         BossText = s.Bosses.Count == 0 ? "No boss nearby"
             : string.Join("\n", s.Bosses.Select(b => $"{b.Name}: {b.Hp} / {b.HpMax}"));
+        BossPhaseText = _game.BossPhaseText;
         BossOverlay.Update(_game.BossInfos);
     }
 

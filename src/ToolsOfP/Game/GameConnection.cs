@@ -151,6 +151,7 @@ public sealed partial class GameConnection : IDisposable
         {
             if (_memory is { HasExited: false })
             {
+                ReleaseBossPhases();
                 _gt?.Uninstall(); _patch?.Uninstall(); foreach (var d in _detours.Values) d?.Disable();
                 _cmdBlock?.Uninstall();
             }
@@ -189,6 +190,7 @@ public sealed partial class GameConnection : IDisposable
         _player = 0;
         _bosses = new();
         ResetBossInfo();
+        ResetBossPhase();
     }
 
     // ---------- Worker step ----------
@@ -249,15 +251,16 @@ public sealed partial class GameConnection : IDisposable
             catch (Exception ex) { Message?.Invoke("Failed: " + ex.Message); }
         }
         StepFreecam();
+        StepBossPhase(now);
 
         if (_player != 0)
         {
             // No Death: the code patch when it's available (the HP bar follows), else the cheat-flag fallback.
-            var patch = (NoDeath || BossesCantDie || OneShotKill || AllNoDamage || AllNoDeath || InfinitePoise) ? Patch() : _patch;
+            var patch = (NoDeath || BossesCantDie || HoldBossPhase || OneShotKill || AllNoDamage || AllNoDeath || InfinitePoise) ? Patch() : _patch;
             var floor = patch is not null ? HpMode.Normal : HpMode.NoDeath;
             ApplyHpMode(_player, NoDamage ? HpMode.NoDamage : NoDeath ? floor : HpMode.Normal);
             foreach (var b in _bosses)
-                ApplyHpMode(b, BossesNoDamage ? HpMode.NoDamage : BossesCantDie ? floor : HpMode.Normal);
+                ApplyHpMode(b, ReleasedForSwap(b) ? HpMode.Normal : BossesNoDamage ? HpMode.NoDamage : BossesCantDie || HeldAtOneHp(b) ? floor : HpMode.Normal);
             patch?.SetOneShotKill(OneShotKill, Settled(_player) ? StatEntry(_player, Stat.Hp) : 0);
             patch?.SetAll(AllNoDamage, AllNoDeath);
             patch?.SetKeep(InfinitePoise && Settled(_player) ? StatEntry(_player, Stat.Poise) : 0);
@@ -266,7 +269,8 @@ public sealed partial class GameConnection : IDisposable
             {
                 var list = new List<ulong>();
                 if (NoDeath && !NoDamage && Settled(_player)) list.Add(StatEntry(_player, Stat.Hp));
-                if (BossesCantDie && !BossesNoDamage) list.AddRange(_bosses.Where(Settled).Select(b => StatEntry(b, Stat.Hp)));
+                if ((BossesCantDie || HoldBossPhase) && !BossesNoDamage)
+                    list.AddRange(_bosses.Where(b => Settled(b) && !ReleasedForSwap(b) && (BossesCantDie || HeldAtOneHp(b))).Select(b => StatEntry(b, Stat.Hp)));
                 patch.SetProtected(list);
             }
 
@@ -796,6 +800,8 @@ public sealed partial class GameConnection : IDisposable
         _player = 0;
         _bosses = new();
         ResetBossInfo();
+        ReleaseBossPhases();
+        ResetBossPhase();
     }
 
     private static Stat MaxOf(Stat s) => s switch
@@ -2639,7 +2645,7 @@ public sealed partial class GameConnection : IDisposable
     /// <summary>Turns every cheat off in the game, then stops the worker.</summary>
     public void Dispose()
     {
-        BossesCantDie = NoDamage = BossesNoDamage = NoDeath = false;
+        HoldBossPhase = BossesCantDie = NoDamage = BossesNoDamage = NoDeath = false;
         InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = OneShotKill = NoAilments = false;
         AllNoDamage = AllNoDeath = DisableAi = NoRoll = NoClip = false;
         ResetCamera(); // unfreezes the game and gives it its camera back
