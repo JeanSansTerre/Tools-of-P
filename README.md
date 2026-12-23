@@ -6,7 +6,7 @@ A practice tool for **Lies of P** on PC, made for runners (no-hit runs, speedrun
 
 ## What it does
 
-- **Cheats:** no damage, no death, infinite gauges, items and durability, no ailments, No Clip, freecam, game speed, character speed.
+- **Cheats:** no death, no damage, infinite gauges, items and durability, status immunity, No Clip, freecam, game speed, character speed.
 - **Character:** HP, ergo, stats, weapon durability.
 - **Warps:** Stargazers, bosses, your own saved spots.
 - **Items** and **Menus:** any item, and the game's menus and shops from anywhere.

@@ -1,6 +1,6 @@
 Tools of P is a practice tool for Lies of P on PC, made for no-hit runs and speedruns. Offline only.
 
-- **Cheats:** no damage, no death, infinite stamina, Fable, Legion, durability, items and poise, no ailments, one-shot kill, disable enemy AI. No Clip, freecam, game speed and character speed.
+- **Cheats:** no death, no damage, infinite stamina, Fable, Legion, durability, items and poise, status immunity, one-shot kill, disable enemy AI. No Clip, freecam, game speed and character speed.
 - **Character:** change your HP, ergo and stats, repair or break your weapon.
 - **Warps:** every Stargazer (DLC included), the bosses, and your own saved spots.
 - **Items:** give yourself any item, at the level you choose.

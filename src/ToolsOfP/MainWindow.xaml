@@ -206,7 +206,7 @@
                                 </WrapPanel>
 
                             </Grid>
-                            <ContentControl Content="No Ailments" Style="{StaticResource Heading}"/>
+                            <ContentControl Content="Status Immunity" Style="{StaticResource Heading}"/>
                             <ItemsControl ItemsSource="{Binding Ailments}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>

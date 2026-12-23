@@ -42,7 +42,7 @@ public sealed partial class GameConnection
         (10, "Slash"), (11, "Strike"), (12, "Pierce"), (19, "Fire"), (21, "Electric"), (20, "Acid"),
     };
 
-    /// <summary>ELSecondStat ailment resistances, named as on the No Ailments list.</summary>
+    /// <summary>ELSecondStat ailment resistances, named as on the Status Immunity list.</summary>
     private static readonly (byte Stat, string Label)[] BossResistStats =
     {
         (122, "Overheat"), (123, "Electric Shock"), (124, "Decay"), (125, "Corruption"),
@@ -113,7 +113,7 @@ public sealed partial class GameConnection
     }
 
     // ---------- Ailment buildup ----------
-    // ULAbnormalComponent (Character+0x8C8) GetAppliedAbnormals -> TArray of FLDurableAbnormal pointers (as for No Ailments).
+    // ULAbnormalComponent (Character+0x8C8) GetAppliedAbnormals -> TArray of FLDurableAbnormal pointers (as for Status Immunity).
     // FLDurableAbnormal: AbnormalName +0x10, RemainDuration +0x74, MaxDuration +0x78, ActiveBuildup FLBuildupInfo +0x248,
     // ActiveGauge FLBuildupInfo +0x270 (MaxGauge +0x14, CurrentGauge +0x18 floats, Visible +0x1C).
     private const int Abnormal_Remain = 0x74, Abnormal_MaxDuration = 0x78, Abnormal_Buildup = 0x248, Abnormal_Gauge = 0x270;
