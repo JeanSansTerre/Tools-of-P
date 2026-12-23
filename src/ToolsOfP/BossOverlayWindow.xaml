@@ -1,10 +1,10 @@
 <Window x:Class="ToolsOfP.BossOverlayWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Tools of P boss overlay" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Title="Tools of P boss overlay" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Foreground="{StaticResource Fg}"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize" SizeToContent="WidthAndHeight"
         Opacity="{Binding WindowOpacity}" MouseLeftButtonDown="Window_MouseLeftButtonDown">
-    <Border Background="{Binding Backdrop}" CornerRadius="4" Padding="10,8" MinWidth="260" MaxWidth="420">
+    <Border Background="{Binding Backdrop}" Padding="10,8" MinWidth="260" MaxWidth="420">
         <StackPanel>
             <TextBlock Text="No boss nearby" Foreground="{StaticResource Muted}"
                        Visibility="{Binding NoBoss, Converter={StaticResource BoolToVis}}"/>
@@ -13,14 +13,14 @@
                     <DataTemplate>
                         <StackPanel Margin="0,2,0,6">
                             <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding PhaseText}" Foreground="{StaticResource SoftBlue}" Margin="10,0,0,0"
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding PhaseText}" Foreground="{StaticResource Ergo}" Margin="10,0,0,0"
                                            Visibility="{Binding DataContext.ShowPhase, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"/>
-                                <TextBlock Text="{Binding Name}" FontFamily="{StaticResource TitleFont}" FontSize="17" Foreground="{StaticResource Accent}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding Name}" FontFamily="{StaticResource TitleFont}" FontSize="17" Foreground="{StaticResource Gold}" TextTrimming="CharacterEllipsis"/>
                             </DockPanel>
 
                             <Grid Margin="0,3,0,0" Visibility="{Binding DataContext.ShowHp, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}">
-                                <Border Background="#80000000" Height="16" CornerRadius="2"/>
-                                <Border Background="{StaticResource HpBar}" Height="16" CornerRadius="2" RenderTransformOrigin="0,0.5">
+                                <Border Background="{StaticResource BarBack}" BorderBrush="{StaticResource Brass}" BorderThickness="1" Height="18"/>
+                                <Border Background="{StaticResource HpBar}" Height="16" Margin="1" RenderTransformOrigin="0,0.5">
                                     <Border.RenderTransform><ScaleTransform ScaleX="{Binding HpRatio}"/></Border.RenderTransform>
                                 </Border>
                                 <TextBlock Text="{Binding HpText}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11"/>
@@ -43,8 +43,8 @@
                                 </DockPanel.Style>
                                 <TextBlock DockPanel.Dock="Left" Text="Stagger" Foreground="{StaticResource Muted}" FontSize="11" Width="56" VerticalAlignment="Center"/>
                                 <Grid>
-                                    <Border Background="#80000000" Height="10" CornerRadius="2"/>
-                                    <Border Background="{StaticResource Fg}" Height="10" CornerRadius="2" RenderTransformOrigin="0,0.5">
+                                    <Border Background="{StaticResource BarBack}" BorderBrush="{StaticResource Brass}" BorderThickness="1" Height="12"/>
+                                    <Border Background="{StaticResource Fg}" Height="10" Margin="1" RenderTransformOrigin="0,0.5">
                                         <Border.RenderTransform><ScaleTransform ScaleX="{Binding StaggerRatio}"/></Border.RenderTransform>
                                     </Border>
                                 </Grid>
@@ -87,8 +87,8 @@
                                                 <TextBlock DockPanel.Dock="Left" Text="{Binding Label}" FontSize="11" Width="96" VerticalAlignment="Center"/>
                                                 <TextBlock DockPanel.Dock="Right" Text="{Binding Text}" FontSize="11" Width="76" TextAlignment="Right" VerticalAlignment="Center"/>
                                                 <Grid VerticalAlignment="Center">
-                                                    <Border Background="#80000000" Height="8" CornerRadius="2"/>
-                                                    <Border Background="{Binding Fill}" Height="8" CornerRadius="2" RenderTransformOrigin="0,0.5">
+                                                    <Border Background="{StaticResource BarBack}" BorderBrush="{StaticResource Brass}" BorderThickness="1" Height="10"/>
+                                                    <Border Background="{Binding Fill}" Height="8" Margin="1" RenderTransformOrigin="0,0.5">
                                                         <Border.RenderTransform><ScaleTransform ScaleX="{Binding Ratio}"/></Border.RenderTransform>
                                                     </Border>
                                                 </Grid>

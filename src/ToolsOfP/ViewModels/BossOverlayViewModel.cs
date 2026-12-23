@@ -123,7 +123,7 @@ public sealed class BossOverlayViewModel : ViewModelBase
         get
         {
             // Fully clear would make the window impossible to grab; 1/255 still catches the mouse.
-            var b = new SolidColorBrush(Color.FromArgb((byte)Math.Max(1, _s.BossOverlayBackground * 255 / 100), 0x0A, 0x15, 0x18));
+            var b = new SolidColorBrush(Color.FromArgb((byte)Math.Max(1, _s.BossOverlayBackground * 255 / 100), 0x0E, 0x0C, 0x0A));
             b.Freeze();
             return b;
         }

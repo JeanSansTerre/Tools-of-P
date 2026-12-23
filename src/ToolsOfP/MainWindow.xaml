@@ -2,16 +2,21 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:ToolsOfP"
-        Title="Tools of P" Width="620" Height="600" MinWidth="560" MinHeight="360"
-        Background="{StaticResource Bg}" Icon="pack://application:,,,/app.ico"
-        Topmost="{Binding AlwaysOnTop}" BorderBrush="{StaticResource Line}" BorderThickness="1" StateChanged="Window_StateChanged">
+        Title="Tools of P" Width="620" Height="600" MinWidth="590" MinHeight="360"
+        Background="{StaticResource WindowBg}" Foreground="{StaticResource Fg}" Icon="pack://application:,,,/app.ico"
+        Topmost="{Binding AlwaysOnTop}" BorderBrush="{StaticResource ButtonEdge}" BorderThickness="1" StateChanged="Window_StateChanged">
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+        <WindowChrome CaptionHeight="52" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
     <Window.Resources>
+        <Style x:Key="Corner" TargetType="Path">
+            <Setter Property="Data" Value="M0.5,24 L0.5,0.5 L24,0.5 M4.5,14 L4.5,10 A5.5,5.5 0 0 0 10,4.5 L14,4.5"/>
+            <Setter Property="Stroke" Value="{StaticResource Brass}"/>
+            <Setter Property="StrokeThickness" Value="1"/>
+        </Style>
         <!-- Warps: chapters on the left, places on the right (WarpGroup) -->
         <DataTemplate x:Key="WarpLists">
-            <DockPanel Margin="4,6,4,0">
+            <DockPanel Margin="0,8,0,0">
                 <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                     <Button DockPanel.Dock="Left" Content="Warp" Command="{Binding DataContext.WarpCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" MinWidth="80"/>
                     <ContentControl Style="{StaticResource Info}" Content="How it works" Margin="8,0,0,0" Tag="{Binding Help}"/>
@@ -53,11 +58,11 @@
                     <TextBlock Text="{Binding BindingText}" TextTrimming="CharacterEllipsis">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                <Setter Property="Foreground" Value="{StaticResource Gold}"/>
                                 <Setter Property="ToolTip" Value="{Binding BindingText}"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding HasConflict}" Value="True">
-                                        <Setter Property="Foreground" Value="#E07A7A"/>
+                                        <Setter Property="Foreground" Value="{StaticResource Warning}"/>
                                         <Setter Property="ToolTip" Value="{Binding Conflict}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -69,65 +74,71 @@
         </DataTemplate>
     </Window.Resources>
     <Grid>
-    <DockPanel Margin="10">
+        <!-- Brass frame with cut corners -->
+        <Grid Margin="5" IsHitTestVisible="False">
+            <Rectangle Stroke="{StaticResource Line}" StrokeThickness="1" Margin="4"/>
+            <Path Style="{StaticResource Corner}" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+            <Path Style="{StaticResource Corner}" HorizontalAlignment="Right" VerticalAlignment="Top"><Path.LayoutTransform><ScaleTransform ScaleX="-1"/></Path.LayoutTransform></Path>
+            <Path Style="{StaticResource Corner}" HorizontalAlignment="Left" VerticalAlignment="Bottom"><Path.LayoutTransform><ScaleTransform ScaleY="-1"/></Path.LayoutTransform></Path>
+            <Path Style="{StaticResource Corner}" HorizontalAlignment="Right" VerticalAlignment="Bottom"><Path.LayoutTransform><ScaleTransform ScaleX="-1" ScaleY="-1"/></Path.LayoutTransform></Path>
+        </Grid>
+    <DockPanel Margin="20,14,20,14">
 
-        <!-- Header: title, version, updates, connection -->
-        <Border DockPanel.Dock="Top" Background="{StaticResource Panel}" CornerRadius="4" Padding="10" Margin="0,0,0,8">
-            <StackPanel>
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="10,-4,-4,0" WindowChrome.IsHitTestVisibleInChrome="True">
-                        <Button Content="&#xE921;" Style="{StaticResource CaptionButton}" Click="Minimize_Click" ToolTip="Minimize"/>
-                        <Button Content="&#xE922;" Style="{StaticResource CaptionButton}" Click="Maximize_Click" ToolTip="Maximize / restore"/>
-                        <Button Content="&#xE8BB;" Style="{StaticResource CaptionCloseButton}" Click="Close_Click" ToolTip="Close"/>
-                    </StackPanel>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
-                        <TextBlock Text="{Binding Version}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <Button Content="Check for updates" Command="{Binding CheckUpdatesCommand}" Padding="8,2" Margin="0" FontSize="11"
-                                Visibility="{Binding NoUpdateAvailable, Converter={StaticResource BoolToVis}}"/>
-                        <Button Content="{Binding UpdateButtonText}" Command="{Binding InstallUpdateCommand}" Padding="8,2" Margin="0" FontSize="11"
-                                Visibility="{Binding UpdateAvailable, Converter={StaticResource BoolToVis}}"/>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Image Source="pack://application:,,,/app64.png" Width="22" Height="22" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality"/>
-                        <TextBlock Text="Tools of P" FontFamily="{StaticResource TitleFont}" FontSize="18" Foreground="{StaticResource Accent}" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </DockPanel>
-                <DockPanel Margin="0,6,0,0">
-                    <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Margin="0,0,6,0" VerticalAlignment="Center">
+        <!-- Header: title, connection, version, updates -->
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="26"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,-4,0" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button Content="&#xE921;" Style="{StaticResource CaptionButton}" Click="Minimize_Click" ToolTip="Minimize"/>
+                    <Button Content="&#xE922;" Style="{StaticResource CaptionButton}" Click="Maximize_Click" ToolTip="Maximize / restore"/>
+                    <Button Content="&#xE8BB;" Style="{StaticResource CaptionCloseButton}" Click="Close_Click" ToolTip="Close"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <TextBlock Text="{Binding Version}" Style="{StaticResource MutedText}" Margin="0,0,8,0"/>
+                    <Button Content="Check for updates" Command="{Binding CheckUpdatesCommand}" Padding="8,2" Margin="0" FontSize="11"
+                            Visibility="{Binding NoUpdateAvailable, Converter={StaticResource BoolToVis}}"/>
+                    <Button Content="{Binding UpdateButtonText}" Command="{Binding InstallUpdateCommand}" Padding="8,2" Margin="0" FontSize="11"
+                            Visibility="{Binding UpdateAvailable, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+                <Image Grid.RowSpan="2" Source="pack://application:,,,/app64.png" Width="36" Height="36" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <TextBlock Grid.Column="1" Text="Tools of P" FontFamily="{StaticResource TitleFont}" FontSize="25" LineHeight="26" LineStackingStrategy="BlockLineHeight" Foreground="{StaticResource Gold}"/>
+                <DockPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3">
+                    <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Margin="1,1,6,0" VerticalAlignment="Center">
                         <Ellipse.Style>
                             <Style TargetType="Ellipse">
-                                <Setter Property="Fill" Value="#A04545"/>
+                                <Setter Property="Fill" Value="{StaticResource Danger}"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsAttached}" Value="True">
-                                        <Setter Property="Fill" Value="#5FA37A"/>
+                                        <Setter Property="Fill" Value="{StaticResource Ergo}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </Ellipse.Style>
                     </Ellipse>
-                    <TextBlock Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusDetail}" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusDetail}"/>
                 </DockPanel>
-                <WrapPanel Margin="0,8,0,0">
-                    <Button Content="Launch game" Command="{Binding LaunchCommand}" Margin="0,0,6,0" ToolTip="Start Lies of P the way you started it last time (Steam, Game Pass...)."/>
-                    <Button Content="Quitout" Command="{Binding QuitoutCommand}" Margin="0,0,6,0" ToolTip="Quit to the title screen, like the game's menu does."/>
-                    <Button Content="Disable all" Command="{Binding DisableAllCommand}" Margin="0,0,10,0" ToolTip="Turn every cheat off."/>
-                    <CheckBox Content="Always on top" IsChecked="{Binding AlwaysOnTop}" VerticalAlignment="Center"/>
-                </WrapPanel>
-            </StackPanel>
-        </Border>
+            </Grid>
+            <WrapPanel Margin="0,10,0,0">
+                <Button Content="Launch game" Command="{Binding LaunchCommand}" Margin="0,0,6,0" ToolTip="Start Lies of P the way you started it last time (Steam, Game Pass...)."/>
+                <Button Content="Quitout" Command="{Binding QuitoutCommand}" Margin="0,0,6,0" ToolTip="Quit to the title screen, like the game's menu does."/>
+                <Button Content="Disable all" Command="{Binding DisableAllCommand}" Margin="0,0,12,0" ToolTip="Turn every cheat off."/>
+                <CheckBox Content="Always on top" IsChecked="{Binding AlwaysOnTop}" VerticalAlignment="Center"/>
+            </WrapPanel>
+        </StackPanel>
 
         <!-- Footer: last action -->
         <TextBox DockPanel.Dock="Bottom" Margin="0,8,0,0" Text="{Binding LastAction, Mode=OneWay}" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0"
                  Foreground="{StaticResource Muted}" CaretBrush="{StaticResource Fg}" TextWrapping="Wrap" ToolTip="Select and Ctrl+C to copy"/>
 
-        <TabControl>
+        <TabControl Style="{StaticResource MainTabs}">
 
             <TabItem Header="Cheats">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <Grid Margin="12,10">
+                    <Grid Margin="0,8,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Player" Style="{StaticResource Heading}"/>
+                            <ContentControl Content="Player" Style="{StaticResource Heading}"/>
                             <CheckBox Content="No Damage" IsChecked="{Binding NoDamage}" Margin="0,0,0,4"
                                       ToolTip="Your HP bar never moves."/>
                             <CheckBox Content="No Death" IsChecked="{Binding NoDeath}" Margin="0,0,0,4"
@@ -147,13 +158,13 @@
                             <CheckBox Content="Infinite Poise" IsChecked="{Binding InfinitePoise}" Margin="0,0,0,10"
                                       ToolTip="Enemy hits still deal damage but never stagger you or interrupt what you're doing."/>
 
-                            <TextBlock Text="Everyone" Style="{StaticResource Heading}"/>
+                            <ContentControl Content="Everyone" Style="{StaticResource Heading}"/>
                             <CheckBox Content="All: No Death" IsChecked="{Binding AllNoDeath}" Margin="0,0,0,4"
                                       ToolTip="You and every enemy take damage but stop at 1 HP."/>
                             <CheckBox Content="All: No Damage" IsChecked="{Binding AllNoDamage}" Margin="0,0,0,10"
                                       ToolTip="Nobody loses HP, you and every enemy."/>
 
-                            <TextBlock Text="Enemies" Style="{StaticResource Heading}"/>
+                            <ContentControl Content="Enemies" Style="{StaticResource Heading}"/>
                             <CheckBox Content="Disable AI" IsChecked="{Binding DisableAi}" Margin="0,0,0,4"
                                       ToolTip="Enemies stop acting. Uses the game's own AI switch."/>
                             <CheckBox Content="One-Shot Kill" IsChecked="{Binding OneShotKill}" Margin="0,0,0,10"
@@ -161,7 +172,7 @@
 
                         </StackPanel>
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="Movement and speed" Style="{StaticResource Heading}"/>
+                            <ContentControl Content="Movement and speed" Style="{StaticResource Heading}"/>
                             <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="34"/><RowDefinition Height="34"/><RowDefinition Height="34"/></Grid.RowDefinitions>
@@ -195,7 +206,7 @@
                                 </WrapPanel>
 
                             </Grid>
-                            <TextBlock Text="No Ailments" Style="{StaticResource Heading}"/>
+                            <ContentControl Content="No Ailments" Style="{StaticResource Heading}"/>
                             <ItemsControl ItemsSource="{Binding Ailments}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
@@ -213,7 +224,7 @@
 
             <TabItem Header="Character">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="12,10">
+                    <StackPanel Margin="0,8,0,0">
                         <Grid Margin="0,0,0,12">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <Grid.RowDefinitions><RowDefinition Height="24"/><RowDefinition Height="32"/><RowDefinition Height="24"/><RowDefinition Height="32"/></Grid.RowDefinitions>
@@ -256,7 +267,7 @@
                         <TextBlock Margin="0,0,0,6">
                             <Run Text="Level" Foreground="{StaticResource Muted}"/> <Run Text="{Binding LevelText, Mode=OneWay}" FontWeight="SemiBold"/>
                         </TextBlock>
-                        <TextBlock Text="Stats" Style="{StaticResource Heading}"
+                        <ContentControl Content="Stats" Style="{StaticResource Heading}"
                                    ToolTip="Arrows change a stat right away. Click a box to use the mouse wheel, or type a value and press Enter. Your level follows."/>
                         <ItemsControl ItemsSource="{Binding Stats}" Margin="0,0,0,10">
                             <ItemsControl.ItemsPanel>
@@ -284,7 +295,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <TextBlock Text="Weapon" Style="{StaticResource Heading}"/>
+                        <ContentControl Content="Weapon" Style="{StaticResource Heading}"/>
                         <WrapPanel Margin="0,0,0,10">
                             <Button Content="Repair" Command="{Binding RepairWeaponCommand}" Margin="0,0,6,0" MinWidth="80"
                                     ToolTip="Restores the durability of the weapon in your hands."/>
@@ -296,13 +307,13 @@
             </TabItem>
 
             <TabItem Header="Warps">
-                <DockPanel Margin="12,10">
+                <DockPanel Margin="0,8,0,0">
                     <TabControl>
                         <TabItem Header="Main" Content="{Binding MainWarps}" ContentTemplate="{StaticResource WarpLists}"/>
                         <TabItem Header="DLC" Content="{Binding DlcWarps}" ContentTemplate="{StaticResource WarpLists}"/>
                         <TabItem Header="Bosses" Content="{Binding BossWarpGroup}" ContentTemplate="{StaticResource WarpLists}"/>
                         <TabItem Header="Custom">
-                            <DockPanel Margin="4,8">
+                            <DockPanel Margin="0,8,0,0">
                                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                                     <Button DockPanel.Dock="Right" Content="Rename" Command="{Binding RenameCustomCommand}" Margin="6,0,0,0"
                                             ToolTip="Gives the selected spot the name on the left."/>
@@ -333,7 +344,7 @@
             </TabItem>
 
             <TabItem Header="Items" DataContext="{Binding ItemList}">
-                <DockPanel Margin="16,12">
+                <DockPanel Margin="0,8,0,0">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock DockPanel.Dock="Left" Text="Search" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <Button DockPanel.Dock="Left" Content="✕" Click="ClearItemSearch" Margin="0,0,6,0" MinWidth="28" ToolTip="Clear the search."/>
@@ -396,7 +407,7 @@
             </TabItem>
 
             <TabItem Header="Menus">
-                <DockPanel Margin="12,10">
+                <DockPanel Margin="0,8,0,0">
                     <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                         <Button DockPanel.Dock="Left" Content="Open" Command="{Binding OpenMenuCommand}" MinWidth="80"/>
                         <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding MenuTiers}" SelectedIndex="{Binding SelectedTier}" Width="120" Margin="6,0,0,0"
@@ -425,17 +436,17 @@
             </TabItem>
 
             <TabItem Header="Bosses">
-                <DockPanel Margin="12,10">
+                <DockPanel Margin="0,8,0,0">
                     <TabControl>
                         <TabItem Header="Fight">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <StackPanel Margin="4,10">
+                                <StackPanel Margin="0,8,0,0">
                                     <TextBlock Text="{Binding BossText}" Margin="0,0,0,10" TextWrapping="Wrap"/>
                                     <WrapPanel Margin="0,0,0,6">
                                         <CheckBox Content="Bosses: No Death" IsChecked="{Binding BossesCantDie}" Margin="0,0,16,4" ToolTip="Boss HP goes down but stops at 1."/>
                                         <CheckBox Content="Bosses: No Damage" IsChecked="{Binding BossesNoDamage}" Margin="0,0,0,4" ToolTip="Boss HP never moves."/>
                                     </WrapPanel>
-                                    <TextBlock Text="Set boss HP" Style="{StaticResource Heading}"/>
+                                    <ContentControl Content="Set boss HP" Style="{StaticResource Heading}"/>
                                     <WrapPanel>
                                         <Button Content="Full" Command="{Binding BossHpCommand}" CommandParameter="100" Margin="0,0,6,4"/>
                                         <Button Content="75%" Command="{Binding BossHpCommand}" CommandParameter="75" Margin="0,0,6,4"/>
@@ -446,7 +457,7 @@
                                                 ToolTip="Kills the nearest boss, whatever No Death says. The game may save it as beaten."/>
                                     </WrapPanel>
 
-                                    <TextBlock Text="Boss phase" Style="{StaticResource Heading}" Margin="0,10,0,6"/>
+                                    <ContentControl Content="Boss phase" Style="{StaticResource Heading}" Margin="0,10,0,6"/>
                                     <TextBlock Text="{Binding BossPhaseText}" Style="{StaticResource StatusLine}"/>
                                     <WrapPanel>
                                         <CheckBox Content="Stay in phase" IsChecked="{Binding HoldBossPhase}" Margin="0,0,14,4" VerticalAlignment="Center"
@@ -455,7 +466,7 @@
                                                 ToolTip="Sets the boss's HP to where its next phase begins, so the game starts it. With Stay in phase on, the boss then stays in that phase."/>
                                     </WrapPanel>
 
-                                    <TextBlock Text="Repeat attack" Style="{StaticResource Heading}" Margin="0,10,0,6"/>
+                                    <ContentControl Content="Repeat attack" Style="{StaticResource Heading}" Margin="0,10,0,6"/>
                                     <TextBlock Text="{Binding BossRepeatText}" Style="{StaticResource StatusLine}"/>
                                     <WrapPanel>
                                         <CheckBox Content="Repeat attack" IsChecked="{Binding RepeatBossAttack}" Margin="0,0,14,4" VerticalAlignment="Center"
@@ -471,7 +482,7 @@
                         </TabItem>
                         <TabItem Header="Overlay">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <StackPanel Margin="4,10">
+                                <StackPanel Margin="0,8,0,0">
                                 <WrapPanel Margin="0,0,0,8">
                                     <Button Content="{Binding BossOverlayButtonText}" Command="{Binding ToggleBossOverlayCommand}" Margin="0,0,6,4"
                                             ToolTip="A see-through window above the game with the nearest boss's info, shown only while a boss is near. Drag it to move it. Needs the game in borderless or windowed mode."/>
@@ -521,17 +532,17 @@
 
             <TabItem Header="Debug" DataContext="{Binding DebugViews}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <Grid Margin="12,10">
+                    <Grid Margin="0,8,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Show" Style="{StaticResource Heading}"
+                            <ContentControl Content="Show" Style="{StaticResource Heading}"
                                        ToolTip="Drawn in the game's world: walls, characters and menus can cover the shapes."/>
                             <ItemsControl ItemsSource="{Binding Views}" Margin="0,0,0,8">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding IsOn}" ToolTip="{Binding Tip}" Margin="0,0,0,4" HorizontalAlignment="Left"/></DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock Text="Hide" Style="{StaticResource Heading}"/>
+                            <ContentControl Content="Hide" Style="{StaticResource Heading}"/>
                             <ItemsControl ItemsSource="{Binding Hides}" Margin="0,0,0,12">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding IsOn}" ToolTip="{Binding Tip}" Margin="0,0,0,4" HorizontalAlignment="Left"/></DataTemplate>
@@ -540,7 +551,7 @@
 
                         </StackPanel>
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="Options" Style="{StaticResource Heading}"/>
+                            <ContentControl Content="Options" Style="{StaticResource Heading}"/>
                             <CheckBox Content="Active hitboxes only" IsChecked="{Binding ActiveOnly}" Margin="0,0,0,4" HorizontalAlignment="Left"
                                       ToolTip="Shows a hitbox only while it can hit. Turn it off to also see idle weapons in grey."/>
                             <CheckBox Content="Show through walls" IsChecked="{Binding ThroughWalls}" Margin="0,0,0,4" HorizontalAlignment="Left"
@@ -553,7 +564,7 @@
                                 <Slider Grid.Column="1" Minimum="1" Maximum="6" Value="{Binding Thickness}" SmallChange="1" LargeChange="1" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Column="2" Text="{Binding Thickness}" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
                             </Grid>
-                            <TextBlock Text="Colors" Style="{StaticResource Heading}" Margin="0,8,0,6"/>
+                            <ContentControl Content="Colors" Style="{StaticResource Heading}" Margin="0,8,0,6"/>
                             <ItemsControl ItemsSource="{Binding Legend}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -570,7 +581,7 @@
             </TabItem>
 
             <TabItem Header="Hotkeys">
-                <DockPanel Margin="12,10">
+                <DockPanel Margin="0,8,0,0">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <ContentControl DockPanel.Dock="Right" Style="{StaticResource Info}" Content="How it works"
                                         Tag="Click a hotkey's box, then press a key (Ctrl/Alt/Shift allowed). Esc cancels, Backspace clears. Keys still reach the game, so pick keys the game doesn't use."/>
@@ -600,8 +611,8 @@
 
             <TabItem Header="Settings">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="12,10">
-                        <TextBlock Text="Updates" Style="{StaticResource Heading}"/>
+                    <StackPanel Margin="0,8,0,0">
+                        <ContentControl Content="Updates" Style="{StaticResource Heading}"/>
                         <CheckBox Content="Check for updates at startup" IsChecked="{Binding CheckUpdatesAtStartup}" Margin="0,0,0,4"/>
                         <CheckBox Content="Get test builds" IsChecked="{Binding TestBuilds}" Margin="0,0,0,4" ToolTip="The newest build from every change."/>
                         <TextBlock Text="{Binding UpdateStatus}" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
@@ -612,8 +623,8 @@
     </DockPanel>
 
         <!-- In-app confirmation (MainViewModel.AskAsync) -->
-        <Grid Background="#B0050B0D" Visibility="{Binding IsAsking, Converter={StaticResource BoolToVis}}">
-            <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="4"
+        <Grid Background="{StaticResource Shade}" Visibility="{Binding IsAsking, Converter={StaticResource BoolToVis}}">
+            <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Brass}" BorderThickness="1"
                     Padding="16" MaxWidth="380" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <StackPanel>
                     <TextBlock Text="{Binding AskText}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,14"/>
