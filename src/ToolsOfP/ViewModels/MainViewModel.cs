@@ -1,3 +1,4 @@
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using ToolsOfP.Game;
@@ -10,7 +11,7 @@ namespace ToolsOfP.ViewModels;
 
 public sealed class MainViewModel : ViewModelBase, IDisposable
 {
-    private const int EscapeKey = 0x1B, BackspaceKey = 0x08, DeleteKey = 0x2E;
+    private const int EscapeKey = 0x1B, BackspaceKey = 0x08, DeleteKey = 0x2E, F1Key = 0x70, F24Key = 0x87;
 
     private readonly CancellationTokenSource _cts = new();
     private readonly GameConnection _game = new();
@@ -143,11 +144,11 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 new("Toggle.DisableAi", "Disable AI", () => DisableAi = !DisableAi),
                 new("Toggle.OneShotKill", "One-Shot Kill", () => OneShotKill = !OneShotKill),
                 new("Toggle.NoClip", "No Clip", () => NoClip = !NoClip),
-                new("NoClip.Up", "No Clip: rise", () => _game.NoClipMove(+1)),
-                new("NoClip.Down", "No Clip: sink", () => _game.NoClipMove(-1)),
+                new("NoClip.Up", "No Clip: rise", () => _game.NoClipMove(+1), needsGame: true),
+                new("NoClip.Down", "No Clip: sink", () => _game.NoClipMove(-1), needsGame: true),
                 new("NoClip.Faster", "No Clip: faster", () => { NoClipSpeed += 1; LastAction = $"No Clip speed: {NoClipSpeed} m/s"; }),
                 new("NoClip.Slower", "No Clip: slower", () => { NoClipSpeed -= 1; LastAction = $"No Clip speed: {NoClipSpeed} m/s"; }),
-                new("Freecam", "Freecam", () => _game.CycleCamera()),
+                new("Freecam", "Freecam", () => _game.CycleCamera(), needsGame: true),
                 new("Freecam.Faster", "Freecam: faster", () => { FreecamSpeed += 1; LastAction = $"Freecam speed: {FreecamSpeed} m/s"; }),
                 new("Freecam.Slower", "Freecam: slower", () => { FreecamSpeed -= 1; LastAction = $"Freecam speed: {FreecamSpeed} m/s"; }),
                 new("Toggle.GameSpeed", "Game Speed", () => GameSpeedOn = !GameSpeedOn),
@@ -159,35 +160,35 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             }),
             new("Character", new HotkeyActionViewModel[]
             {
-                new("PlayerHp.100", "Refill your HP", () => _game.RefillHp()),
-                new("AddErgo", "Ergo up", () => _game.AddErgo(Settings.ErgoAmount)),
-                new("SubErgo", "Ergo down", () => _game.AddErgo(-Settings.ErgoAmount)),
+                new("PlayerHp.100", "Refill your HP", () => _game.RefillHp(), needsGame: true),
+                new("AddErgo", "Ergo up", () => _game.AddErgo(Settings.ErgoAmount), needsGame: true),
+                new("SubErgo", "Ergo down", () => _game.AddErgo(-Settings.ErgoAmount), needsGame: true),
             }),
             new("Warps", new HotkeyActionViewModel[]
             {
-                new("Position.Save", "Save position", SavePosition),
-                new("Position.Load", "Load position", LoadPosition),
+                new("Position.Save", "Save position", SavePosition, needsGame: true),
+                new("Position.Load", "Load position", LoadPosition, needsGame: true),
             }),
             new("Bosses", new HotkeyActionViewModel[]
             {
                 new("Toggle.BossesCantDie", "Bosses: No Death", () => BossesCantDie = !BossesCantDie),
                 new("Toggle.BossesNoDamage", "Bosses: No Damage", () => BossesNoDamage = !BossesNoDamage),
-                new("BossHp.100", "Boss HP: full", () => _game.SetBossHpPercent(100)),
-                new("BossHp.75", "Boss HP: 75%", () => _game.SetBossHpPercent(75)),
-                new("BossHp.50", "Boss HP: 50%", () => _game.SetBossHpPercent(50)),
-                new("BossHp.25", "Boss HP: 25%", () => _game.SetBossHpPercent(25)),
-                new("BossHp.1", "Boss HP: 1", () => _game.SetBossHpPercent(1)),
-                new("BossHp.Kill", "Boss: kill", () => _game.KillBoss()),
+                new("BossHp.100", "Boss HP: full", () => _game.SetBossHpPercent(100), needsGame: true),
+                new("BossHp.75", "Boss HP: 75%", () => _game.SetBossHpPercent(75), needsGame: true),
+                new("BossHp.50", "Boss HP: 50%", () => _game.SetBossHpPercent(50), needsGame: true),
+                new("BossHp.25", "Boss HP: 25%", () => _game.SetBossHpPercent(25), needsGame: true),
+                new("BossHp.1", "Boss HP: 1", () => _game.SetBossHpPercent(1), needsGame: true),
+                new("BossHp.Kill", "Boss: kill", () => _game.KillBoss(), needsGame: true),
                 new("Toggle.HoldBossPhase", "Boss: stay in phase", () => HoldBossPhase = !HoldBossPhase),
-                new("NextBossPhase", "Boss: next phase", () => _game.NextBossPhase()),
+                new("NextBossPhase", "Boss: next phase", () => _game.NextBossPhase(), needsGame: true),
                 new("Toggle.RepeatBossAttack", "Boss: repeat attack", () => RepeatBossAttack = !RepeatBossAttack),
-                new("RepeatBossAttack.Next", "Boss: repeat the next attack", () => { if (InGame) _game.PickNextBossAttack(); }),
+                new("RepeatBossAttack.Next", "Boss: repeat the next attack", () => { if (InGame) _game.PickNextBossAttack(); }, needsGame: true),
                 new("BossOverlay", "Boss overlay", ToggleBossOverlay),
             }),
             new("Debug", DebugViews.Views.Concat(DebugViews.Hides).Select(t => new HotkeyActionViewModel(t.Id, t.Name, () => t.IsOn = !t.IsOn)).ToArray()),
             new("General", new HotkeyActionViewModel[]
             {
-                new("Quitout", "Quitout", () => _game.Quitout()),
+                new("Quitout", "Quitout", () => _game.Quitout(), needsGame: true),
                 new("DisableAll", "Disable all", DisableAll),
             }),
         };
@@ -808,16 +809,27 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (!HotkeysEnabled || !IsAttached) return;
-        if (HotkeysOnlyWhenGameFocused && !GameIsFocused()) return;
-        foreach (var a in HotkeyActions.Where(a => a.Matches(chord))) a.Run();
+        if (!HotkeysEnabled) return;
+        // Before the game runs, the tool's own window takes the game's place, so cheats can be set up in advance.
+        if (HotkeysOnlyWhenGameFocused && !IsFocused(IsAttached ? _game.ProcessId : Environment.ProcessId)) return;
+        if (!IsAttached && IsTyping(chord)) return;
+        foreach (var a in HotkeyActions.Where(a => a.Matches(chord)))
+        {
+            if (a.NeedsGame && !IsAttached) LastAction = $"{a.Name}: the tool isn't connected to the game.";
+            else a.Run();
+        }
     }
 
-    private bool GameIsFocused()
+    private static bool IsFocused(int processId)
     {
         NativeMethods.GetWindowThreadProcessId(NativeMethods.GetForegroundWindow(), out var pid);
-        return pid != 0 && pid == (uint)_game.ProcessId;
+        return pid != 0 && pid == (uint)processId;
     }
+
+    /// <summary>The key goes into one of the tool's text boxes (a number, a warp's name): it isn't meant as a hotkey.</summary>
+    private static bool IsTyping(KeyChord c) =>
+        !c.Ctrl && !c.Alt && c.Key is not (>= F1Key and <= F24Key)
+        && IsFocused(Environment.ProcessId) && Keyboard.FocusedElement is TextBox { IsReadOnly: false };
 
     // ---------- Updates ----------
 

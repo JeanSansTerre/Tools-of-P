@@ -3,7 +3,7 @@ using ToolsOfP.Settings;
 
 namespace ToolsOfP.ViewModels;
 
-public sealed class HotkeyActionViewModel(string id, string name, Action run) : ViewModelBase
+public sealed class HotkeyActionViewModel(string id, string name, Action run, bool needsGame = false) : ViewModelBase
 {
     private HotkeyBinding? _binding;
     private bool _isRecording;
@@ -12,6 +12,8 @@ public sealed class HotkeyActionViewModel(string id, string name, Action run) : 
     public string Id { get; } = id;
     public string Name { get; } = name;
     public Action Run { get; } = run;
+    /// <summary>Does something in the running game. The others are switches and speeds that can be set before it starts.</summary>
+    public bool NeedsGame { get; } = needsGame;
 
     /// <summary>Names of other actions on the same key ("" when none).</summary>
     public string Conflict { get => _conflict; set { if (Set(ref _conflict, value)) OnPropertyChanged(nameof(HasConflict)); } }

@@ -595,7 +595,7 @@
                         <WrapPanel>
                             <CheckBox Content="Hotkeys enabled" IsChecked="{Binding HotkeysEnabled}" Margin="0,0,14,0"/>
                             <CheckBox Content="Only in the game" IsChecked="{Binding HotkeysOnlyWhenGameFocused}" Margin="0"
-                                      ToolTip="Hotkeys only work while the game window is focused."/>
+                                      ToolTip="Hotkeys only work while the game window is focused. When the game isn't running, they work while this window is focused, so you can switch cheats on before you start it."/>
                         </WrapPanel>
                     </DockPanel>
                     <TabControl ItemsSource="{Binding HotkeyGroups}" SelectedIndex="0">
