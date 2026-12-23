@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Debug tab: Navmesh shows the floor enemies can walk on, up to 25 m around you. Bright lines are its edges: enemies can't walk past them.
+
 - Debug tab: the box around an enemy that reels from your hit is no longer shown as an active hitbox (it's grey, and hidden with Active hitboxes only). It comes with the enemy's hit animation, not with an attack.
 
 - Debug tab: your weapon's hitbox shows while you swing. The hit window is read from the attack animation; until one is found, the part of the swing that strikes sparks is used.

@@ -42,6 +42,7 @@ public sealed class DebugViewsViewModel : ViewModelBase
             Layer(DebugLayers.Sight, "Enemy sight", "The area an enemy sees when it hasn't noticed you, and the circle around it where it senses you moving."),
             Layer(DebugLayers.Triggers, "Trigger zones", "Invisible areas that make something happen: kill zones, damage, water, camera and so on."),
             Layer(DebugLayers.Walls, "Invisible walls", "Walls that block you without being drawn."),
+            Layer(DebugLayers.NavMesh, "Navmesh", "The floor enemies can walk on, up to 25 m around you. The bright lines are its edges."),
         };
         Hides = new[]
         {
@@ -55,6 +56,7 @@ public sealed class DebugViewsViewModel : ViewModelBase
             L("Hitbox", DebugInk.Attack), L("Hurtbox", DebugInk.Body), L("Weapon, not attacking", DebugInk.Inactive),
             L("Collision", DebugInk.Collision),
             L("Sight", DebugInk.Sight), L("Senses movement", DebugInk.Hearing), L("Trigger zone", DebugInk.Trigger), L("Invisible wall", DebugInk.Wall),
+            L("Navmesh edge", DebugInk.NavEdge), L("Navmesh", DebugInk.NavMesh),
         };
         game.HiddenChanged += () => App.Current?.Dispatcher.BeginInvoke(() => { foreach (var h in Hides) h.Refresh(); });
     }
@@ -135,6 +137,8 @@ public sealed class DebugViewsViewModel : ViewModelBase
         DebugInk.Sight => Color.FromRgb(0xFF, 0x98, 0x2E),
         DebugInk.Hearing => Color.FromArgb(0xA0, 0xC9, 0x8A, 0x4B),
         DebugInk.Trigger => Color.FromRgb(0xC7, 0x7D, 0xFF),
+        DebugInk.NavEdge => Color.FromRgb(0x5C, 0xFF, 0x5C),
+        DebugInk.NavMesh => Color.FromRgb(0x2E, 0x8B, 0x3E),
         _ => Color.FromRgb(0x2D, 0xD4, 0xBF),
     };
 }

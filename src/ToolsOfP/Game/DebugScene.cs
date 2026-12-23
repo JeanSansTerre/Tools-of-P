@@ -9,10 +9,11 @@ namespace ToolsOfP.Game;
 [Flags]
 public enum DebugLayers { None = 0, Hitboxes = 1, Hurtboxes = 2, Collision = 4, Sight = 8, Triggers = 16, Walls = 32,
     /// <summary>With Hitboxes: leave out weapons and shapes that aren't attacking.</summary>
-    ActiveOnly = 64 }
+    ActiveOnly = 64,
+    NavMesh = 128 }
 
 /// <summary>One colour per kind of line (see DebugOverlayWindow).</summary>
-public enum DebugInk { Attack, Inactive, Body, Collision, Sight, Hearing, Trigger, Wall }
+public enum DebugInk { Attack, Inactive, Body, Collision, Sight, Hearing, Trigger, Wall, NavEdge, NavMesh }
 
 public readonly record struct DebugLine(Vector2 A, Vector2 B);
 public readonly record struct DebugLabel(Vector2 At, string Text, DebugInk Ink);
@@ -61,6 +62,7 @@ public readonly record struct Xform(Quaternion R, Vector3 T, Vector3 S)
 ///   ActiveAnimNotifyState holds an LAnimNotifyState_WeaponHitCheck, with the hand it's for).
 /// - Hurtboxes: the bodies of the character's physics asset, each attached to a bone.
 /// - Body collision: the character's capsule.
+/// - Navmesh: see <see cref="NavMesh"/>.
 /// - Enemy sight: distance and angle in the NPC's data (FNPCInfo).
 /// Three places aren't reflected (component transform, ULevel::Actors, bone transforms): they are recognised by what they
 /// hold, once, and written to the log.
@@ -928,6 +930,17 @@ public sealed class DebugScene
     // ---------- Camera ----------
 
     private ulong _player;
+    private NavMesh? _nav;
+    private const float NavRadius = 2500f, NavHeight = 600f; // cm around you
+    private const int NavLines = 3500;
+
+    private void DrawNavMesh(ulong player, long now)
+    {
+        if (!Placed(Follow(player, "RootComponent", 0xF0), out var you)) return;
+        _nav ??= new NavMesh(_m, _ue, Off, Once);
+        foreach (var (a, b, edge) in _nav.Near(_world, you.T, NavRadius, NavHeight, NavLines, now)) Line(a, b, edge ? DebugInk.NavEdge : DebugInk.NavMesh);
+    }
+
     private DebugFrame _frame = new();
     private Vector3 _eye, _fwd, _right, _up;
     private float _scaleX, _scaleY, _cx, _cy;
@@ -1186,6 +1199,7 @@ public sealed class DebugScene
     {
         _frame = new DebugFrame();
         _hands.Clear();
+        if (layers.HasFlag(DebugLayers.NavMesh)) DrawNavMesh(player, now);
         foreach (var s in _levels.Values)
             foreach (var t in s.Actors)
             {

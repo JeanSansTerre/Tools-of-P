@@ -93,7 +93,7 @@ public sealed class GameLines
             {
                 var color = new Vector4(style.Colors[ink], 1);
                 // Thin lines are far cheaper to draw. Hitboxes always get the full thickness.
-                var thickness = ink == (int)DebugInk.Attack ? style.Thickness * 1.25f : many ? 0 : style.Thickness * 0.75f;
+                var thickness = ink == (int)DebugInk.Attack ? style.Thickness * 1.25f : many ? 0 : style.Thickness * (ink == (int)DebugInk.NavMesh ? 0.4f : 0.75f);
                 foreach (var (a, b) in frame.World[ink])
                 {
                     if (n >= Capacity - MinLines) break;
