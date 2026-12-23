@@ -95,6 +95,11 @@ public partial class MainWindow : Window
     private void FreecamSpeedDown(object sender, RoutedEventArgs e) => _vm.FreecamSpeed -= SpeedStep;
     private void FreecamSpeed_MouseWheel(object sender, MouseWheelEventArgs e) { _vm.FreecamSpeed += e.Delta > 0 ? SpeedStep : -SpeedStep; e.Handled = true; }
 
+    private int GameSpeedStep => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 50 : 10;
+    private void GameSpeedUp(object sender, RoutedEventArgs e) => _vm.GameSpeed += GameSpeedStep;
+    private void GameSpeedDown(object sender, RoutedEventArgs e) => _vm.GameSpeed -= GameSpeedStep;
+    private void GameSpeed_MouseWheel(object sender, MouseWheelEventArgs e) { _vm.GameSpeed += e.Delta > 0 ? GameSpeedStep : -GameSpeedStep; e.Handled = true; }
+
     private void ItemCountUp(object sender, RoutedEventArgs e) => _vm.ItemList.Count += CountStep;
     private void ItemCountDown(object sender, RoutedEventArgs e) => _vm.ItemList.Count -= CountStep;
     private void ItemCount_MouseWheel(object sender, MouseWheelEventArgs e)

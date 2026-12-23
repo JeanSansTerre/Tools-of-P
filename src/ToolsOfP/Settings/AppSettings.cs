@@ -45,6 +45,8 @@ public sealed class AppSettings
     public int NoClipSpeed { get; set; } = 10;
     /// <summary>Freecam flying speed in m/s (JeanSansTerre: like No Clip, in m/s).</summary>
     public int FreecamSpeed { get; set; } = 5;
+    /// <summary>Game Speed in % of the normal speed.</summary>
+    public int GameSpeed { get; set; } = 50;
     /// <summary>Bosses can't die: refill a boss to full when it drops below this % of its max HP.</summary>
     public int BossRefillPercent { get; set; } = 10;
     /// <summary>Boss overlay (Bosses tab): opacity of the whole window and of its backdrop, in %.</summary>

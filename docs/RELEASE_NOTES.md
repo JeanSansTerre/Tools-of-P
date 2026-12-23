@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Game Speed (experimental): a checkbox and a speed box in % (10 to 400) slow down or speed up the whole game. Hotkeys for on/off, faster and slower. Loading screens run at normal speed. Test builds write ToolsOfP-gamespeed.txt.
+
 - Bosses: Stay in phase and Next phase also look for HP checks inside a boss's behavior tree (Parade Master changed phase with Stay in phase on). ToolsOfP-bossphase.txt now holds each boss's whole tree.
 
 - Boss overlay: the button remembers on/off between sessions, and the overlay only shows while a boss is near (the "Hide when no boss is near" option is gone).
