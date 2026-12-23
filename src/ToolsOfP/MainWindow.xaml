@@ -302,19 +302,20 @@
                             <Button Content="Break" Command="{Binding BreakWeaponCommand}" MinWidth="80"
                                     ToolTip="Sets the durability of the weapon in your hands to 0."/>
                         </WrapPanel>
+
+                        <ContentControl Content="Position" Style="{StaticResource Heading}"/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <Button Content="Save position" Command="{Binding SavePositionCommand}" Margin="0,0,6,0" MinWidth="110"
+                                    ToolTip="Remembers where your character stands and where the camera looks. Replaces the last saved position. Kept between sessions. The Save position hotkey does the same."/>
+                            <Button Content="Load position" Command="{Binding LoadPositionCommand}" MinWidth="110"
+                                    ToolTip="Puts you back at the saved position. Instant when the game already has that area loaded, otherwise with a loading screen. The Load position hotkey does the same."/>
+                        </WrapPanel>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
             <TabItem Header="Warps">
                 <DockPanel Margin="0,8,0,0">
-                    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                        <Button DockPanel.Dock="Left" Content="Save position" Command="{Binding SavePositionCommand}" Margin="0,0,6,0" MinWidth="110"
-                                ToolTip="Remembers where your character stands and where the camera looks. Replaces the last saved position. Kept between sessions. The Save position hotkey does the same."/>
-                        <Button DockPanel.Dock="Left" Content="Load position" Command="{Binding LoadPositionCommand}" MinWidth="110"
-                                ToolTip="Puts you back at the saved position. Instant when the game already has that area loaded, otherwise with a loading screen. The Load position hotkey does the same."/>
-                        <TextBlock/>
-                    </DockPanel>
                     <TabControl>
                         <TabItem Header="Main" Content="{Binding MainWarps}" ContentTemplate="{StaticResource WarpLists}"/>
                         <TabItem Header="DLC" Content="{Binding DlcWarps}" ContentTemplate="{StaticResource WarpLists}"/>

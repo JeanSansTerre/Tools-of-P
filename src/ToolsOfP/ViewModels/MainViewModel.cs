@@ -163,9 +163,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 new("PlayerHp.100", "Refill your HP", () => _game.RefillHp(), needsGame: true),
                 new("AddErgo", "Ergo up", () => _game.AddErgo(Settings.ErgoAmount), needsGame: true),
                 new("SubErgo", "Ergo down", () => _game.AddErgo(-Settings.ErgoAmount), needsGame: true),
-            }),
-            new("Warps", new HotkeyActionViewModel[]
-            {
                 new("Position.Save", "Save position", SavePosition, needsGame: true),
                 new("Position.Load", "Load position", LoadPosition, needsGame: true),
             }),
