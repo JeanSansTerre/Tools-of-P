@@ -20,6 +20,8 @@ public sealed partial class GameConnection
     private const int NpcInfo_NgpGroup = 0x02B4;             // FNPCInfo::_NGP_Detail_index
     private const int SaveGame_NgpRound = 0x60 + 0x1C;       // FLCharacterSaveData::NewGamePlus_Round
 
+    private const int SaveGame_DefaultStat = 0x60 + 0x4C;    // FLCharacterSaveData::DefaultStatCodeName (the combat style)
+
     /// <summary>NewGamePlus_Round in NG+7, the last one that makes enemies stronger.</summary>
     public const int NgPlus7Round = 8;
 
@@ -34,9 +36,17 @@ public sealed partial class GameConnection
         var old = ue.R<int>(save + SaveGame_NgpRound);
         if (SaveCharacter(save) != character) { Message?.Invoke("The character changed: press the button again."); return; }
         if (old is < 1 or > 1000 || round is < 1 or > 1000) { Message?.Invoke("The NG+ level of this save can't be read."); return; }
+        var style = ue.FNameAt(save + SaveGame_DefaultStat);
+        // The table where a new character picks a combat style and weapon isn't offered in NG+ (Fextralife wiki, unchecked).
+        if (round > old && !ue.FindInstances("LWeaponItem").Any(ue.IsLive))
+        {
+            Note($"NG+ refused: no weapon yet, style {style}");
+            Message?.Invoke("Pick your starting weapon first: in NG+ the game may not offer one.");
+            return;
+        }
         if (!ue.W(save + SaveGame_NgpRound, round)) { Message?.Invoke("The NG+ level couldn't be changed."); return; }
         ToolUsed(RunCheat.NgPlus);
-        Note($"NG+ round {old} -> {round}");
+        Note($"NG+ round {old} -> {round}, style {style}");
         done();
         Message?.Invoke($"{NgName(round)} set. Rest at a Stargazer or warp: enemies already here keep their strength.");
     });
