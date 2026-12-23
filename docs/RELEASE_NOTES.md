@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Debug tab: Draw in the game uses the engine's list for lasting lines; the one tried first is emptied by the game every frame, so the overlay took over.
+
 - Debug tab: the game now draws the shapes itself (Draw in the game, on by default), so walls, characters and menus cover them and they don't trail behind the camera. Show through walls keeps them visible. If the game can't do it, the overlay takes over, with less lag than before (Lag correction slider). Hitboxes are yellow and hurtboxes blue, for you and the enemies.
 
 - Debug tab: shapes have the right size and place (the tool misread the camera's zoom, so they looked too small and far behind the characters). They now also follow the view the game really drew its last picture with. Active hitboxes only (on by default) shows a hitbox only while it can hit, read from the attack animation.

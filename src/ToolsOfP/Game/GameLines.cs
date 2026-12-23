@@ -11,8 +11,8 @@ public sealed record GameLineStyle(Vector3[] Colors, float Thickness, bool Throu
 /// Lines the game draws itself, in its world: things in front hide them, menus stay on top, and they can't trail behind
 /// the camera.
 ///
-/// The engine has a component for that in every world, UWorld::LineBatcher (ULineBatchComponent), with a list of lines
-/// (BatchedLines) that is normally empty in the released game. The tool gives it a list and keeps it filled. The engine
+/// The engine has components for that in every world, ULineBatchComponent (UWorld::PersistentLineBatcher), with a list of
+/// lines (BatchedLines) that is normally empty in the released game. The tool gives it a list and keeps it filled. The engine
 /// only looks at the list again after a line's life time ran out, so each fill ends with a few empty lines that expire
 /// right away: that is all it takes, no function has to be called per frame.
 ///

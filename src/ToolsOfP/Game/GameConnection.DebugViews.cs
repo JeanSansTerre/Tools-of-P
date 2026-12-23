@@ -64,10 +64,26 @@ public sealed partial class GameConnection
         var world = _debugScene?.World ?? 0;
         if (world == 0 || world == _linesTried || !ue.IsLive(world) || Gt() is not { } gt) return;
         _linesTried = world;
-        var component = Property(ue.ClassOf(world), "LineBatcher") is (>= 0 and var at, _) ? ue.P(world + (ulong)at) : 0;
-        if (!ue.IsLive(component)) { DebugLog("lines in the game: the world has no line batcher"); return; }
+        // LineBatcher itself is no use: the game empties it every frame (JeanSansTerre's 1.0.188 log). The other two are for lines
+        // that stay.
+        foreach (var name in new[] { "PersistentLineBatcher", "ForegroundLineBatcher" })
+        {
+            var component = Property(ue.ClassOf(world), name) is (>= 0 and var at, _) ? ue.P(world + (ulong)at) : 0;
+            if (SetUpLines(gt, name, world, component) is not { } made) continue;
+            _linesTried = 0; // the next world may get the same address
+            _lines = made;
+            return;
+        }
+        if (_linesTried != 0) DebugLog("lines in the game: not possible, using the overlay");
+    }
+
+    private GameLines? SetUpLines(GameThread gt, string name, ulong world, ulong component)
+    {
+        var ue = _ue!;
+        void Log(string s) => DebugLog($"lines in the game ({name}): {s}");
+        if (!ue.IsLive(component)) { Log("the world doesn't have it"); return null; }
         var array = GameLines.FindArray(ue, component);
-        if (array == 0) { DebugLog("lines in the game: line list not recognised"); return; }
+        if (array == 0) { Log("line list not recognised"); return null; }
 
         // A block from the game's own allocator: the text of LeftPad("", n), which the caller gets to keep.
         var fn = gt.Function("KismetStringLibrary", "LeftPad");
@@ -75,16 +91,20 @@ public sealed partial class GameConnection
         const int chars = GameLines.Bytes / 2;
         var result = 0;
         var text = gt.Call(lib, fn, (b, p) => { BitConverter.TryWriteBytes(b.AsSpan(p("ChCount").Offset), chars); result = p("ReturnValue").Offset; }, owner: component);
-        if (text is null) { DebugLog($"lines in the game: no memory ({gt.LastError})"); _linesTried = 0; return; }
+        if (text is null) { Log($"no memory ({gt.LastError})"); _linesTried = 0; return null; }
         var data = BitConverter.ToUInt64(text, result);
         var (num, max) = (BitConverter.ToInt32(text, result + 8), BitConverter.ToInt32(text, result + 12));
-        if (data == 0 || num < chars || max < num) { DebugLog($"lines in the game: odd memory block (0x{data:X}, {num} of {max})"); return; }
-        if (!ue.IsLive(component) || GameLines.Install(_memory!, ue, world, component, array, data) is not { } made) { DebugLog("lines in the game: couldn't set the list"); return; }
-        for (var i = 0; i < 50 && !made.GameTookThem; i++) Thread.Sleep(10);
-        if (!made.GameTookThem) { DebugLog($"lines in the game: the game doesn't read them (count {ue.R<int>(array + 8)}), using the overlay"); return; }
-        _linesTried = 0; // the next world may get the same address
-        _lines = made;
-        DebugLog($"lines in the game: on (list at +0x{array - component:X}, {GameLines.Capacity} lines)");
+        if (data == 0 || num < chars || max < num) { Log($"odd memory block (0x{data:X}, {num} of {max})"); return null; }
+        if (!ue.IsLive(component) || GameLines.Install(_memory!, ue, world, component, array, data) is not { } made) { Log("couldn't set the list"); return null; }
+
+        // The game must take the expired lines out, and then leave the others alone.
+        for (var i = 0; i < 50 && made.IsAlive && !made.GameTookThem; i++) Thread.Sleep(10);
+        var took = made.GameTookThem;
+        if (took) Thread.Sleep(150);
+        if (took && made.GameTookThem) { Log($"on (list at +0x{array - component:X}, {GameLines.Capacity} lines)"); return made; }
+        Log($"{(!made.IsAlive ? "the game emptied the list" : "the game doesn't update the list")} (expired lines taken out: {(took ? "yes" : "no")}, count {ue.R<int>(array + 8)})");
+        made.Close();
+        return null;
     }
 
     private void DebugLog(string line)
