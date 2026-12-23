@@ -26,7 +26,7 @@ public sealed partial class GameConnection
     {
         var (m, ue, player) = (_memory, _ue, _player);
         if (m is null || ue is null || player == 0) return null;
-        _debugViewsUsed = true;
+        Volatile.Write(ref _debugViewsAt, Environment.TickCount64);
         if (inGame is not null) Volatile.Write(ref _linesAsked, Environment.TickCount64);
         if (_debugScene is not { } scene || scene.Source != ue) _debugScene = scene = new DebugScene(m, ue, DebugLog);
         if (inGame is not null && _lines is { } lines && lines.World == scene.World)

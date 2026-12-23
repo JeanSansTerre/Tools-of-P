@@ -1245,7 +1245,7 @@ public sealed partial class GameConnection : IDisposable
     /// <summary>Refills HP through the game (the HP bar updates too); falls back to writing the value.</summary>
     public void RefillHp() => Enqueue(() =>
     {
-        ToolUsed("HP");
+        ToolUsed(RunCheat.HpErgoStats);
         if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         // With No Damage (or the No Death fallback) the game shows the cheat value: refill that too (JeanSansTerre, 1.0.20).
         var he = StatEntry(_player, Stat.Hp);
@@ -1523,7 +1523,7 @@ public sealed partial class GameConnection : IDisposable
     /// </summary>
     public void WarpToStargazer(Warp warp) => Enqueue(() =>
     {
-        ToolUsed("warp");
+        ToolUsed(RunCheat.Warp);
         if (MiniBosses.Find(warp.CodeName) is { } spot) { WarpToCustom(spot); return; }
         if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         if ((uint)warp.Code == 0) { Message?.Invoke("The warp list is still loading from the game. Try again in a moment."); return; }
@@ -1992,7 +1992,7 @@ public sealed partial class GameConnection : IDisposable
     /// <summary>Gives the player an item: ULItemSystem::CreateItem, ULItem::SetCount, ULPlayerInventory::AddItem.</summary>
     public void GiveItem(Item item, int count, int upgrade = 0, int crank = 0) => Enqueue(() =>
     {
-        ToolUsed("item");
+        ToolUsed(RunCheat.Items);
         if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         if ((uint)item.Code == 0) { Message?.Invoke("The item list is still loading from the game. Try again in a moment."); return; }
         var gt = Gt();
@@ -2150,7 +2150,7 @@ public sealed partial class GameConnection : IDisposable
     /// </summary>
     public void WarpToCustom(Settings.CustomWarp warp) => Enqueue(() =>
     {
-        ToolUsed("warp");
+        ToolUsed(RunCheat.Warp);
         if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         var gt = Gt();
         if (gt is null) { Message?.Invoke("Warps: " + _gameThreadInfo); return; }
@@ -2274,7 +2274,7 @@ public sealed partial class GameConnection : IDisposable
 
     private void ChangeErgo(Func<long, long> change) => Enqueue(() =>
     {
-        ToolUsed("ergo");
+        ToolUsed(RunCheat.HpErgoStats);
         var a = ErgoAddress();
         if (a == 0) { Message?.Invoke("Load a save first."); return; }
         var v = (int)Math.Clamp(change(_ue!.R<int>(a)), 0, 999_999_999);
@@ -2286,7 +2286,7 @@ public sealed partial class GameConnection : IDisposable
     /// and the worker freezes HP at the new value again on its next step.</summary>
     public void SetPlayerHp(int value) => Enqueue(() =>
     {
-        ToolUsed("HP");
+        ToolUsed(RunCheat.HpErgoStats);
         var e = StatEntry(_player, Stat.Hp);
         var max = StatValue(_player, Stat.HpMax);
         if (e == 0 || max <= 0) { Message?.Invoke("Load a save first."); return; }
@@ -2320,7 +2320,7 @@ public sealed partial class GameConnection : IDisposable
     /// </summary>
     public void SetFirstStat(FirstStat stat, int value) => Enqueue(() =>
     {
-        ToolUsed("stats");
+        ToolUsed(RunCheat.HpErgoStats);
         var e = FirstStatEntry(stat);
         var save = SaveAddress();
         if (e == 0 || save == 0) { Message?.Invoke("Load a save first."); return; }
@@ -2400,7 +2400,7 @@ public sealed partial class GameConnection : IDisposable
     /// <summary>Repairs (full durability) or breaks (0) the weapon in your hands, through ULWeaponItem's own functions.</summary>
     public void RepairWeapon(bool repair) => Enqueue(() =>
     {
-        ToolUsed("weapon durability");
+        ToolUsed(RunCheat.WeaponDurability);
         if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         if (!repair && InfiniteDurability) { Message?.Invoke("Turn Infinite Durability off to break your weapon."); return; }
         var gt = Gt();
@@ -2487,7 +2487,7 @@ public sealed partial class GameConnection : IDisposable
 
     public void SetBossHpPercent(int percent) => Enqueue(() =>
     {
-        ToolUsed("boss HP");
+        ToolUsed(RunCheat.BossHpOrPhase);
         if (_bosses.Count == 0) { Message?.Invoke("No boss found nearby."); return; }
         foreach (var b in _bosses)
         {

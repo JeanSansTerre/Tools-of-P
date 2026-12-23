@@ -75,7 +75,7 @@ public sealed partial class GameConnection
 
     public void LoadPosition(SavedPosition saved) => Enqueue(() =>
     {
-        ToolUsed("load position");
+        ToolUsed(RunCheat.LoadPosition);
         if (!ReadyToMove()) return;
         var gt = Gt();
         if (gt is null) { Message?.Invoke("Load position: " + _gameThreadInfo); return; }

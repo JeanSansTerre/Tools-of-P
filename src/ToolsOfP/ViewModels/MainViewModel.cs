@@ -831,6 +831,27 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         !c.Ctrl && !c.Alt && c.Key is not (>= F1Key and <= F24Key)
         && IsFocused(Environment.ProcessId) && Keyboard.FocusedElement is TextBox { IsReadOnly: false };
 
+    // ---------- Run codes ----------
+
+    private string _runCodeText = "";
+    /// <summary>A code typed from someone's loading screen (Settings tab).</summary>
+    public string RunCodeText
+    {
+        get => _runCodeText;
+        set { if (Set(ref _runCodeText, value)) OnPropertyChanged(nameof(RunCodeResult)); }
+    }
+
+    public string RunCodeResult
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(RunCodeText)) return "";
+            if (RunCode.Decode(RunCodeText, out var error) is not { } code) return error;
+            return $"Valid code\nOn at that moment: {RunCode.Names(code.On)}\nUsed earlier, off by then: {RunCode.Names(code.Used & ~code.On)}\n"
+                   + $"Shown: {code.TimeUtc.ToLocalTime():g} (your time)\nTool version: 1.0.{code.Build}";
+        }
+    }
+
     // ---------- Updates ----------
 
     public RelayCommand CheckUpdatesCommand { get; }

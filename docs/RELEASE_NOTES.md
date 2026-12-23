@@ -8,4 +8,4 @@ Tools of P is a practice tool for Lies of P on PC, made for no-hit runs and spee
 - **Bosses:** bosses that can't die, set their HP, stay in a phase or skip to the next, make them repeat one attack, and an overlay with their HP, phase, stagger, resistances and ailments.
 - **Debug:** see hitboxes, hurtboxes, collision, enemy sight, trigger zones and the navmesh; hide the map, characters, effects or fog.
 - **Hotkeys:** for nearly everything, sorted by tab.
-- **Fair runs:** once the tool has been used, loading screens turn red and say so until the game is restarted. No Death on its own doesn't count.
+- **Fair runs:** once the tool has been used, loading screens turn red and say so until the game is restarted. No Death on its own doesn't count. A code on them says what was used: read it in Settings.
