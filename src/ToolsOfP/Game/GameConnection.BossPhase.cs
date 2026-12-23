@@ -46,6 +46,7 @@ public sealed partial class GameConnection
     {
         public ulong Controller;
         public readonly HashSet<string> Fired = new();      // already changed phase on these
+        public DateTime KillUntil;                          // Kill was pressed: nothing keeps it alive meanwhile
         public bool SwapReleased;                           // Next phase was asked for on a boss that swaps bodies
         public ulong LastSkill;
     }
@@ -120,18 +121,16 @@ public sealed partial class GameConnection
 
     /// <summary>Bosses "Stay in phase" must keep at 1 HP: beating them starts their next phase.</summary>
     private bool HeldAtOneHp(ulong boss) =>
-        HoldBossPhase && SwapTarget(boss) != 0 && !(_phaseControl.TryGetValue(boss, out var c) && c.SwapReleased);
+        HoldBossPhase && SwapTarget(boss) != 0 && !ReleasedForSwap(boss);
 
-    /// <summary>Next phase was asked for on this boss and it needs a last hit: No Death lets go of it.</summary>
-    private bool ReleasedForSwap(ulong boss) => _phaseControl.TryGetValue(boss, out var c) && c.SwapReleased;
+    /// <summary>Next phase was asked for on this boss and it needs a last hit, or Kill was: No Death lets go of it.</summary>
+    private bool ReleasedForSwap(ulong boss) =>
+        _phaseControl.TryGetValue(boss, out var c) && (c.SwapReleased || DateTime.UtcNow < c.KillUntil);
 
     /// <summary>Starts the nearest boss's next phase. With Stay in phase on, the boss then stays in that one.</summary>
     public void NextBossPhase() => Enqueue(() =>
     {
-        var me = _player == 0 ? null : Location(_player);
-        var boss = _bosses.Where(b => LivingBoss(b, out _, out _))
-            .Select(b => (Boss: b, Dist: me is { } p && Location(b) is { } q ? Distance(p, q) : 0f))
-            .Where(x => x.Dist <= BossRange).OrderBy(x => x.Dist).Select(x => x.Boss).FirstOrDefault();
+        var boss = NearestBoss();
         var c = boss == 0 ? null : Control(boss);
         if (c is null) { Message?.Invoke("No boss found nearby."); return; }
         var code = BossName(boss);
@@ -170,6 +169,65 @@ public sealed partial class GameConnection
         PhaseLog($"{code}: next phase asked, trigger {next.Key} at {next.Percent:0.##}%: HP set to {target} / {max}");
         Message?.Invoke($"{name}: next phase at {next.Percent:0.#}% HP. It starts after its current move.");
     });
+
+    private ulong NearestBoss()
+    {
+        var me = _player == 0 ? null : Location(_player);
+        return _bosses.Where(b => LivingBoss(b, out _, out _))
+            .Select(b => (Boss: b, Dist: me is { } p && Location(b) is { } q ? Distance(p, q) : 0f))
+            .Where(x => x.Dist <= BossRange).OrderBy(x => x.Dist).Select(x => x.Boss).FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Kills the nearest boss through the game's own ULActionUtilFuncLibrary::DoNPCSuicide (death animation, items and
+    /// ergo as for a win). Only the nearest: a boss kill is saved. Every cheat that keeps it alive lets go of it first.
+    /// If the boss is still standing after that, it's left at 1 HP for a last hit.
+    /// </summary>
+    public void KillBoss() => Enqueue(() =>
+    {
+        if (DateTime.UtcNow < _pauseUntil) { Message?.Invoke("Still loading: try again in a few seconds."); return; }
+        var boss = NearestBoss();
+        var c = boss == 0 ? null : Control(boss);
+        if (c is null) { Message?.Invoke("No boss found nearby."); return; }
+        var code = BossName(boss);
+        var name = _bossNames.GetValueOrDefault(code) ?? code;
+
+        c.KillUntil = DateTime.UtcNow.AddSeconds(5);
+        ApplyHpMode(boss, HpMode.Normal);
+        // The next worker step puts these back for everyone else.
+        _patch?.SetProtected(NoDeath && Settled(_player) ? new[] { StatEntry(_player, Stat.Hp) } : Array.Empty<ulong>());
+        _patch?.SetAll(false, false);
+
+        var ue = _ue!;
+        var gt = Gt();
+        var lib = ue.FindInstancesIncludingDefaults("LActionUtilFuncLibrary").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
+        var fn = gt?.Function("LActionUtilFuncLibrary", "DoNPCSuicide") ?? 0;
+        var called = gt is not null && lib != 0 && fn != 0 && gt.Call(lib, fn, (b, p) =>
+        {
+            BitConverter.TryWriteBytes(b.AsSpan(p("Actor").Offset), boss);
+            b[p("SuicideType").Offset] = 0;     // ELNPCSuicideType::DeadMotion
+            b[p("bItemGet").Offset] = 1;
+            b[p("bExpGet").Offset] = 1;
+            b[p("bPlayDeadSound").Offset] = 1;  // DeadCodeName None, no respawn override
+        }, owner: boss) is not null;
+        if (called) Thread.Sleep(300);          // the death may take a few frames
+
+        var dead = called && (!Alive(boss) || StatValue(boss, Stat.Hp) <= 0 || IsDead(gt!, boss));
+        PhaseLog($"{code}: kill asked, function {fn != 0}, library {lib != 0}, called {called}, HP now {(Alive(boss) ? StatValue(boss, Stat.Hp) : 0)}, dead {dead}{(called ? "" : ", " + gt?.LastError)}");
+        if (dead) { Message?.Invoke($"{name} killed."); return; }
+        c.KillUntil = DateTime.UtcNow.AddSeconds(60);
+        SetBossHp(boss, 1);
+        Message?.Invoke(AllNoDeath || AllNoDamage
+            ? $"{name} is at 1 HP: turn off All: No Death and All: No Damage, then hit it once."
+            : $"{name} is at 1 HP: hit it once.");
+    });
+
+    private bool IsDead(GameThread gt, ulong character)
+    {
+        var fn = gt.Function("LCharacter", "IsDead");
+        var ret = fn == 0 ? null : gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        return ret is not null && gt.Call(character, fn) is { } r && r[ret.Offset] != 0;
+    }
 
     private bool LivingBoss(ulong b, out int hp, out int max)
     {

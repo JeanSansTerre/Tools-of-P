@@ -517,6 +517,8 @@
                             <Button Content="50%" Command="{Binding BossHpCommand}" CommandParameter="50" Margin="0,0,6,4"/>
                             <Button Content="25%" Command="{Binding BossHpCommand}" CommandParameter="25" Margin="0,0,6,4"/>
                             <Button Content="1 HP" Command="{Binding BossHpCommand}" CommandParameter="1" Margin="0,0,6,4"/>
+                            <Button Content="Kill" Command="{Binding KillBossCommand}" Margin="0,0,6,4"
+                                    ToolTip="Kills the nearest boss, whatever No Death says. The game may save it as beaten."/>
                         </WrapPanel>
 
                         <TextBlock Text="Boss phase" Foreground="{StaticResource Accent}" Margin="0,12,0,6"/>

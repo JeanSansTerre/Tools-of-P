@@ -59,6 +59,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new StatRow("Technique", FirstStat.Technique), new StatRow("Advance", FirstStat.Advance),
         };
         PlayerHpCommand = new RelayCommand(() => _game.RefillHp(), () => InGame);
+        KillBossCommand = new RelayCommand(_ => _game.KillBoss(), _ => InGame);
         BossHpCommand = new RelayCommand(p => _game.SetBossHpPercent(int.Parse((string)p!)), _ => InGame);
         NextBossPhaseCommand = new RelayCommand(_ => _game.NextBossPhase(), _ => InGame);
         BossOverlay = new BossOverlayViewModel(Settings, _game);
@@ -168,6 +169,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new("BossHp.50", "Boss HP: 50%", () => _game.SetBossHpPercent(50)),
             new("BossHp.25", "Boss HP: 25%", () => _game.SetBossHpPercent(25)),
             new("BossHp.1", "Boss HP: 1", () => _game.SetBossHpPercent(1)),
+            new("BossHp.Kill", "Boss: kill", () => _game.KillBoss()),
             new("BossOverlay", "Boss overlay", ToggleBossOverlay),
         };
         foreach (var t in DebugViews.Views.Concat(DebugViews.Hides))
@@ -554,6 +556,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand LaunchCommand { get; }
     public RelayCommand PlayerHpCommand { get; }
     public RelayCommand BossHpCommand { get; }
+    public RelayCommand KillBossCommand { get; }
     public RelayCommand NextBossPhaseCommand { get; }
 
     /// <summary>The Debug tab.</summary>
