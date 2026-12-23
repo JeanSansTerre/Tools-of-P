@@ -57,7 +57,7 @@ public sealed class DebugViewsViewModel : ViewModelBase
             L("Hitbox", DebugInk.Attack), L("Hurtbox", DebugInk.Body), L("Weapon, not attacking", DebugInk.Inactive),
             L("Collision", DebugInk.Collision),
             L("Sight", DebugInk.Sight), L("Senses movement", DebugInk.Hearing), L("Trigger zone", DebugInk.Trigger), L("Invisible wall", DebugInk.Wall),
-            L("Map", DebugInk.Map), L("Map, characters only", DebugInk.MapCharacters), L("Map, shots only", DebugInk.MapShots),
+            L("Map, stops both", DebugInk.Map), L("Map, stops characters only", DebugInk.MapCharacters), L("Map, stops shots only", DebugInk.MapShots),
             L("Navmesh edge", DebugInk.NavEdge), L("Navmesh", DebugInk.NavMesh),
         };
         game.HiddenChanged += () => App.Current?.Dispatcher.BeginInvoke(() => { foreach (var h in Hides) h.Refresh(); });
