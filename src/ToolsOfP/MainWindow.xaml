@@ -182,6 +182,22 @@
                             </Grid>
                         </StackPanel>
 
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <CheckBox Content="Character Speed" IsChecked="{Binding CharacterSpeedOn}" VerticalAlignment="Center"
+                                      ToolTip="Slows down or speeds up your character only: moves, attacks and animations. Enemies and the world keep their speed. Can be combined with Game Speed. Paused while No Clip is on."/>
+                            <TextBlock Text="Speed (%)" VerticalAlignment="Center" Margin="14,0,6,0"/>
+                            <Grid Width="80" Height="26">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                <TextBox Text="{Binding CharacterSpeed}" Grid.RowSpan="2" MaxLength="3"
+                                         Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
+                                         PreviewMouseWheel="CharacterSpeed_MouseWheel"
+                                         ToolTip="100 is the normal speed, 50 is half, 200 is double (10 to 400). Kept between sessions. Arrows or mouse wheel (Shift for 50), or the Character Speed faster/slower hotkeys."/>
+                                <RepeatButton Grid.Column="1" Content="▲" Click="CharacterSpeedUp" Style="{StaticResource SpinButton}"/>
+                                <RepeatButton Grid.Column="1" Grid.Row="1" Content="▼" Click="CharacterSpeedDown" Style="{StaticResource SpinButton}"/>
+                            </Grid>
+                        </StackPanel>
+
                         <TextBlock Text="No Ailments" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
                         <ItemsControl ItemsSource="{Binding Ailments}" Margin="0,0,0,10">
                             <ItemsControl.ItemsPanel>

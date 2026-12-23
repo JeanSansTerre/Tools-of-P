@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Character Speed: a checkbox and a speed box in % (10 to 400) slow down or speed up your character only, while enemies and the world keep their speed. Can be combined with Game Speed. Hotkeys for on/off, faster and slower. Test builds write ToolsOfP-characterspeed.txt.
+
 - Bosses: a Kill button next to the boss HP buttons kills the nearest boss, also with No Death on. Hotkey: Boss: kill.
 
 - Debug tab: Map collision shows what stops characters and shots, up to 15 m around you. Pink lets shots through, red only stops shots.

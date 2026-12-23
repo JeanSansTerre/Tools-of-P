@@ -153,6 +153,7 @@ public sealed partial class GameConnection : IDisposable
             if (_memory is { HasExited: false })
             {
                 ResetGameSpeed();
+                ResetCharacterSpeed();
                 ReleaseHidden();
                 ReleaseBossRepeat();
                 ReleaseBossPhases();
@@ -162,6 +163,7 @@ public sealed partial class GameConnection : IDisposable
         }
         catch { }
         ForgetGameSpeed();
+        ForgetCharacterSpeed();
         ForgetHidden();
         _speedFailedFor = 0;
         _cmdBlock = null;
@@ -263,6 +265,7 @@ public sealed partial class GameConnection : IDisposable
         }
         StepFreecam();
         StepGameSpeed();
+        StepCharacterSpeed();
         StepHide(now);
         StepGameLines();
         FlushDebugLog(now);
@@ -2721,7 +2724,7 @@ public sealed partial class GameConnection : IDisposable
     {
         RepeatBossAttack = HoldBossPhase = BossesCantDie = NoDamage = BossesNoDamage = NoDeath = false;
         InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = OneShotKill = NoAilments = false;
-        AllNoDamage = AllNoDeath = DisableAi = NoRoll = NoClip = GameSpeedOn = false;
+        AllNoDamage = AllNoDeath = DisableAi = NoRoll = NoClip = GameSpeedOn = CharacterSpeedOn = false;
         HideNothing();
         ResetCamera(); // unfreezes the game and gives it its camera back
         Thread.Sleep(300); // the worker removes No Damage / No Death on its next steps

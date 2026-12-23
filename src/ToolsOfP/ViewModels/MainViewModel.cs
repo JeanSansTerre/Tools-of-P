@@ -31,6 +31,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _game.NoClipSpeed = Math.Clamp(Settings.NoClipSpeed, 1, 200) * 100;
         _game.FreecamSpeed = Math.Clamp(Settings.FreecamSpeed, 1, 200) * 100;
         _game.GameSpeed = Math.Clamp(Settings.GameSpeed, GameConnection.MinGameSpeed, GameConnection.MaxGameSpeed);
+        _game.CharacterSpeed = Math.Clamp(Settings.CharacterSpeed, GameConnection.MinCharacterSpeed, GameConnection.MaxCharacterSpeed);
         _game.CameraChanged += _ => App.Current?.Dispatcher.BeginInvoke(() => OnPropertyChanged(nameof(FreecamText)));
         FreecamCommand = new RelayCommand(() => _game.CycleCamera(), () => InGame);
         CheckUpdatesCommand = new RelayCommand(() => _ = CheckUpdatesAsync(userAsked: true), () => !_updating);
@@ -160,6 +161,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new("Toggle.GameSpeed", "Game Speed", () => GameSpeedOn = !GameSpeedOn),
             new("GameSpeed.Faster", "Game Speed: faster", () => { GameSpeed += 10; LastAction = $"Game Speed: {GameSpeed}%"; }),
             new("GameSpeed.Slower", "Game Speed: slower", () => { GameSpeed -= 10; LastAction = $"Game Speed: {GameSpeed}%"; }),
+            new("Toggle.CharacterSpeed", "Character Speed", () => CharacterSpeedOn = !CharacterSpeedOn),
+            new("CharacterSpeed.Faster", "Character Speed: faster", () => { CharacterSpeed += 10; LastAction = $"Character Speed: {CharacterSpeed}%"; }),
+            new("CharacterSpeed.Slower", "Character Speed: slower", () => { CharacterSpeed -= 10; LastAction = $"Character Speed: {CharacterSpeed}%"; }),
             new("Toggle.AllNoDeath", "All: No Death", () => AllNoDeath = !AllNoDeath),
             new("Toggle.AllNoDamage", "All: No Damage", () => AllNoDamage = !AllNoDamage),
             new("AddErgo", "Ergo up", () => _game.AddErgo(Settings.ErgoAmount)),
@@ -256,7 +260,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         NoDamage = NoDeath = BossesNoDamage = BossesCantDie = HoldBossPhase = RepeatBossAttack = false;
         InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = NoAilments = false;
-        OneShotKill = DisableAi = AllNoDeath = AllNoDamage = NoRoll = NoClip = GameSpeedOn = false;
+        OneShotKill = DisableAi = AllNoDeath = AllNoDamage = NoRoll = NoClip = GameSpeedOn = CharacterSpeedOn = false;
         _game.ResetCamera();
         DebugViews.AllOff();
         LastAction = "All cheats off.";
@@ -321,6 +325,19 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         get => Settings.GameSpeed;
         set { Settings.GameSpeed = _game.GameSpeed = Math.Clamp(value, GameConnection.MinGameSpeed, GameConnection.MaxGameSpeed); Settings.Save(); OnPropertyChanged(); }
+    }
+
+    public bool CharacterSpeedOn
+    {
+        get => _game.CharacterSpeedOn;
+        set { _game.CharacterSpeedOn = Toggle(value, "Character Speed"); OnPropertyChanged(); }
+    }
+
+    /// <summary>Character Speed in % of the normal speed, kept in the settings.</summary>
+    public int CharacterSpeed
+    {
+        get => Settings.CharacterSpeed;
+        set { Settings.CharacterSpeed = _game.CharacterSpeed = Math.Clamp(value, GameConnection.MinCharacterSpeed, GameConnection.MaxCharacterSpeed); Settings.Save(); OnPropertyChanged(); }
     }
 
     /// <summary>One toggle per status ailment (JeanSansTerre).</summary>

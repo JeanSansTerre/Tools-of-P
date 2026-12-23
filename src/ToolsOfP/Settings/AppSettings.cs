@@ -47,6 +47,8 @@ public sealed class AppSettings
     public int FreecamSpeed { get; set; } = 5;
     /// <summary>Game Speed in % of the normal speed.</summary>
     public int GameSpeed { get; set; } = 50;
+    /// <summary>Character Speed in % of the normal speed.</summary>
+    public int CharacterSpeed { get; set; } = 150;
     /// <summary>Debug tab: line thickness of the shapes drawn over the game.</summary>
     public int DebugLineThickness { get; set; } = 2;
     /// <summary>Debug tab: shapes drawn by the game itself, behind walls and menus, instead of over it (JeanSansTerre).</summary>

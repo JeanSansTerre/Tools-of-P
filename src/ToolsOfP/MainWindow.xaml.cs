@@ -100,6 +100,9 @@ public partial class MainWindow : Window
     private void GameSpeedUp(object sender, RoutedEventArgs e) => _vm.GameSpeed += GameSpeedStep;
     private void GameSpeedDown(object sender, RoutedEventArgs e) => _vm.GameSpeed -= GameSpeedStep;
     private void GameSpeed_MouseWheel(object sender, MouseWheelEventArgs e) { _vm.GameSpeed += e.Delta > 0 ? GameSpeedStep : -GameSpeedStep; e.Handled = true; }
+    private void CharacterSpeedUp(object sender, RoutedEventArgs e) => _vm.CharacterSpeed += GameSpeedStep;
+    private void CharacterSpeedDown(object sender, RoutedEventArgs e) => _vm.CharacterSpeed -= GameSpeedStep;
+    private void CharacterSpeed_MouseWheel(object sender, MouseWheelEventArgs e) { _vm.CharacterSpeed += e.Delta > 0 ? GameSpeedStep : -GameSpeedStep; e.Handled = true; }
 
     private void ItemCountUp(object sender, RoutedEventArgs e) => _vm.ItemList.Count += CountStep;
     private void ItemCountDown(object sender, RoutedEventArgs e) => _vm.ItemList.Count -= CountStep;
