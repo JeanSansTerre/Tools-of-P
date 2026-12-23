@@ -82,6 +82,8 @@ public sealed class AppSettings
     public double? WindowWidth { get; set; }
     public double? WindowHeight { get; set; }
 
+    /// <summary>The NG+ round each character had before the tool set NG+7, by character name, to undo it.</summary>
+    public Dictionary<string, int> NgRoundBefore { get; set; } = new();
     public List<CustomWarp> CustomWarps { get; set; } = new();
     /// <summary>Kept between sessions.</summary>
     public SavedPosition? Position { get; set; }

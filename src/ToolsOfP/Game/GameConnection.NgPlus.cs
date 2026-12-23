@@ -4,18 +4,47 @@ using System.Text;
 namespace ToolsOfP.Game;
 
 /// <summary>
-/// Test builds: writes the game's own NG+ scaling table to ToolsOfP-ngplus.txt, to learn at which NG+ enemies stop
-/// getting stronger. Reads only. The tables (ProjectPContentInfo.hpp):
-/// UNewGamePlusInfoAsset (DB +0x78) _NGPContentChange_array +0x88: one row per NG+ round and enemy group
-/// (_NGP_Detail_index), with a multiplier per stat. UNPCInfoAsset (DB +0x78): _NpcGaugeGrowthInfo_array +0xE8 (gauges
-/// growing during a fight, per round) and _NpcStatInfo_array +0x148 (base stats, with the enemy's group).
-/// Enemies in the world are listed next to their base HP, to check that the multipliers are used as expected.
+/// The NG+ level (Cheats tab) and, in test builds, the game's scaling table (ToolsOfP-ngplus.txt).
+///
+/// The save's NewGamePlus_Round is 1 on a first playthrough, 2 in NG+1 ... 8 in NG+7. When an enemy is created, the game
+/// takes the row of UNewGamePlusInfoAsset with the highest round up to the save's (exe+0x1DBB750, read from
+/// ULGameDataSystem+0xA0, the player's save object). The table ends at 8, so NG+7 is the hardest: later ones reuse it.
+///
+/// Tables (ProjectPContentInfo.hpp): UNewGamePlusInfoAsset (DB +0x78) _NGPContentChange_array +0x88, one row per round
+/// and enemy group (_NGP_Detail_index) with multipliers in 1/10000. UNPCInfoAsset (DB +0x78): _NpcGaugeGrowthInfo_array
+/// +0xE8 and _NpcStatInfo_array +0x148 (base stats).
 /// </summary>
 public sealed partial class GameConnection
 {
     private const int NgpRow = 0xF0, GrowthRow = 0x80, NpcStatRow = 0x1B0;
     private const int NpcInfo_NgpGroup = 0x02B4;             // FNPCInfo::_NGP_Detail_index
     private const int SaveGame_NgpRound = 0x60 + 0x1C;       // FLCharacterSaveData::NewGamePlus_Round
+
+    /// <summary>NewGamePlus_Round in NG+7, the last one that makes enemies stronger.</summary>
+    public const int NgPlus7Round = 8;
+
+    /// <summary>
+    /// Sets the save's NG+ round (1 = first playthrough). The game writes it into the save file at its next save.
+    /// Only for the character the button was pressed for; <paramref name="done"/> runs on the worker thread after the write.
+    /// </summary>
+    public void SetNgRound(int round, string character, Action done) => Enqueue(() =>
+    {
+        if (_player == 0 || !Alive(_player) || SaveAddress() is not (var save and not 0)) { Message?.Invoke("Load a save first."); return; }
+        var ue = _ue!;
+        var old = ue.R<int>(save + SaveGame_NgpRound);
+        if (SaveCharacter(save) != character) { Message?.Invoke("The character changed: press the button again."); return; }
+        if (old is < 1 or > 1000 || round is < 1 or > 1000) { Message?.Invoke("The NG+ level of this save can't be read."); return; }
+        if (!ue.W(save + SaveGame_NgpRound, round)) { Message?.Invoke("The NG+ level couldn't be changed."); return; }
+        ToolUsed(RunCheat.NgPlus);
+        Note($"NG+ round {old} -> {round}");
+        done();
+        Message?.Invoke($"{NgName(round)} set. Rest at a Stargazer or warp: enemies already here keep their strength.");
+    });
+
+    /// <summary>FLCharacterSaveData::CharacterName, to tell saves apart.</summary>
+    private string SaveCharacter(ulong save) => save == 0 ? "" : ReadFString(_ue!.P(save + 0x60), _ue.R<int>(save + 0x68));
+
+    public static string NgName(int round) => round <= 1 ? "NG" : $"NG+{round - 1}";
 
     private static readonly string[] NgpFields =
     {
@@ -48,7 +77,6 @@ public sealed partial class GameConnection
             before = 0;
             if (!LogNgpTables(ue)) { _ngpLog.Clear(); return; } // not loaded yet: try again
             _ngpTablesFor = ue;
-            LogNgpCode();
         }
 
         var save = SaveAddress();
@@ -114,46 +142,5 @@ public sealed partial class GameConnection
             }
         }
         return true;
-    }
-
-    /// <summary>
-    /// The table alone doesn't say what the game does past its last round, so the code that searches it is written down
-    /// too: a loop over 0xF0-byte rows (add reg, 0F0h or imul by 0F0h) that reads the round (+0x30) and the group (+0x34).
-    /// </summary>
-    private void LogNgpCode()
-    {
-        try
-        {
-            var module = _memory!.Process.MainModule!;
-            var start = (ulong)module.BaseAddress;
-            var hits = 0;
-            foreach (var region in _memory.EnumerateRegions(start, start + (ulong)module.ModuleMemorySize).Where(r => r.IsExecutable))
-            {
-                var code = new byte[region.Size];
-                if (!_memory.Read(region.Start, code)) { _ngpLog.AppendLine($"code: {region.Start - start:X} not readable"); continue; }
-                var last = -1;
-                for (var i = 0x200; i + 0x300 < code.Length; i++)
-                {
-                    if (code[i] != 0xF0 || code[i + 1] != 0 || code[i + 2] != 0 || code[i + 3] != 0) continue;
-                    var add = code[i - 2] == 0x81 && (code[i - 1] & 0xF8) == 0xC0 && (code[i - 3] & 0xF8) == 0x48;
-                    var mul = code[i - 2] == 0x69 && code[i - 1] >= 0xC0;
-                    if ((!add && !mul) || (last >= 0 && i - last < 0x200)) continue;
-                    if (!Reads(code, i, 0x30) || !Reads(code, i, 0x34)) continue;
-                    last = i;
-                    if (++hits > 80) continue;
-                    _ngpLog.AppendLine($"code\t{region.Start - start + (ulong)i:X}\t{Convert.ToHexString(code, i - 0x200, 0x500)}");
-                }
-            }
-            _ngpLog.AppendLine($"code: {hits} places");
-        }
-        catch (Exception e) { _ngpLog.AppendLine("code: " + e.Message); }
-    }
-
-    /// <summary>Whether a mov or cmp with [reg + offset] is near a place in the code.</summary>
-    private static bool Reads(byte[] code, int at, byte offset)
-    {
-        for (var i = at - 0x100; i < at + 0x100; i++)
-            if (code[i] is 0x39 or 0x3B or 0x8B or 0x83 && (code[i + 1] & 0xC0) == 0x40 && (code[i + 1] & 7) != 4 && code[i + 2] == offset) return true;
-        return false;
     }
 }

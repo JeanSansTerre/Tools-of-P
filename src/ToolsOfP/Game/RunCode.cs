@@ -13,6 +13,7 @@ public enum RunCheat
     BossesNoDamage = 18, BossHpOrPhase = 19, StayInPhase = 20, RepeatAttack = 21, GameSpeed = 22, CharacterSpeed = 23,
     NoClip = 24, Freecam = 25, NoRoll = 26, InfiniteDurability = 27, Menus = 28, WeaponDurability = 29, LoadPosition = 30,
     HiddenScenery = 31, EarlierToolRun = 32, // only in codes from builds 1.0.214 to 1.0.217
+    NgPlus = 33,
 }
 
 /// <summary>
@@ -151,6 +152,7 @@ public sealed record RunCode(int Build, DateTime TimeUtc, ulong On, ulong Used, 
         RunCheat.LoadPosition => "Load position",
         RunCheat.HiddenScenery => "Parts of the game hidden",
         RunCheat.EarlierToolRun => "Tool closed abruptly and reopened (what was used before isn't known)",
+        RunCheat.NgPlus => "NG+ level changed",
         _ => $"Cheat {id} (added in a newer version)",
     };
 
