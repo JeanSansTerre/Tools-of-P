@@ -2,6 +2,8 @@ Test build: special weapons.
 
 - Debug tab: the box around an enemy you hit no longer turns into an active hitbox while the enemy recovers.
 
+- Game Speed: goes down to 0%, which freezes the game. Raise the speed or turn Game Speed off to continue.
+
 - Debug tab: Navmesh shows the floor enemies can walk on, up to 25 m around you. Bright lines are its edges: enemies can't walk past them.
 
 - Debug tab: the box around an enemy that reels from your hit is no longer shown as an active hitbox (it's grey, and hidden with Active hitboxes only). It comes with the enemy's hit animation, not with an attack.

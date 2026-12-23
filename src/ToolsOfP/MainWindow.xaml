@@ -176,7 +176,7 @@
                                 <TextBox Text="{Binding GameSpeed}" Grid.RowSpan="2" MaxLength="3"
                                          Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
                                          PreviewMouseWheel="GameSpeed_MouseWheel"
-                                         ToolTip="100 is the normal speed, 50 is half, 200 is double (10 to 400). Kept between sessions. Arrows or mouse wheel (Shift for 50), or the Game Speed faster/slower hotkeys."/>
+                                         ToolTip="100 is the normal speed, 50 is half, 200 is double, 0 freezes the game (0 to 400). Kept between sessions. Arrows or mouse wheel (Shift for 50), or the Game Speed faster/slower hotkeys."/>
                                 <RepeatButton Grid.Column="1" Content="▲" Click="GameSpeedUp" Style="{StaticResource SpinButton}"/>
                                 <RepeatButton Grid.Column="1" Grid.Row="1" Content="▼" Click="GameSpeedDown" Style="{StaticResource SpinButton}"/>
                             </Grid>

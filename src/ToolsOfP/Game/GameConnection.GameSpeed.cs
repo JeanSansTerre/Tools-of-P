@@ -13,14 +13,24 @@ namespace ToolsOfP.Game;
 ///
 /// A new area has its own AWorldSettings at normal speed, so loads run normally and the speed comes back 3 s after the
 /// character has appeared.
+///
+/// 0% freezes the game: the engine's own pause (UGameplayStatics::SetGamePaused, as the freecam does) on top of the
+/// slowest speed the engine allows (0.0001; exactly 0 risks divisions by zero in game code). The slow speed keeps the
+/// moment frozen while the pause is briefly lifted, for the camera to follow a freecam change.
 /// </summary>
 public sealed partial class GameConnection
 {
-    public const int MinGameSpeed = 10, MaxGameSpeed = 400;
+    public const int MinGameSpeed = 0, MaxGameSpeed = 400;
 
     public volatile bool GameSpeedOn;
     /// <summary>In % of the normal speed.</summary>
     public volatile int GameSpeed = 50;
+
+    private const float FrozenSpeed = 0.0001f;
+    private bool _speedPaused, _speedPauserSeen;
+    private ulong _speedPauser;      // address of AWorldSettings.PauserPlayerState (set while the game is paused), or 0
+    private long _speedPauseAt;      // when the game may be paused (again)
+    private int _speedCamera;        // the freecam mode at the last step
 
     private ulong _speedPlayer, _speedSettings, _speedAddress; // the character, its AWorldSettings and the value in it
     private int _speedApplied;                                 // %, for the log
@@ -49,7 +59,7 @@ public sealed partial class GameConnection
         if (!Alive(_speedSettings)) { ForgetGameSpeed(); return; } // the world is going away
 
         var percent = Math.Clamp(GameSpeed, MinGameSpeed, MaxGameSpeed);
-        var wanted = percent / 100f;
+        var wanted = percent == 0 ? FrozenSpeed : percent / 100f;
         var now = _ue!.R<float>(_speedAddress);
         if (now != wanted)
         {
@@ -58,7 +68,61 @@ public sealed partial class GameConnection
             else { SpeedLog($"{now} -> {wanted}"); Note($"game speed {percent}%"); _speedMeasure = null; _speedMeasureAt = Environment.TickCount64 + 500; }
             _speedApplied = percent;
         }
+        StepSpeedPause(percent == 0);
         MeasureGameSpeed(percent);
+    }
+
+    /// <summary>Pauses the game at 0%, and lets it go at any other speed. While the freecam has the game paused, the
+    /// pause is the freecam's.</summary>
+    private void StepSpeedPause(bool freeze)
+    {
+        var now = Environment.TickCount64;
+        if (_speedCamera != _cameraMode)
+        {
+            // A paused game doesn't move its view to the new camera: let it draw a few (standing still) frames first.
+            _speedCamera = _cameraMode;
+            UnpauseSpeed();
+            _speedPauseAt = now + 250;
+        }
+        if (_frozenBy != FreezeKind.None) { _speedPaused = false; _speedPauseAt = now + 250; return; }
+        if (!freeze) { UnpauseSpeed(); return; }
+
+        if (_speedPaused)
+        {
+            if (_speedPauser == 0) return;
+            if (_ue!.P(_speedPauser) != 0) { _speedPauserSeen = true; return; }
+            if (!_speedPauserSeen) return;
+            SpeedLog("the game lifted the pause");
+            _speedPaused = false;
+            _speedPauseAt = now + 250;
+        }
+        if (now < _speedPauseAt) return;
+        _speedPauserSeen = false;
+        _speedPaused = SetSpeedPause(true);
+        if (!_speedPaused) _speedPauseAt = now + 5000; // still (almost) stopped by the slow speed
+    }
+
+    private void UnpauseSpeed()
+    {
+        if (!_speedPaused) return;
+        if (_frozenBy != FreezeKind.None || SetSpeedPause(false)) _speedPaused = false; // else tried again next step
+    }
+
+    /// <summary>UGameplayStatics::SetGamePaused on the world the speed was set in.</summary>
+    private bool SetSpeedPause(bool paused)
+    {
+        if (Gt() is not { } gt) { SpeedLog("no pause: " + _gameThreadInfo); return false; }
+        var settings = _speedSettings;
+        var fn = gt.Function("GameplayStatics", "SetGamePaused");
+        var ret = fn == 0 ? null : gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        var r = gt.Call(StaticsCdo(), fn, (b, p) =>
+        {
+            BitConverter.TryWriteBytes(b.AsSpan(p("WorldContextObject").Offset), settings);
+            b[p("bPaused").Offset] = paused ? (byte)1 : (byte)0;
+        });
+        var ok = r is not null && ret is not null && (!paused || r[ret.Offset] != 0);
+        SpeedLog($"{(paused ? "pause" : "unpause")}: {(ok ? "ok" : r is null ? gt.LastError : "refused")}");
+        return ok;
     }
 
     /// <summary>The character's level -> its world -> the persistent level -> AWorldSettings.DemoPlayTimeDilation.</summary>
@@ -75,9 +139,16 @@ public sealed partial class GameConnection
         var value = at < 0 ? 0 : ue.R<float>(settings + (ulong)at);
         SpeedLog($"level {ue.ObjName(level)}, world {ue.ObjName(world)}, settings 0x{settings:X} ({ue.ObjName(ue.ClassOf(settings))}), DemoPlayTimeDilation +0x{at:X} = {value}");
         // Always 1 in an untouched world; a tool that was closed the hard way may have left its own speed there.
-        if (at < 0 || !ue.IsLive(settings) || !(value >= MinGameSpeed / 100f && value <= MaxGameSpeed / 100f)) return false;
+        if (at < 0 || !ue.IsLive(settings) || !(value >= FrozenSpeed / 2 && value <= MaxGameSpeed / 100f)) return false;
         (_speedPlayer, _speedSettings, _speedAddress) = (_player, settings, settings + (ulong)at);
         _speedApplied = _speedRewrites = 0;
+        var (pauser, _) = Property(ue.ClassOf(settings), "PauserPlayerState");
+        _speedPauser = pauser < 0 ? 0 : settings + (ulong)pauser;
+        // Still frozen by a tool that was closed the hard way: that pause is ours to lift.
+        _speedPaused = value < 0.001f && _speedPauser != 0 && ue.P(_speedPauser) != 0;
+        _speedPauserSeen = _speedPaused;
+        _speedCamera = _cameraMode;
+        _speedPauseAt = 0;
         return true;
     }
 
@@ -87,6 +158,7 @@ public sealed partial class GameConnection
         if (_ue!.IsLive(_speedSettings))
         {
             _memory!.TryWrite(_speedAddress, 1f);
+            if (_speedPaused && _frozenBy == FreezeKind.None) SetSpeedPause(false);
             SpeedLog("back to normal speed");
             Note("game speed normal");
         }
@@ -100,6 +172,8 @@ public sealed partial class GameConnection
         _speedApplied = _speedRewrites = 0;
         _speedMeasure = null;
         _speedMeasureAt = 0;
+        _speedPaused = _speedPauserSeen = false;
+        _speedPauser = 0;
     }
 
     private long _speedMeasureAt;
