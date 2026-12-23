@@ -247,7 +247,7 @@ public sealed partial class GameConnection
         // Best: paused, with the controller's minimal paused tick. The view then comes from the camera manager's
         // cached view, which the tool writes itself (WriteViewCache). The full paused tick (1.0.171-173) let the
         // game's controller code keep turning the character with the left stick (JeanSansTerre).
-        if (_camCache.Count > 0 && Pause(gt, statics, player)) { _frozenBy = FreezeKind.Pause; LockInput(true); WriteViewCache(); return; }
+        if (_camCache.Count > 0 && Pause(gt, player)) { _frozenBy = FreezeKind.Pause; LockInput(true); WriteViewCache(); return; }
 
         var (flag, mask) = BoolProperty(_camController, "bShouldPerformFullTickWhenPaused");
         CamLog($"full tick flag at 0x{flag:X} mask 0x{mask:X2}");
@@ -256,7 +256,7 @@ public sealed partial class GameConnection
             var was = ue.R<byte>(flag);
             _fullTickFlag = (flag, mask, (was & mask) != 0);
             _memory!.TryWrite(flag, (byte)(was | mask));
-            if (Pause(gt, statics, player)) { _frozenBy = FreezeKind.Pause; LockInput(true); return; }
+            if (Pause(gt, player)) { _frozenBy = FreezeKind.Pause; LockInput(true); return; }
             RestoreFullTick();
         }
 
@@ -338,18 +338,11 @@ public sealed partial class GameConnection
             BitConverter.TryWriteBytes(b.AsSpan(o), pitch); BitConverter.TryWriteBytes(b.AsSpan(o + 4), yaw);
         });
 
-    private bool Pause(GameThread gt, ulong statics, ulong player)
+    private bool Pause(GameThread gt, ulong player)
     {
-        var fn = gt.Function("GameplayStatics", "SetGamePaused");
-        var okP = fn == 0 ? null : gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
-        var r = gt.Call(statics, fn, (b, p) =>
-        {
-            BitConverter.TryWriteBytes(b.AsSpan(p("WorldContextObject").Offset), player);
-            b[p("bPaused").Offset] = 1;
-        });
-        CamLog($"SetGamePaused: {(r is null ? gt.LastError : okP is null ? "?" : r[okP.Offset] != 0 ? "paused" : "refused")}" +
-               (_fullTickFlag.Address != 0 ? " (full tick)" : " (minimal tick, view written by the tool)"));
-        return r is not null && okP is not null && r[okP.Offset] != 0;
+        var ok = SetPaused(gt, player, true, out var result);
+        CamLog($"SetGamePaused: {result}" + (_fullTickFlag.Address != 0 ? " (full tick)" : " (minimal tick, view written by the tool)"));
+        return ok;
     }
 
     /// <summary>A reflected property of a class or struct (with its parents): its offset and the FProperty.</summary>
@@ -423,11 +416,8 @@ public sealed partial class GameConnection
         var statics = StaticsCdo();
         if (_frozenBy == FreezeKind.Pause)
         {
-            gt.Call(statics, gt.Function("GameplayStatics", "SetGamePaused"), (b, p) =>
-            {
-                BitConverter.TryWriteBytes(b.AsSpan(p("WorldContextObject").Offset), player);
-                b[p("bPaused").Offset] = 0;
-            });
+            SetPaused(gt, player, false, out var result);
+            CamLog("unpause: " + result);
             RestoreFullTick();
         }
         else if (_frozenBy == FreezeKind.Dilation)

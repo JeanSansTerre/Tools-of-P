@@ -84,7 +84,12 @@ public sealed partial class GameConnection
             UnpauseSpeed();
             _speedPauseAt = now + 250;
         }
-        if (_frozenBy != FreezeKind.None) { _speedPaused = false; _speedPauseAt = now + 250; return; }
+        if (_frozenBy != FreezeKind.None)
+        {
+            UnpauseSpeed(); // hands the pause to the freecam, or lifts it if the freecam froze the game another way
+            _speedPauseAt = now + 250;
+            return;
+        }
         if (!freeze) { UnpauseSpeed(); return; }
 
         if (_speedPaused)
@@ -105,23 +110,37 @@ public sealed partial class GameConnection
     private void UnpauseSpeed()
     {
         if (!_speedPaused) return;
-        if (_frozenBy != FreezeKind.None || SetSpeedPause(false)) _speedPaused = false; // else tried again next step
+        if (_frozenBy == FreezeKind.Pause || SetSpeedPause(false)) _speedPaused = false; // else tried again next step
     }
 
-    /// <summary>UGameplayStatics::SetGamePaused on the world the speed was set in.</summary>
     private bool SetSpeedPause(bool paused)
     {
         if (Gt() is not { } gt) { SpeedLog("no pause: " + _gameThreadInfo); return false; }
-        var settings = _speedSettings;
-        var fn = gt.Function("GameplayStatics", "SetGamePaused");
-        var ret = fn == 0 ? null : gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
-        var r = gt.Call(StaticsCdo(), fn, (b, p) =>
-        {
-            BitConverter.TryWriteBytes(b.AsSpan(p("WorldContextObject").Offset), settings);
-            b[p("bPaused").Offset] = paused ? (byte)1 : (byte)0;
-        });
-        var ok = r is not null && ret is not null && (!paused || r[ret.Offset] != 0);
-        SpeedLog($"{(paused ? "pause" : "unpause")}: {(ok ? "ok" : r is null ? gt.LastError : "refused")}");
+        var ok = SetPaused(gt, _speedSettings, paused, out var result);
+        SpeedLog($"{(paused ? "pause" : "unpause")}: {result}");
+        return ok;
+    }
+
+    /// <summary>
+    /// UGameplayStatics::SetGamePaused, for Game Speed and the freecam. The engine has a single pause and answers
+    /// "refused" when the game is already paused, so what counts is whether the game is paused afterwards: each
+    /// feature used to think the other's pause wasn't there, and nobody lifted it (JeanSansTerre, 1.0.195).
+    /// </summary>
+    /// <returns>Whether the game is now in the wanted state.</returns>
+    private bool SetPaused(GameThread gt, ulong worldContext, bool paused, out string result)
+    {
+        void World(byte[] b, Func<string, GameThread.Param> p) => BitConverter.TryWriteBytes(b.AsSpan(p("WorldContextObject").Offset), worldContext);
+        bool? Returned(ulong fn, byte[]? r) =>
+            r is null || gt.Parameters(fn).Params.FirstOrDefault(p => p.Name == "ReturnValue") is not { } ret ? null : r[ret.Offset] != 0;
+
+        var set = gt.Function("GameplayStatics", "SetGamePaused");
+        var r = gt.Call(StaticsCdo(), set, (b, p) => { World(b, p); b[p("bPaused").Offset] = paused ? (byte)1 : (byte)0; });
+        if (r is null) { result = gt.LastError; return false; }
+        var done = Returned(set, r) == true;
+        var isPaused = gt.Function("GameplayStatics", "IsGamePaused");
+        var now = isPaused == 0 ? null : Returned(isPaused, gt.Call(StaticsCdo(), isPaused, World));
+        var ok = now is { } state ? state == paused : done || !paused;
+        result = $"{(ok ? "ok" : "refused")} (engine said {(done ? "yes" : "no")}, paused now: {now?.ToString() ?? "unknown"})";
         return ok;
     }
 
@@ -158,7 +177,7 @@ public sealed partial class GameConnection
         if (_ue!.IsLive(_speedSettings))
         {
             _memory!.TryWrite(_speedAddress, 1f);
-            if (_speedPaused && _frozenBy == FreezeKind.None) SetSpeedPause(false);
+            if (_speedPaused && _frozenBy != FreezeKind.Pause) SetSpeedPause(false);
             SpeedLog("back to normal speed");
             Note("game speed normal");
         }

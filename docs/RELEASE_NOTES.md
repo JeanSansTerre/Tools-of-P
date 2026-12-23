@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Game Speed and Freecam: using Freecam while the game is frozen at 0% no longer leaves the game stuck.
+
 - Debug tab: the box around an enemy you hit no longer turns into an active hitbox while the enemy recovers.
 
 - Game Speed: goes down to 0%, which freezes the game. Raise the speed or turn Game Speed off to continue.
