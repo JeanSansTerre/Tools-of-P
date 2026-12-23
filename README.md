@@ -16,9 +16,9 @@ A practice tool for **Lies of P** on PC, made for runners (no-hit runs, speedrun
 
 ## Fair runs
 
-Once the tool has been used, the game's loading screens turn red and say "Tools of P active" until the game is restarted, so a recording shows whether a run was practice. No Death on its own doesn't count.
+While a cheat is on, the game's loading screens are slightly warmer in colour. Once a cheat has been used, they also show a small code in the corner until the game is restarted, even with everything off again, so a recording shows whether a run was practice. No Death on its own changes nothing.
 
-They also show a short code. Type it in **Settings > Read a run code** to see which cheats were on, which were used earlier since the game started, when, and with which version. It deters cheating but isn't proof: the source is public, so a skilled person could fake a code or remove it.
+Type the code in **Settings > Read a run code** to see which cheats were on, which were used earlier since the game started, when, and with which version. It deters cheating but isn't proof: the source is public, so a skilled person could fake a code or remove it.
 
 ## Download
 

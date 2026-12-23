@@ -34,7 +34,7 @@ public sealed class DebugViewsViewModel : ViewModelBase
         _game = game;
         DebugToggle Layer(DebugLayers l, string name, string tip) => new("Debug." + l, name, tip,
             () => Layers.HasFlag(l),
-            on => { _layers = (int)(on ? Layers | l : Layers & ~l); OnPropertyChanged(nameof(Layers)); OnPropertyChanged(nameof(IsDrawing)); say(name + (on ? " on." : " off.")); });
+            on => { _layers = (int)(on ? Layers | l : Layers & ~l); _game.DebugViewsOn = IsDrawing; OnPropertyChanged(nameof(Layers)); OnPropertyChanged(nameof(IsDrawing)); say(name + (on ? " on." : " off.")); });
         DebugToggle Hide(HideGroup g, string name, string tip) => new("Debug.Hide" + g, name, tip,
             () => _game.IsHidden(g), on => { _game.SetHidden(g, on); say(name + (on ? " on." : " off.")); });
         Views = new[]
@@ -106,6 +106,7 @@ public sealed class DebugViewsViewModel : ViewModelBase
     public void AllOff()
     {
         _layers = 0;
+        _game.DebugViewsOn = false;
         _game.HideNothing();
         foreach (var t in Views.Concat(Hides)) t.Refresh();
         OnPropertyChanged(nameof(Layers));

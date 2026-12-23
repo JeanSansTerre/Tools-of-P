@@ -155,6 +155,7 @@ public sealed partial class GameConnection : IDisposable
                 ResetGameSpeed();
                 ResetCharacterSpeed();
                 ReleaseHidden();
+                ReleaseLoadingScreen();
                 ReleaseBossRepeat();
                 ReleaseBossPhases();
                 _gt?.Uninstall(); _patch?.Uninstall(); foreach (var d in _detours.Values) d?.Disable();

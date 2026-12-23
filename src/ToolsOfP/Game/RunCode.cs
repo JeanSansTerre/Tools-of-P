@@ -137,7 +137,7 @@ public sealed record RunCode(int Build, DateTime TimeUtc, ulong On, ulong Used)
         RunCheat.WeaponDurability => "Weapon repaired or broken",
         RunCheat.LoadPosition => "Load position",
         RunCheat.HiddenScenery => "Parts of the game hidden",
-        RunCheat.EarlierToolRun => "Tool closed and reopened (what was used before isn't known)",
+        RunCheat.EarlierToolRun => "Tool closed abruptly and reopened (what was used before isn't known)",
         _ => $"Cheat {id} (added in a newer version)",
     };
 

@@ -625,7 +625,7 @@
                         <CheckBox Content="Get test builds" IsChecked="{Binding TestBuilds}" Margin="0,0,0,4" ToolTip="The newest build from every change."/>
                         <TextBlock Text="{Binding UpdateStatus}" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                         <ContentControl Content="Read a run code" Style="{StaticResource Heading}" Margin="0,14,0,0"/>
-                        <TextBlock Text="Type the code from a red loading screen to see what was used." Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                        <TextBlock Text="Type the code from a loading screen to see what was used." Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                         <TextBox Text="{Binding RunCodeText, UpdateSourceTrigger=PropertyChanged}" Width="280" HorizontalAlignment="Left" CharacterCasing="Upper"/>
                         <TextBlock Text="{Binding RunCodeResult}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                     </StackPanel>
