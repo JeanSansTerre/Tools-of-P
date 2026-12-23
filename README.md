@@ -43,7 +43,7 @@ Hover any option for details on what it does.
 
 ## Fair runs
 
-Once the tool has been used, the game's loading screens show a small code in the bottom right corner until the game is restarted, even with everything off again. A recording then shows that the tool was used. No Death, Quitout and saving a position don't count.
+Once the tool has been used, the game's loading screens show a small code in the bottom right corner until the game is restarted, even with everything off again. A recording then shows that the tool was used. No Death, No Roll, Quitout and saving a position don't count.
 
 Type the code in **Settings > Read a run code** to see which cheats were on, which were used earlier since the game started, how long before a cheat was last active, and the tool's version. That way, practice before a run can be told apart from cheating in it.
 

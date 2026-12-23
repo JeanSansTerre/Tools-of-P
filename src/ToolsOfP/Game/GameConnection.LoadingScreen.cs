@@ -6,7 +6,7 @@ namespace ToolsOfP.Game;
 /// <summary>
 /// Code on the loading screens: once a cheat has been used, the game's loading screens show a small code in the corner
 /// (<see cref="RunCode"/>) until the game is restarted, even with everything off again, so a recording of a run shows what
-/// was used. Nothing else about them changes (JeanSansTerre: no colour). No Death alone doesn't show it.
+/// was used. Nothing else about them changes (JeanSansTerre: no colour). No Death and No Roll alone don't show it.
 ///
 /// How: the loading screen is the widget UIW_Loading_C, which ULUISystem points to while it is up. The code goes in a text
 /// block the widget already has, with the game's own functions.
@@ -27,7 +27,7 @@ public sealed partial class GameConnection
     private int _usedGame;                                // process id of the game _usedCheats is about
     private ulong _usedCheats;                            // RunCheat bits: everything used since that game started
     public volatile bool DebugViewsOn;                    // a view of the Debug tab is on
-    private DateTime _lastCheatAt;                        // when something other than No Death was last active
+    private DateTime _lastCheatAt;                        // when something that counts was last active
     private bool _bossShown;                              // the overlay had a boss to show before the load
     private DateTime _nextLoadingCheck;
     private ulong _loadingSearchedFor = ulong.MaxValue, _loadingUi; // the player at the last search (0 = loading), ULUISystem
