@@ -69,5 +69,5 @@ jobs:
         run: |
           gh release create "v${VERSION}" publish/ToolsOfP.exe \
             --target "$GITHUB_SHA" --latest \
-            --title "Tools of P ${VERSION} (${VERSION})" \
+            --title "Tools of P (${VERSION})" \
             --notes-file docs/RELEASE_NOTES.md

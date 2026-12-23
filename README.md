@@ -1,42 +1,53 @@
 # Tools of P
 
-A practice tool for **Lies of P** on PC, made for runners (no-hit runs, speedruns): practice bosses and routes without losing time to deaths, shops and grinding.
+A practice tool for **Lies of P** on PC, made for runners (no-hit runs, speedruns): practise bosses and routes without losing time to deaths, shops and grinding.
+
+It runs next to the game as its own window and finds the game by itself.
 
 > **Offline practice only.** Don't use it while playing online.
 
-## What it does
-
-- **Cheats:** no death, no damage, infinite gauges, items and durability, status immunity, No Clip, freecam, game speed, character speed.
-- **Character:** HP, ergo, stats, weapon durability.
-- **Warps:** Stargazers, bosses, your own saved spots.
-- **Items** and **Menus:** any item, and the game's menus and shops from anywhere.
-- **Bosses:** no death, HP, phases, repeat one attack, info overlay.
-- **Debug:** hitboxes, hurtboxes, collision, enemy sight, trigger zones, navmesh.
-- **Hotkeys** for nearly everything.
-
-## Fair runs
-
-Once a cheat has been used, the game's loading screens show a small code in the corner until the game is restarted, even with everything off again, so a recording shows whether a run was practice. No Death on its own changes nothing.
-
-Type the code in **Settings > Read a run code** to see which cheats were on, which were used before since the game started, when a cheat was last active, and with which version. Cheats last active before a run started are only practice. It deters cheating but isn't proof: the source is public, so a skilled person could fake a code or remove it.
+![Tools of P, Cheats tab](docs/screenshot.png)
 
 ## Download
 
-Get `ToolsOfP.exe` from the [releases page](../../releases). Put it in its own folder (it saves `ToolsOfP.settings.json` next to itself).
+**[Download the latest release (ToolsOfP.exe)](https://github.com/JeanSansTerre/Tools-of-P/releases/latest/download/ToolsOfP.exe)**
+
+A single exe: nothing to install or unzip. Put it in its own folder, because it keeps its settings and lists in small `ToolsOfP` `.json` files next to itself.
 Windows SmartScreen may warn that the exe isn't signed: click **More info**, then **Run anyway**.
 
-The tool updates itself: **Check for updates** at the top right. In **Settings**, tick **Get test builds** for the newest build from every change.
+The tool updates itself: **Check for updates** at the top right. Tick **Settings > Get test builds** for the newest test build instead of the latest release.
 
 ## Requirements
 
 - Windows 10 or 11, 64-bit.
-- Lies of P on any PC store. The tool looks for the game's `LOP-*-Shipping.exe` process, so Steam and other store builds are recognised. Tested on Steam so far.
+- Lies of P on PC. Tested on Steam. The tool is made to recognise other stores' builds (Game Pass, Epic) too, but nobody has tested them yet.
 
-## How it works
+## How to use it
 
-The tool runs next to the game as its own window and reads and writes the game's memory; some features call the game's own functions.
-Lies of P is built on Unreal Engine 4.27. The tool finds the engine's object list (`GUObjectArray`) and name table (`FNamePool`) by their shape in memory rather than by byte signatures, then finds game objects by class name. That keeps it working across store builds and most patches.
-Field offsets come from a UE4SS header dump and are listed with their class and field names in `src/ToolsOfP/Game/Offsets.cs`.
+1. Start `ToolsOfP.exe`, then the game (or click **Launch game**). Most features need a loaded save.
+2. Tick what you need. **Disable all** turns every cheat off at once.
+3. Set your keys in the **Hotkeys** tab. None are set at first.
+
+Hover any option for details on what it does.
+
+## Features
+
+- **Cheats:** no death, no damage, no roll, one-shot kill; infinite stamina, Fable, Legion, durability, items and poise; immunity to each status ailment; no death or no damage for everyone; disable enemy AI; No Clip, freecam, game speed and character speed.
+- **Character:** HP, ergo and stats; repair or break your weapon; save your position and load it back.
+- **Warps:** Stargazers (DLC included), boss entrances, and your own saved spots.
+- **Items:** give yourself items, with the upgrade level and crank of weapons.
+- **Menus:** open the game's menus and shops from anywhere: level up, P-Organ, weapon upgrade, storage, Legion arms, merchants and more.
+- **Bosses:** no death, no damage, set their HP, stay in a phase or skip to the next, repeat one attack, and an overlay with HP, phase, stagger, damage reduction and ailments (needs the game in borderless or windowed mode).
+- **Debug:** see hitboxes, hurtboxes, collision, enemy sight, trigger zones, invisible walls and the navmesh; hide the map, characters, effects or fog.
+- **Hotkeys:** for nearly everything, sorted by tab.
+
+## Fair runs
+
+Once the tool has been used, the game's loading screens show a small code in the bottom right corner until the game is restarted, even with everything off again. A recording then shows that the tool was used. No Death, Quitout and saving a position don't count.
+
+Type the code in **Settings > Read a run code** to see which cheats were on, which were used earlier since the game started, how long before a cheat was last active, and the tool's version. That way, practice before a run can be told apart from cheating in it.
+
+It deters cheating but isn't proof: the source is public, so a skilled person could fake or remove a code.
 
 ## Build it yourself
 
@@ -45,6 +56,12 @@ Needs the .NET 8 SDK.
 ```
 dotnet publish src/ToolsOfP/ToolsOfP.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
 ```
+
+## How it works
+
+The tool reads and writes the game's memory, and some features call the game's own functions.
+Lies of P is built on Unreal Engine 4.27. The tool finds the engine's object list (`GUObjectArray`) and name table (`FNamePool`) by their shape in memory rather than by byte signatures, then finds game objects by class name. This is meant to keep it working across store builds and most patches.
+Field offsets come from a UE4SS header dump and are listed with their class and field names in `src/ToolsOfP/Game/Offsets.cs`.
 
 ## Credits
 
