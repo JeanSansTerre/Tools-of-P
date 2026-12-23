@@ -28,8 +28,6 @@ public sealed class CustomWarp
 
 public sealed class AppSettings
 {
-    /// <summary>GitHub token for updates while the repo is private, encrypted for this Windows user (DPAPI).</summary>
-    public string? GitHubTokenProtected { get; set; }
     public bool CheckUpdatesAtStartup { get; set; } = true;
     /// <summary>Update from the rolling "latest-test" pre-release instead of the latest release.</summary>
     public bool TestBuilds { get; set; }
@@ -58,8 +56,6 @@ public sealed class AppSettings
     public int DebugLagCorrection { get; set; } = 15;
     /// <summary>Debug tab: hitboxes only while they can hit (JeanSansTerre).</summary>
     public bool DebugActiveOnly { get; set; } = true;
-    /// <summary>Bosses can't die: refill a boss to full when it drops below this % of its max HP.</summary>
-    public int BossRefillPercent { get; set; } = 10;
     /// <summary>Boss overlay (Bosses tab): opacity of the whole window and of its backdrop, in %.</summary>
     public int BossOverlayOpacity { get; set; } = 100;
     public int BossOverlayBackground { get; set; } = 60;

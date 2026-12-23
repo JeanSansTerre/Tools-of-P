@@ -1,12 +1,75 @@
 <Window x:Class="ToolsOfP.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Tools of P" Width="620" Height="600" MinWidth="420" MinHeight="360"
+        xmlns:local="clr-namespace:ToolsOfP"
+        Title="Tools of P" Width="620" Height="600" MinWidth="560" MinHeight="360"
         Background="{StaticResource Bg}" Icon="pack://application:,,,/app.ico"
         Topmost="{Binding AlwaysOnTop}" BorderBrush="{StaticResource Line}" BorderThickness="1" StateChanged="Window_StateChanged">
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <!-- Warps: chapters on the left, places on the right (WarpGroup) -->
+        <DataTemplate x:Key="WarpLists">
+            <DockPanel Margin="4,6,4,0">
+                <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                    <Button DockPanel.Dock="Left" Content="Warp" Command="{Binding DataContext.WarpCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" MinWidth="80"/>
+                    <Button DockPanel.Dock="Right" Content="Reload list" Command="{Binding DataContext.LoadWarpsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0"
+                            ToolTip="Reads the warps from the game again."/>
+                    <ContentControl Style="{StaticResource Info}" Content="How it works" Margin="8,0,0,0" Tag="{Binding Help}"/>
+                </DockPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <ListBox ItemsSource="{Binding Chapters}" SelectedItem="{Binding Chapter}"/>
+                    <ListBox Grid.Column="2" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" MouseDoubleClick="WarpList_DoubleClick">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Name}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Activated}" Value="False">
+                                                    <Setter Property="Opacity" Value="0.6"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </DockPanel>
+        </DataTemplate>
+        <!-- Hotkeys: one hotkey, its key on a button -->
+        <DataTemplate x:Key="HotkeyRow">
+            <Grid Margin="0,1,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="88"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <Button Grid.Column="1" Focusable="False" Padding="4,2" Margin="0" FontWeight="Normal"
+                        Command="{Binding DataContext.RecordHotkeyCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}">
+                    <TextBlock Text="{Binding BindingText}" TextTrimming="CharacterEllipsis">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                <Setter Property="ToolTip" Value="{Binding BindingText}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasConflict}" Value="True">
+                                        <Setter Property="Foreground" Value="#E07A7A"/>
+                                        <Setter Property="ToolTip" Value="{Binding Conflict}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Button>
+            </Grid>
+        </DataTemplate>
+    </Window.Resources>
     <Grid>
     <DockPanel Margin="10">
 
@@ -63,177 +126,139 @@
 
             <TabItem Header="Cheats">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="12,10">
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="80"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions><RowDefinition Height="24"/><RowDefinition Height="24"/><RowDefinition Height="24"/></Grid.RowDefinitions>
-                            <TextBlock Text="HP" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Text="{Binding HpText}" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Row="1" Text="Stamina" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding StaminaText}" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Row="2" Text="Ergo" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ErgoText}" VerticalAlignment="Center"/>
-                        </Grid>
+                    <Grid Margin="12,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Player" Style="{StaticResource Heading}"/>
+                            <CheckBox Content="No Damage" IsChecked="{Binding NoDamage}" Margin="0,0,0,4"
+                                      ToolTip="Your HP bar never moves."/>
+                            <CheckBox Content="No Death" IsChecked="{Binding NoDeath}" Margin="0,0,0,4"
+                                      ToolTip="Your HP goes down but stops at 1."/>
+                            <CheckBox Content="No Roll" IsChecked="{Binding NoRoll}" Margin="0,0,0,4"
+                                      ToolTip="You can't dodge. Holding the button still makes you run."/>
+                            <CheckBox Content="Infinite Stamina" IsChecked="{Binding InfiniteStamina}" Margin="0,0,0,4"
+                                      ToolTip="Your stamina is refilled as soon as it drops."/>
+                            <CheckBox Content="Infinite Fable" IsChecked="{Binding InfiniteFable}" Margin="0,0,0,4"
+                                      ToolTip="Fills your Fable gauge and keeps it full."/>
+                            <CheckBox Content="Infinite Legion" IsChecked="{Binding InfiniteLegion}" Margin="0,0,0,4"
+                                      ToolTip="Your Legion arm gauge stays full."/>
+                            <CheckBox Content="Infinite Durability" IsChecked="{Binding InfiniteDurability}" Margin="0,0,0,4"
+                                      ToolTip="Your weapons never lose durability. Grinding still works."/>
+                            <CheckBox Content="Infinite Items" IsChecked="{Binding InfiniteItems}" Margin="0,0,0,4"
+                                      ToolTip="Using an item doesn't lower its count. Picking items up still works."/>
+                            <CheckBox Content="Infinite Poise" IsChecked="{Binding InfinitePoise}" Margin="0,0,0,10"
+                                      ToolTip="Enemy hits still deal damage but never stagger you or interrupt what you're doing."/>
 
-                        <TextBlock Text="Player" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
-                        <CheckBox Content="No Damage" IsChecked="{Binding NoDamage}" Margin="0,0,0,4"
-                                  ToolTip="Your HP bar never moves."/>
-                        <CheckBox Content="No Death" IsChecked="{Binding NoDeath}" Margin="0,0,0,4"
-                                  ToolTip="Your HP goes down but stops at 1."/>
-                        <CheckBox Content="No Roll" IsChecked="{Binding NoRoll}" Margin="0,0,0,4"
-                                  ToolTip="You can't dodge. Holding the button still makes you run."/>
-                        <WrapPanel Margin="0,0,0,6">
-                            <Grid Width="100" Height="26" Margin="0,0,10,0">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                                <TextBox x:Name="HpBox" Tag="{Binding Hp}" Text="{Binding Hp.Edit, UpdateSourceTrigger=PropertyChanged}" MaxLength="6" Grid.RowSpan="2"
-                                         Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
-                                         LostKeyboardFocus="SpinBox_LostFocus" PreviewKeyDown="SpinBox_KeyDown" PreviewMouseWheel="SpinBox_MouseWheel"
-                                         ToolTip="Your HP. The arrows change it right away (Shift for 10 steps). Click the box to use the mouse wheel, or type a value and press Enter."/>
-                                <RepeatButton x:Name="HpUp" Grid.Column="1" Content="▲" Tag="{Binding Hp}" Click="SpinUp_Click" Style="{StaticResource SpinButton}"/>
-                                <RepeatButton x:Name="HpDown" Grid.Column="1" Grid.Row="1" Content="▼" Tag="{Binding Hp}" Click="SpinDown_Click" Style="{StaticResource SpinButton}"/>
-                            </Grid>
-                            <TextBlock Text="Step" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBox Text="{Binding HpStep, UpdateSourceTrigger=LostFocus}" Width="70" Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
-                                     BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
-                                     ToolTip="How much one arrow click or wheel notch changes your HP."/>
-                        </WrapPanel>
-                        <WrapPanel Margin="0,0,0,10">
-                            <Button Content="Refill HP" Command="{Binding PlayerHpCommand}" Margin="0,0,6,0"/>
-                        </WrapPanel>
+                            <TextBlock Text="Everyone" Style="{StaticResource Heading}"/>
+                            <CheckBox Content="All: No Death" IsChecked="{Binding AllNoDeath}" Margin="0,0,0,4"
+                                      ToolTip="You and every enemy take damage but stop at 1 HP."/>
+                            <CheckBox Content="All: No Damage" IsChecked="{Binding AllNoDamage}" Margin="0,0,0,10"
+                                      ToolTip="Nobody loses HP, you and every enemy."/>
 
-                        <TextBlock Text="Ergo" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
-                        <WrapPanel Margin="0,0,0,10">
-                            <Grid Width="130" Height="26" Margin="0,0,10,0">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                                <TextBox x:Name="ErgoBox" Tag="{Binding Ergo}" Text="{Binding Ergo.Edit, UpdateSourceTrigger=PropertyChanged}" MaxLength="9" Grid.RowSpan="2"
-                                         Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
-                                         LostKeyboardFocus="SpinBox_LostFocus" PreviewKeyDown="SpinBox_KeyDown" PreviewMouseWheel="SpinBox_MouseWheel"
-                                         ToolTip="Your ergo. The arrows change it right away (Shift for 10 steps). Click the box to use the mouse wheel, or type a value and press Enter."/>
-                                <RepeatButton x:Name="ErgoUp" Grid.Column="1" Content="▲" Tag="{Binding Ergo}" Click="SpinUp_Click" Style="{StaticResource SpinButton}"/>
-                                <RepeatButton x:Name="ErgoDown" Grid.Column="1" Grid.Row="1" Content="▼" Tag="{Binding Ergo}" Click="SpinDown_Click" Style="{StaticResource SpinButton}"/>
-                            </Grid>
-                            <TextBlock Text="Step" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBox Text="{Binding ErgoAmount, UpdateSourceTrigger=LostFocus}" Width="70" Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
-                                     BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
-                                     ToolTip="How much one arrow click or wheel notch changes your ergo. The Ergo up/down hotkeys use it too."/>
-                        </WrapPanel>
+                            <TextBlock Text="Enemies" Style="{StaticResource Heading}"/>
+                            <CheckBox Content="Disable AI" IsChecked="{Binding DisableAi}" Margin="0,0,0,4"
+                                      ToolTip="Enemies stop acting. Uses the game's own AI switch."/>
+                            <CheckBox Content="One-Shot Kill" IsChecked="{Binding OneShotKill}" Margin="0,0,0,10"
+                                      ToolTip="Any hit kills any enemy, bosses included. Bosses: No Death still keeps a boss at 1 HP."/>
 
-                        <TextBlock Text="Infinite" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
-                        <CheckBox Content="Infinite Stamina" IsChecked="{Binding InfiniteStamina}" Margin="0,0,0,4"
-                                  ToolTip="Your stamina is refilled as soon as it drops."/>
-                        <CheckBox Content="Infinite Fable" IsChecked="{Binding InfiniteFable}" Margin="0,0,0,4"
-                                  ToolTip="Fills your Fable gauge and keeps it full."/>
-                        <CheckBox Content="Infinite Legion" IsChecked="{Binding InfiniteLegion}" Margin="0,0,0,4"
-                                  ToolTip="Your Legion arm gauge stays full."/>
-                        <CheckBox Content="Infinite Durability" IsChecked="{Binding InfiniteDurability}" Margin="0,0,0,4"
-                                  ToolTip="Your weapons never lose durability. Grinding still works."/>
-                        <CheckBox Content="Infinite Items" IsChecked="{Binding InfiniteItems}" Margin="0,0,0,4"
-                                  ToolTip="Using an item doesn't lower its count. Picking items up still works."/>
-                        <CheckBox Content="Infinite Poise" IsChecked="{Binding InfinitePoise}" Margin="0,0,0,10"
-                                  ToolTip="Enemy hits still deal damage but never stagger you or interrupt what you're doing."/>
-
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <CheckBox Content="No Clip" IsChecked="{Binding NoClip}" VerticalAlignment="Center"
-                                      ToolTip="Fly through walls and floors. Right trigger rises, left trigger sinks (their attacks are off meanwhile). The No Clip rise and sink hotkeys work too."/>
-                            <TextBlock Text="Speed (m/s)" VerticalAlignment="Center" Margin="14,0,6,0"/>
-                            <Grid Width="80" Height="26">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                                <TextBox Text="{Binding NoClipSpeed}" Grid.RowSpan="2" MaxLength="3"
-                                         Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
-                                         PreviewMouseWheel="NoClipSpeed_MouseWheel"
-                                         ToolTip="Flying speed in metres per second. Kept between sessions. Arrows or mouse wheel (Shift for 10), or the No Clip faster/slower hotkeys."/>
-                                <RepeatButton Grid.Column="1" Content="▲" Click="NoClipSpeedUp" Style="{StaticResource SpinButton}"/>
-                                <RepeatButton Grid.Column="1" Grid.Row="1" Content="▼" Click="NoClipSpeedDown" Style="{StaticResource SpinButton}"/>
-                            </Grid>
                         </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Movement and speed" Style="{StaticResource Heading}"/>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="34"/><RowDefinition Height="34"/><RowDefinition Height="34"/></Grid.RowDefinitions>
+                                <CheckBox Grid.Row="0" Content="No Clip" IsChecked="{Binding NoClip}" VerticalAlignment="Center"
+                                          ToolTip="Fly through walls and floors. Right trigger rises, left trigger sinks (their attacks are off meanwhile). The No Clip rise and sink hotkeys work too."/>
+                                <WrapPanel Grid.Row="0" Grid.Column="1" VerticalAlignment="Center">
+                                    <local:NumberBox Value="{Binding NoClipSpeed}"
+                                                     ToolTip="Flying speed in metres per second. Kept between sessions. Arrows or mouse wheel (Shift for 10), or the No Clip faster/slower hotkeys."/>
+                                    <TextBlock Text="m/s" Style="{StaticResource MutedText}" Margin="6,0,0,0"/>
+                                </WrapPanel>
+                                <Button Grid.Row="1" Content="{Binding FreecamText}" Command="{Binding FreecamCommand}" Margin="0,0,8,0" Padding="4,5" VerticalAlignment="Center"
+                                        ToolTip="Each press goes to the next camera. Normal: the game's camera. Free: the game freezes and the camera flies through walls (left stick moves, right stick looks, right trigger up, left trigger down). Locked: the camera stays where you left it and the game runs again. The Freecam hotkey does the same."/>
+                                <WrapPanel Grid.Row="1" Grid.Column="1" VerticalAlignment="Center">
+                                    <local:NumberBox Value="{Binding FreecamSpeed}"
+                                                     ToolTip="Freecam flying speed in metres per second. Kept between sessions. Arrows or mouse wheel (Shift for 10), or the Freecam faster/slower hotkeys."/>
+                                    <TextBlock Text="m/s" Style="{StaticResource MutedText}" Margin="6,0,0,0"/>
+                                </WrapPanel>
+                                <CheckBox Grid.Row="2" Content="Game Speed" IsChecked="{Binding GameSpeedOn}" VerticalAlignment="Center"
+                                          ToolTip="Slows down or speeds up the whole game: you, enemies and animations. Loading screens run at normal speed; the speed comes back a few seconds after you arrive."/>
+                                <WrapPanel Grid.Row="2" Grid.Column="1" VerticalAlignment="Center">
+                                    <local:NumberBox Value="{Binding GameSpeed}" Step="10" BigStep="50"
+                                                     ToolTip="100 is the normal speed, 50 is half, 200 is double, 0 freezes the game (0 to 400). Kept between sessions. Arrows or mouse wheel (Shift for 50), or the Game Speed faster/slower hotkeys."/>
+                                    <TextBlock Text="%" Style="{StaticResource MutedText}" Margin="6,0,0,0"/>
+                                </WrapPanel>
+                                <CheckBox Grid.Row="3" Content="Character Speed" IsChecked="{Binding CharacterSpeedOn}" VerticalAlignment="Center"
+                                          ToolTip="Slows down or speeds up your character only: moves, attacks and animations. Enemies and the world keep their speed. Can be combined with Game Speed. Paused while No Clip is on."/>
+                                <WrapPanel Grid.Row="3" Grid.Column="1" VerticalAlignment="Center">
+                                    <local:NumberBox Value="{Binding CharacterSpeed}" Step="10" BigStep="50"
+                                                     ToolTip="100 is the normal speed, 50 is half, 200 is double (10 to 400). Kept between sessions. Arrows or mouse wheel (Shift for 50), or the Character Speed faster/slower hotkeys."/>
+                                    <TextBlock Text="%" Style="{StaticResource MutedText}" Margin="6,0,0,0"/>
+                                </WrapPanel>
 
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <Button Content="{Binding FreecamText}" Command="{Binding FreecamCommand}" Width="130" VerticalAlignment="Center"
-                                    ToolTip="Each press goes to the next camera. Normal: the game's camera. Free: the game freezes and the camera flies through walls (left stick moves, right stick looks, right trigger up, left trigger down). Locked: the camera stays where you left it and the game runs again. The Freecam hotkey does the same."/>
-                            <TextBlock Text="Speed (m/s)" VerticalAlignment="Center" Margin="14,0,6,0"/>
-                            <Grid Width="80" Height="26">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                                <TextBox Text="{Binding FreecamSpeed}" Grid.RowSpan="2" MaxLength="3"
-                                         Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
-                                         PreviewMouseWheel="FreecamSpeed_MouseWheel"
-                                         ToolTip="Freecam flying speed in metres per second. Kept between sessions. Arrows or mouse wheel (Shift for 10), or the Freecam faster/slower hotkeys."/>
-                                <RepeatButton Grid.Column="1" Content="▲" Click="FreecamSpeedUp" Style="{StaticResource SpinButton}"/>
-                                <RepeatButton Grid.Column="1" Grid.Row="1" Content="▼" Click="FreecamSpeedDown" Style="{StaticResource SpinButton}"/>
                             </Grid>
+                            <TextBlock Text="No Ailments" Style="{StaticResource Heading}"/>
+                            <ItemsControl ItemsSource="{Binding Ailments}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <CheckBox Content="{Binding Name}" IsChecked="{Binding IsOn}" ToolTip="{Binding Tip}" Margin="0,0,8,4"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
-
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <CheckBox Content="Game Speed" IsChecked="{Binding GameSpeedOn}" VerticalAlignment="Center"
-                                      ToolTip="Slows down or speeds up the whole game: you, enemies and animations. Loading screens run at normal speed; the speed comes back a few seconds after you arrive."/>
-                            <TextBlock Text="Speed (%)" VerticalAlignment="Center" Margin="14,0,6,0"/>
-                            <Grid Width="80" Height="26">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                                <TextBox Text="{Binding GameSpeed}" Grid.RowSpan="2" MaxLength="3"
-                                         Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
-                                         PreviewMouseWheel="GameSpeed_MouseWheel"
-                                         ToolTip="100 is the normal speed, 50 is half, 200 is double, 0 freezes the game (0 to 400). Kept between sessions. Arrows or mouse wheel (Shift for 50), or the Game Speed faster/slower hotkeys."/>
-                                <RepeatButton Grid.Column="1" Content="▲" Click="GameSpeedUp" Style="{StaticResource SpinButton}"/>
-                                <RepeatButton Grid.Column="1" Grid.Row="1" Content="▼" Click="GameSpeedDown" Style="{StaticResource SpinButton}"/>
-                            </Grid>
-                        </StackPanel>
-
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <CheckBox Content="Character Speed" IsChecked="{Binding CharacterSpeedOn}" VerticalAlignment="Center"
-                                      ToolTip="Slows down or speeds up your character only: moves, attacks and animations. Enemies and the world keep their speed. Can be combined with Game Speed. Paused while No Clip is on."/>
-                            <TextBlock Text="Speed (%)" VerticalAlignment="Center" Margin="14,0,6,0"/>
-                            <Grid Width="80" Height="26">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                                <TextBox Text="{Binding CharacterSpeed}" Grid.RowSpan="2" MaxLength="3"
-                                         Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
-                                         PreviewMouseWheel="CharacterSpeed_MouseWheel"
-                                         ToolTip="100 is the normal speed, 50 is half, 200 is double (10 to 400). Kept between sessions. Arrows or mouse wheel (Shift for 50), or the Character Speed faster/slower hotkeys."/>
-                                <RepeatButton Grid.Column="1" Content="▲" Click="CharacterSpeedUp" Style="{StaticResource SpinButton}"/>
-                                <RepeatButton Grid.Column="1" Grid.Row="1" Content="▼" Click="CharacterSpeedDown" Style="{StaticResource SpinButton}"/>
-                            </Grid>
-                        </StackPanel>
-
-                        <TextBlock Text="No Ailments" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
-                        <ItemsControl ItemsSource="{Binding Ailments}" Margin="0,0,0,10">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <CheckBox Content="{Binding Name}" IsChecked="{Binding IsOn}" ToolTip="{Binding Tip}" Margin="0,0,12,4"/>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <TextBlock Text="Everyone" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
-                        <CheckBox Content="All: No Death" IsChecked="{Binding AllNoDeath}" Margin="0,0,0,4"
-                                  ToolTip="You and every enemy take damage but stop at 1 HP."/>
-                        <CheckBox Content="All: No Damage" IsChecked="{Binding AllNoDamage}" Margin="0,0,0,10"
-                                  ToolTip="Nobody loses HP, you and every enemy."/>
-
-                        <TextBlock Text="Enemies" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
-                        <CheckBox Content="Disable AI" IsChecked="{Binding DisableAi}" Margin="0,0,0,4"
-                                  ToolTip="Enemies stop acting. Uses the game's own AI switch."/>
-                        <CheckBox Content="One-Shot Kill" IsChecked="{Binding OneShotKill}" Margin="0,0,0,10"
-                                  ToolTip="Any hit kills any enemy, bosses included. Bosses: No Death still keeps a boss at 1 HP."/>
-
-
-                    </StackPanel>
+                    </Grid>
                 </ScrollViewer>
             </TabItem>
 
             <TabItem Header="Character">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="12,10">
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition Height="24"/><RowDefinition Height="32"/><RowDefinition Height="24"/><RowDefinition Height="32"/></Grid.RowDefinitions>
+                            <TextBlock Text="HP" Style="{StaticResource MutedText}"/>
+                            <TextBlock Grid.Column="1" Text="{Binding HpText}" VerticalAlignment="Center"/>
+                            <WrapPanel Grid.Row="1" Grid.Column="1" VerticalAlignment="Center">
+                                <Grid Width="100" Height="26" Margin="0,0,10,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                    <TextBox x:Name="HpBox" Tag="{Binding Hp}" Text="{Binding Hp.Edit, UpdateSourceTrigger=PropertyChanged}" MaxLength="6" Grid.RowSpan="2" Style="{StaticResource NumberText}"
+                                             LostKeyboardFocus="SpinBox_LostFocus" PreviewKeyDown="SpinBox_KeyDown" PreviewMouseWheel="SpinBox_MouseWheel"
+                                             ToolTip="Your HP. The arrows change it right away (Shift for 10 steps). Click the box to use the mouse wheel, or type a value and press Enter."/>
+                                    <RepeatButton Grid.Column="1" Content="▲" Tag="{Binding Hp}" Click="SpinUp_Click" Style="{StaticResource SpinButton}"/>
+                                    <RepeatButton Grid.Column="1" Grid.Row="1" Content="▼" Tag="{Binding Hp}" Click="SpinDown_Click" Style="{StaticResource SpinButton}"/>
+                                </Grid>
+                                <TextBlock Text="Step" Style="{StaticResource MutedText}" Margin="0,0,6,0"/>
+                                <TextBox Text="{Binding HpStep, UpdateSourceTrigger=LostFocus}" Width="66" Height="26" Style="{StaticResource NumberText}"
+                                         ToolTip="How much one arrow click or wheel notch changes your HP."/>
+                                <Button Content="Refill HP" Command="{Binding PlayerHpCommand}" Margin="10,0,0,0"/>
+                            </WrapPanel>
+                            <TextBlock Grid.Row="2" Text="Stamina" Style="{StaticResource MutedText}"/>
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding StaminaText}" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="3" Text="Ergo" Style="{StaticResource MutedText}"/>
+                            <WrapPanel Grid.Row="3" Grid.Column="1" VerticalAlignment="Center">
+                                <Grid Width="100" Height="26" Margin="0,0,10,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                    <TextBox x:Name="ErgoBox" Tag="{Binding Ergo}" Text="{Binding Ergo.Edit, UpdateSourceTrigger=PropertyChanged}" MaxLength="9" Grid.RowSpan="2" Style="{StaticResource NumberText}"
+                                             LostKeyboardFocus="SpinBox_LostFocus" PreviewKeyDown="SpinBox_KeyDown" PreviewMouseWheel="SpinBox_MouseWheel"
+                                             ToolTip="Your ergo. The arrows change it right away (Shift for 10 steps). Click the box to use the mouse wheel, or type a value and press Enter."/>
+                                    <RepeatButton Grid.Column="1" Content="▲" Tag="{Binding Ergo}" Click="SpinUp_Click" Style="{StaticResource SpinButton}"/>
+                                    <RepeatButton Grid.Column="1" Grid.Row="1" Content="▼" Tag="{Binding Ergo}" Click="SpinDown_Click" Style="{StaticResource SpinButton}"/>
+                                </Grid>
+                                <TextBlock Text="Step" Style="{StaticResource MutedText}" Margin="0,0,6,0"/>
+                                <TextBox Text="{Binding ErgoAmount, UpdateSourceTrigger=LostFocus}" Width="66" Height="26" Style="{StaticResource NumberText}"
+                                         ToolTip="How much one arrow click or wheel notch changes your ergo. The Ergo up/down hotkeys use it too."/>
+
+                            </WrapPanel>
+                        </Grid>
                         <TextBlock Margin="0,0,0,6">
                             <Run Text="Level" Foreground="{StaticResource Muted}"/> <Run Text="{Binding LevelText, Mode=OneWay}" FontWeight="SemiBold"/>
                         </TextBlock>
-                        <TextBlock Text="Stats" Foreground="{StaticResource Accent}" Margin="0,0,0,6"
+                        <TextBlock Text="Stats" Style="{StaticResource Heading}"
                                    ToolTip="Arrows change a stat right away. Click a box to use the mouse wheel, or type a value and press Enter. Your level follows."/>
                         <ItemsControl ItemsSource="{Binding Stats}" Margin="0,0,0,10">
                             <ItemsControl.ItemsPanel>
@@ -252,7 +277,7 @@
                                             <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
                                             <TextBox Text="{Binding Box, UpdateSourceTrigger=PropertyChanged}" MaxLength="2" Grid.RowSpan="2" PreviewMouseWheel="Stat_Wheel"
                                                      GotKeyboardFocus="Stat_GotFocus" LostKeyboardFocus="Stat_LostFocus" PreviewKeyDown="Stat_KeyDown"
-                                                     Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"/>
+                                                     Style="{StaticResource NumberText}"/>
                                             <RepeatButton Grid.Column="1" Content="▲" Click="Stat_Up" Style="{StaticResource SpinButton}"/>
                                             <RepeatButton Grid.Column="1" Grid.Row="1" Content="▼" Click="Stat_Down" Style="{StaticResource SpinButton}"/>
                                         </Grid>
@@ -261,7 +286,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <TextBlock Text="Weapon" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
+                        <TextBlock Text="Weapon" Style="{StaticResource Heading}"/>
                         <WrapPanel Margin="0,0,0,10">
                             <Button Content="Repair" Command="{Binding RepairWeaponCommand}" Margin="0,0,6,0" MinWidth="80"
                                     ToolTip="Restores the durability of the weapon in your hands."/>
@@ -275,114 +300,9 @@
             <TabItem Header="Warps">
                 <DockPanel Margin="12,10">
                     <TabControl>
-                        <TabItem Header="Main" DataContext="{Binding MainWarps}">
-                            <DockPanel Margin="4,8">
-                                <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                                    <Button DockPanel.Dock="Left" Content="Warp" Command="{Binding DataContext.WarpCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" MinWidth="80"/>
-                                    <Button DockPanel.Dock="Right" Content="Reload list" Command="{Binding DataContext.LoadWarpsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0"
-                                            ToolTip="Reads the Stargazers from the game again."/>
-                                    <ContentControl Style="{StaticResource Info}" Content="How it works" Margin="8,0,0,0"
-                                                    Tag="Double-click a Stargazer to warp. Works even for Stargazers you haven't activated (greyed out)."/>
-                                </DockPanel>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="8"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <ListBox ItemsSource="{Binding Chapters}" SelectedItem="{Binding Chapter}"/>
-                                    <ListBox Grid.Column="2" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" MouseDoubleClick="WarpList_DoubleClick">
-                                        <ListBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding Name}" ToolTip="{Binding CodeName}">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding Activated}" Value="False">
-                                                                    <Setter Property="Opacity" Value="0.6"/>
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                            </DataTemplate>
-                                        </ListBox.ItemTemplate>
-                                    </ListBox>
-                                </Grid>
-                            </DockPanel>
-                        </TabItem>
-                        <TabItem Header="DLC" DataContext="{Binding DlcWarps}">
-                            <DockPanel Margin="4,8">
-                                <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                                    <Button DockPanel.Dock="Left" Content="Warp" Command="{Binding DataContext.WarpCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" MinWidth="80"/>
-                                    <Button DockPanel.Dock="Right" Content="Reload list" Command="{Binding DataContext.LoadWarpsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0"
-                                            ToolTip="Reads the Stargazers from the game again."/>
-                                    <ContentControl Style="{StaticResource Info}" Content="How it works" Margin="8,0,0,0"
-                                                    Tag="Double-click a Stargazer to warp. Works even for Stargazers you haven't activated (greyed out)."/>
-                                </DockPanel>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="8"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <ListBox ItemsSource="{Binding Chapters}" SelectedItem="{Binding Chapter}"/>
-                                    <ListBox Grid.Column="2" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" MouseDoubleClick="WarpList_DoubleClick">
-                                        <ListBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding Name}" ToolTip="{Binding CodeName}">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding Activated}" Value="False">
-                                                                    <Setter Property="Opacity" Value="0.6"/>
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                            </DataTemplate>
-                                        </ListBox.ItemTemplate>
-                                    </ListBox>
-                                </Grid>
-                            </DockPanel>
-                        </TabItem>
-                        <TabItem Header="Bosses" DataContext="{Binding BossWarpGroup}">
-                            <DockPanel Margin="4,8">
-                                <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                                    <Button DockPanel.Dock="Left" Content="Warp" Command="{Binding DataContext.WarpCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" MinWidth="80"/>
-                                    <Button DockPanel.Dock="Right" Content="Reload list" Command="{Binding DataContext.LoadWarpsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0"
-                                            ToolTip="Reads the warps from the game again."/>
-                                    <ContentControl Style="{StaticResource Info}" Content="How it works" Margin="8,0,0,0"
-                                                    Tag="Double-click a boss to warp in front of its arena, at the spot the game's Boss Challenge uses."/>
-                                </DockPanel>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="8"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <ListBox ItemsSource="{Binding Chapters}" SelectedItem="{Binding Chapter}"/>
-                                    <ListBox Grid.Column="2" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" MouseDoubleClick="WarpList_DoubleClick">
-                                        <ListBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding Name}" ToolTip="{Binding CodeName}">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding Activated}" Value="False">
-                                                                    <Setter Property="Opacity" Value="0.6"/>
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                            </DataTemplate>
-                                        </ListBox.ItemTemplate>
-                                    </ListBox>
-                                </Grid>
-                            </DockPanel>
-                        </TabItem>
+                        <TabItem Header="Main" Content="{Binding MainWarps}" ContentTemplate="{StaticResource WarpLists}"/>
+                        <TabItem Header="DLC" Content="{Binding DlcWarps}" ContentTemplate="{StaticResource WarpLists}"/>
+                        <TabItem Header="Bosses" Content="{Binding BossWarpGroup}" ContentTemplate="{StaticResource WarpLists}"/>
                         <TabItem Header="Custom">
                             <DockPanel Margin="4,8">
                                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
@@ -404,7 +324,7 @@
                                 <ListBox ItemsSource="{Binding CustomWarps}" SelectedItem="{Binding SelectedCustom}" MouseDoubleClick="CustomWarp_DoubleClick">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding Name}" ToolTip="{Binding Level}"/>
+                                            <TextBlock Text="{Binding Name}"/>
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
                                 </ListBox>
@@ -425,16 +345,7 @@
                     <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                         <Button DockPanel.Dock="Left" Content="Give" Command="{Binding DataContext.GiveItemCommand, RelativeSource={RelativeSource AncestorType=Window}}" MinWidth="80"/>
                         <TextBlock DockPanel.Dock="Left" Text="Count" VerticalAlignment="Center" Margin="10,0,6,0"/>
-                        <Grid DockPanel.Dock="Left" Width="80" Height="26">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                            <TextBox Text="{Binding Count, UpdateSourceTrigger=PropertyChanged}" Grid.RowSpan="2" MaxLength="4"
-                                     Background="{StaticResource Panel}" Foreground="{StaticResource Fg}" BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"
-                                     PreviewMouseWheel="ItemCount_MouseWheel"
-                                     ToolTip="How many to give. Capped at the item's stack size. Arrows or mouse wheel (Shift for 10)."/>
-                            <RepeatButton Grid.Column="1" Content="▲" Click="ItemCountUp" Style="{StaticResource SpinButton}"/>
-                            <RepeatButton Grid.Column="1" Grid.Row="1" Content="▼" Click="ItemCountDown" Style="{StaticResource SpinButton}"/>
-                        </Grid>
+                        <local:NumberBox DockPanel.Dock="Left" Value="{Binding Count}" ToolTip="How many to give. Capped at the item's stack size. Arrows or mouse wheel (Shift for 10)."/>
                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                             <StackPanel.Style>
                                 <Style TargetType="StackPanel">
@@ -480,7 +391,7 @@
                         <ListBox Grid.Column="2" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" MouseDoubleClick="ItemList_DoubleClick">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Name}" ToolTip="{Binding CodeName}"/>
+                                    <TextBlock Text="{Binding Name}"/>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
@@ -495,9 +406,6 @@
                         <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding MenuTiers}" SelectedIndex="{Binding SelectedTier}" Width="120" Margin="6,0,0,0"
                                   Visibility="{Binding HasTiers, Converter={StaticResource BoolToVis}}"
                                   ToolTip="Opens the shop with a later stock. Your save's own stock comes back when you close the shop."/>
-                        <Button DockPanel.Dock="Right" Content="Read menus" Command="{Binding ScanMenusCommand}" Margin="6,0,0,0"
-                                Visibility="{Binding IsTestBuild, Converter={StaticResource BoolToVis}}"
-                                ToolTip="Test builds: writes ToolsOfP-menus.txt and lists every other window and shop."/>
                         <ContentControl Style="{StaticResource Info}" Content="How it works" Margin="8,0,0,0"
                                         Tag="Double-click a menu to open it wherever you are. On a save without the P-Organ, opening it or Recalibrate asks first, then activates it for good on that save."/>
                     </DockPanel>
@@ -521,222 +429,197 @@
             </TabItem>
 
             <TabItem Header="Bosses">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="12,10">
-                        <TextBlock Text="{Binding BossText}" Margin="0,0,0,10" TextWrapping="Wrap"/>
-                        <CheckBox Content="Bosses: No Death" IsChecked="{Binding BossesCantDie}" Margin="0,0,0,4" ToolTip="Boss HP goes down but stops at 1."/>
-                        <CheckBox Content="Bosses: No Damage" IsChecked="{Binding BossesNoDamage}" Margin="0,0,0,10" ToolTip="Boss HP never moves."/>
-                        <TextBlock Text="Set boss HP" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
-                        <WrapPanel>
-                            <Button Content="Full" Command="{Binding BossHpCommand}" CommandParameter="100" Margin="0,0,6,4"/>
-                            <Button Content="75%" Command="{Binding BossHpCommand}" CommandParameter="75" Margin="0,0,6,4"/>
-                            <Button Content="50%" Command="{Binding BossHpCommand}" CommandParameter="50" Margin="0,0,6,4"/>
-                            <Button Content="25%" Command="{Binding BossHpCommand}" CommandParameter="25" Margin="0,0,6,4"/>
-                            <Button Content="1 HP" Command="{Binding BossHpCommand}" CommandParameter="1" Margin="0,0,6,4"/>
-                            <Button Content="Kill" Command="{Binding KillBossCommand}" Margin="0,0,6,4"
-                                    ToolTip="Kills the nearest boss, whatever No Death says. The game may save it as beaten."/>
-                        </WrapPanel>
+                <DockPanel Margin="12,10">
+                    <TabControl>
+                        <TabItem Header="Fight">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel Margin="4,10">
+                                    <TextBlock Text="{Binding BossText}" Margin="0,0,0,10" TextWrapping="Wrap"/>
+                                    <WrapPanel Margin="0,0,0,6">
+                                        <CheckBox Content="Bosses: No Death" IsChecked="{Binding BossesCantDie}" Margin="0,0,16,4" ToolTip="Boss HP goes down but stops at 1."/>
+                                        <CheckBox Content="Bosses: No Damage" IsChecked="{Binding BossesNoDamage}" Margin="0,0,0,4" ToolTip="Boss HP never moves."/>
+                                    </WrapPanel>
+                                    <TextBlock Text="Set boss HP" Style="{StaticResource Heading}"/>
+                                    <WrapPanel>
+                                        <Button Content="Full" Command="{Binding BossHpCommand}" CommandParameter="100" Margin="0,0,6,4"/>
+                                        <Button Content="75%" Command="{Binding BossHpCommand}" CommandParameter="75" Margin="0,0,6,4"/>
+                                        <Button Content="50%" Command="{Binding BossHpCommand}" CommandParameter="50" Margin="0,0,6,4"/>
+                                        <Button Content="25%" Command="{Binding BossHpCommand}" CommandParameter="25" Margin="0,0,6,4"/>
+                                        <Button Content="1 HP" Command="{Binding BossHpCommand}" CommandParameter="1" Margin="0,0,6,4"/>
+                                        <Button Content="Kill" Command="{Binding KillBossCommand}" Margin="0,0,6,4"
+                                                ToolTip="Kills the nearest boss, whatever No Death says. The game may save it as beaten."/>
+                                    </WrapPanel>
 
-                        <TextBlock Text="Boss phase" Foreground="{StaticResource Accent}" Margin="0,12,0,6"/>
-                        <TextBlock Text="{Binding BossPhaseText}" Margin="0,0,0,6" TextWrapping="Wrap">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                    <Style.Triggers>
-                                        <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                        <CheckBox Content="Stay in phase" IsChecked="{Binding HoldBossPhase}" Margin="0,0,0,6"
-                                  ToolTip="The boss keeps its current phase however low its HP goes. A boss that changes phase when its health bar is empty stops at 1 HP."/>
-                        <WrapPanel>
-                            <Button Content="Next phase" Command="{Binding NextBossPhaseCommand}" Margin="0,0,6,4"
-                                    ToolTip="Sets the boss's HP to where its next phase begins, so the game starts it. With Stay in phase on, the boss then stays in that phase."/>
-                        </WrapPanel>
+                                    <TextBlock Text="Boss phase" Style="{StaticResource Heading}" Margin="0,10,0,6"/>
+                                    <TextBlock Text="{Binding BossPhaseText}" Style="{StaticResource StatusLine}"/>
+                                    <WrapPanel>
+                                        <CheckBox Content="Stay in phase" IsChecked="{Binding HoldBossPhase}" Margin="0,0,14,4" VerticalAlignment="Center"
+                                                  ToolTip="The boss keeps its current phase however low its HP goes. A boss that changes phase when its health bar is empty stops at 1 HP."/>
+                                        <Button Content="Next phase" Command="{Binding NextBossPhaseCommand}" Margin="0,0,6,4"
+                                                ToolTip="Sets the boss's HP to where its next phase begins, so the game starts it. With Stay in phase on, the boss then stays in that phase."/>
+                                    </WrapPanel>
 
-                        <TextBlock Text="Repeat attack" Foreground="{StaticResource Accent}" Margin="0,12,0,6"/>
-                        <TextBlock Text="{Binding BossRepeatText}" Margin="0,0,0,6" TextWrapping="Wrap">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                    <Style.Triggers>
-                                        <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                        <CheckBox Content="Repeat attack" IsChecked="{Binding RepeatBossAttack}" Margin="0,0,0,6"
-                                  ToolTip="Each boss keeps doing the last attack it did, over and over, combo included. If it hasn't attacked yet, its first attack is repeated. A new phase picks a new attack."/>
-                        <WrapPanel>
-                            <Button Content="Pick next attack" Command="{Binding PickNextBossAttackCommand}" Margin="0,0,10,4"
-                                    ToolTip="Lets the boss choose again: the next attack it does becomes the repeated one."/>
-                            <TextBlock Text="Attack" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,6,4"/>
-                            <ComboBox ItemsSource="{Binding BossAttacks}" SelectedItem="{Binding SelectedBossAttack}" MinWidth="150" Margin="0,0,6,4"
-                                      ToolTip="The nearest boss's attacks, by the game's own names. Picking one makes the boss repeat it after its current move."/>
-                        </WrapPanel>
-
-                        <TextBlock Text="Boss overlay" Foreground="{StaticResource Accent}" Margin="0,12,0,6"/>
-                        <WrapPanel Margin="0,0,0,8">
-                            <Button Content="{Binding BossOverlayButtonText}" Command="{Binding ToggleBossOverlayCommand}" Margin="0,0,6,4"
-                                    ToolTip="A see-through window above the game with the nearest boss's info, shown only while a boss is near. Drag it to move it. Needs the game in borderless or windowed mode."/>
-                        </WrapPanel>
-                        <StackPanel DataContext="{Binding BossOverlay}">
-                            <WrapPanel Margin="0,0,0,6">
-                                <CheckBox Content="HP" IsChecked="{Binding ShowHp}" Margin="0,0,14,4"/>
-                                <CheckBox Content="Phase" IsChecked="{Binding ShowPhase}" Margin="0,0,14,4"
-                                          ToolTip="Counts the game's phase changes: a new move set, or the boss turning into its next form."/>
-                                <CheckBox Content="Stagger" IsChecked="{Binding ShowStagger}" Margin="0,0,14,4"
-                                          ToolTip="The gauge that opens the boss to a fatal attack when full."/>
-                                <CheckBox Content="Damage reduction" IsChecked="{Binding ShowReductions}" Margin="0,0,14,4"
-                                          ToolTip="How much the boss reduces each damage type, as on the wiki."/>
-                                <CheckBox Content="Ailments" IsChecked="{Binding ShowResists}" Margin="0,0,14,4"
-                                          ToolTip="A bar for each ailment on the boss: buildup / the boss's resistance. It procs when the bar is full; the bar then shows the time left."/>
-                            </WrapPanel>
-                            <WrapPanel Margin="20,0,0,6" IsEnabled="{Binding ShowResists}">
-                                <CheckBox Content="Overheat" IsChecked="{Binding ShowOverheat}" Margin="0,0,14,4"/>
-                                <CheckBox Content="Electric Shock" IsChecked="{Binding ShowElectric}" Margin="0,0,14,4"/>
-                                <CheckBox Content="Decay" IsChecked="{Binding ShowDecay}" Margin="0,0,14,4"/>
-                            </WrapPanel>
-                            <Grid Margin="0,0,0,4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="90"/><ColumnDefinition Width="*" MaxWidth="260"/><ColumnDefinition Width="50"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Opacity" VerticalAlignment="Center" ToolTip="The whole overlay, text included."/>
-                                <Slider Grid.Column="1" Minimum="10" Maximum="100" Value="{Binding Opacity}" SmallChange="5" LargeChange="10" IsSnapToTickEnabled="True" TickFrequency="5" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="2" Text="{Binding Opacity, StringFormat={}{0}%}" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
-                            </Grid>
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="90"/><ColumnDefinition Width="*" MaxWidth="260"/><ColumnDefinition Width="50"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Background" VerticalAlignment="Center" ToolTip="Only the dark backdrop behind the text."/>
-                                <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Background}" SmallChange="5" LargeChange="10" IsSnapToTickEnabled="True" TickFrequency="5" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="2" Text="{Binding Background, StringFormat={}{0}%}" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
-                            </Grid>
-                            <CheckBox Content="Click-through" IsChecked="{Binding ClickThrough}" Margin="0,0,0,4"
-                                      ToolTip="Clicks go through the overlay to the game. Turn it off to move the overlay."/>
-                        </StackPanel>
-                    </StackPanel>
-                </ScrollViewer>
+                                    <TextBlock Text="Repeat attack" Style="{StaticResource Heading}" Margin="0,10,0,6"/>
+                                    <TextBlock Text="{Binding BossRepeatText}" Style="{StaticResource StatusLine}"/>
+                                    <WrapPanel>
+                                        <CheckBox Content="Repeat attack" IsChecked="{Binding RepeatBossAttack}" Margin="0,0,14,4" VerticalAlignment="Center"
+                                                  ToolTip="Each boss keeps doing the last attack it did, over and over, combo included. If it hasn't attacked yet, its first attack is repeated. A new phase picks a new attack."/>
+                                        <Button Content="Pick next attack" Command="{Binding PickNextBossAttackCommand}" Margin="0,0,10,4"
+                                                ToolTip="Lets the boss choose again: the next attack it does becomes the repeated one."/>
+                                        <TextBlock Text="Attack" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,6,4"/>
+                                        <ComboBox ItemsSource="{Binding BossAttacks}" SelectedItem="{Binding SelectedBossAttack}" MinWidth="150" Margin="0,0,6,4"
+                                                  ToolTip="The nearest boss's attacks, by the game's own names. Picking one makes the boss repeat it after its current move."/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
+                        <TabItem Header="Overlay">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel Margin="4,10">
+                                <WrapPanel Margin="0,0,0,8">
+                                    <Button Content="{Binding BossOverlayButtonText}" Command="{Binding ToggleBossOverlayCommand}" Margin="0,0,6,4"
+                                            ToolTip="A see-through window above the game with the nearest boss's info, shown only while a boss is near. Drag it to move it. Needs the game in borderless or windowed mode."/>
+                                </WrapPanel>
+                                <StackPanel DataContext="{Binding BossOverlay}">
+                                    <WrapPanel Margin="0,0,0,6">
+                                        <CheckBox Content="HP" IsChecked="{Binding ShowHp}" Margin="0,0,14,4"/>
+                                        <CheckBox Content="Phase" IsChecked="{Binding ShowPhase}" Margin="0,0,14,4"
+                                                  ToolTip="Counts the game's phase changes: a new move set, or the boss turning into its next form."/>
+                                        <CheckBox Content="Stagger" IsChecked="{Binding ShowStagger}" Margin="0,0,14,4"
+                                                  ToolTip="The gauge that opens the boss to a fatal attack when full."/>
+                                        <CheckBox Content="Damage reduction" IsChecked="{Binding ShowReductions}" Margin="0,0,14,4"
+                                                  ToolTip="How much the boss reduces each damage type, as on the wiki."/>
+                                        <CheckBox Content="Ailments" IsChecked="{Binding ShowResists}" Margin="0,0,14,4"
+                                                  ToolTip="A bar for each ailment on the boss: buildup / the boss's resistance. It procs when the bar is full; the bar then shows the time left."/>
+                                    </WrapPanel>
+                                    <WrapPanel Margin="20,0,0,6" IsEnabled="{Binding ShowResists}">
+                                        <CheckBox Content="Overheat" IsChecked="{Binding ShowOverheat}" Margin="0,0,14,4"/>
+                                        <CheckBox Content="Electric Shock" IsChecked="{Binding ShowElectric}" Margin="0,0,14,4"/>
+                                        <CheckBox Content="Decay" IsChecked="{Binding ShowDecay}" Margin="0,0,14,4"/>
+                                    </WrapPanel>
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="90"/><ColumnDefinition Width="*" MaxWidth="260"/><ColumnDefinition Width="50"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Opacity" VerticalAlignment="Center" ToolTip="The whole overlay, text included."/>
+                                        <Slider Grid.Column="1" Minimum="10" Maximum="100" Value="{Binding Opacity}" SmallChange="5" LargeChange="10" IsSnapToTickEnabled="True" TickFrequency="5" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Opacity, StringFormat={}{0}%}" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="90"/><ColumnDefinition Width="*" MaxWidth="260"/><ColumnDefinition Width="50"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Background" VerticalAlignment="Center" ToolTip="Only the dark backdrop behind the text."/>
+                                        <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Background}" SmallChange="5" LargeChange="10" IsSnapToTickEnabled="True" TickFrequency="5" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Background, StringFormat={}{0}%}" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                                    </Grid>
+                                    <CheckBox Content="Click-through" IsChecked="{Binding ClickThrough}" Margin="0,0,0,4"
+                                              ToolTip="Clicks go through the overlay to the game. Turn it off to move the overlay."/>
+                                </StackPanel>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
+                    </TabControl>
+                </DockPanel>
             </TabItem>
 
             <TabItem Header="Debug" DataContext="{Binding DebugViews}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="12,10">
-                        <TextBlock Text="Show" Foreground="{StaticResource Accent}" Margin="0,0,0,6"
-                                   ToolTip="Drawn over the game. Needs the game in borderless or windowed mode."/>
-                        <ItemsControl ItemsSource="{Binding Views}" Margin="0,0,0,8">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding IsOn}" ToolTip="{Binding Tip}" Margin="0,0,0,4" HorizontalAlignment="Left"/></DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <CheckBox Content="Active hitboxes only" IsChecked="{Binding ActiveOnly}" Margin="0,0,0,8" HorizontalAlignment="Left"
-                                  ToolTip="Shows a hitbox only while it can hit. Turn it off to also see idle weapons in grey."/>
-                        <CheckBox Content="Draw in the game" IsChecked="{Binding InGame}" Margin="0,-4,0,8" HorizontalAlignment="Left"
-                                  ToolTip="The game draws the shapes in its world: walls, characters and menus can cover them. Turn it off to draw them over the game instead."/>
-                        <CheckBox Content="Show through walls" IsChecked="{Binding ThroughWalls}" IsEnabled="{Binding InGame}" Margin="0,-4,0,8" HorizontalAlignment="Left"
-                                  ToolTip="Draws the shapes in front of walls and characters, still behind the menus."/>
-                        <Grid Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="100"/><ColumnDefinition Width="*" MaxWidth="260"/><ColumnDefinition Width="50"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="Line thickness" VerticalAlignment="Center"/>
-                            <Slider Grid.Column="1" Minimum="1" Maximum="6" Value="{Binding Thickness}" SmallChange="1" LargeChange="1" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="2" Text="{Binding Thickness}" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
-                        </Grid>
+                    <Grid Margin="12,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Show" Style="{StaticResource Heading}"
+                                       ToolTip="Drawn over the game. Needs the game in borderless or windowed mode."/>
+                            <ItemsControl ItemsSource="{Binding Views}" Margin="0,0,0,8">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding IsOn}" ToolTip="{Binding Tip}" Margin="0,0,0,4" HorizontalAlignment="Left"/></DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="Hide" Style="{StaticResource Heading}"/>
+                            <ItemsControl ItemsSource="{Binding Hides}" Margin="0,0,0,12">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding IsOn}" ToolTip="{Binding Tip}" Margin="0,0,0,4" HorizontalAlignment="Left"/></DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
 
-                        <Grid Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="100"/><ColumnDefinition Width="*" MaxWidth="260"/><ColumnDefinition Width="50"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="Lag correction" VerticalAlignment="Center"
-                                       ToolTip="Only without Draw in the game. Raise it if the shapes trail behind when the camera turns, lower it if they run ahead."/>
-                            <Slider Grid.Column="1" Minimum="0" Maximum="60" Value="{Binding LagCorrection}" SmallChange="5" LargeChange="5" IsSnapToTickEnabled="True" TickFrequency="5" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="2" Text="{Binding LagCorrection, StringFormat={}{0} ms}" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
-                        </Grid>
-
-                        <TextBlock Text="Hide" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
-                        <ItemsControl ItemsSource="{Binding Hides}" Margin="0,0,0,12">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding IsOn}" ToolTip="{Binding Tip}" Margin="0,0,0,4" HorizontalAlignment="Left"/></DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <TextBlock Text="Colors" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
-                        <ItemsControl ItemsSource="{Binding Legend}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,14,4">
-                                        <Rectangle Width="16" Height="4" Fill="{Binding Color}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                        <TextBlock Text="{Binding Text}" Foreground="{StaticResource Muted}"/>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Options" Style="{StaticResource Heading}"/>
+                            <CheckBox Content="Active hitboxes only" IsChecked="{Binding ActiveOnly}" Margin="0,0,0,4" HorizontalAlignment="Left"
+                                      ToolTip="Shows a hitbox only while it can hit. Turn it off to also see idle weapons in grey."/>
+                            <CheckBox Content="Draw in the game" IsChecked="{Binding InGame}" Margin="0,0,0,4" HorizontalAlignment="Left"
+                                      ToolTip="The game draws the shapes in its world: walls, characters and menus can cover them. Turn it off to draw them over the game instead."/>
+                            <CheckBox Content="Show through walls" IsChecked="{Binding ThroughWalls}" IsEnabled="{Binding InGame}" Margin="0,0,0,4" HorizontalAlignment="Left"
+                                      ToolTip="Draws the shapes in front of walls and characters, still behind the menus."/>
+                            <Grid Margin="0,4,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="90"/><ColumnDefinition Width="*" MaxWidth="260"/><ColumnDefinition Width="40"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Line thickness" VerticalAlignment="Center"/>
+                                <Slider Grid.Column="1" Minimum="1" Maximum="6" Value="{Binding Thickness}" SmallChange="1" LargeChange="1" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Thickness}" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                            </Grid>
+                            <Grid Margin="0,4,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="90"/><ColumnDefinition Width="*" MaxWidth="260"/><ColumnDefinition Width="40"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Lag correction" VerticalAlignment="Center"
+                                           ToolTip="Only without Draw in the game. Raise it if the shapes trail behind when the camera turns, lower it if they run ahead."/>
+                                <Slider Grid.Column="1" Minimum="0" Maximum="60" Value="{Binding LagCorrection}" SmallChange="5" LargeChange="5" IsSnapToTickEnabled="True" TickFrequency="5" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{Binding LagCorrection, StringFormat={}{0} ms}" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                            </Grid>
+                            <TextBlock Text="Colors" Style="{StaticResource Heading}" Margin="0,8,0,6"/>
+                            <ItemsControl ItemsSource="{Binding Legend}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,1">
+                                            <Rectangle Width="16" Height="4" Fill="{Binding Color}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <TextBlock Text="{Binding Text}" Foreground="{StaticResource Muted}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Grid>
                 </ScrollViewer>
             </TabItem>
 
             <TabItem Header="Hotkeys">
                 <DockPanel Margin="12,10">
-                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                        <CheckBox Content="Hotkeys enabled" IsChecked="{Binding HotkeysEnabled}"/>
-                        <CheckBox Content="Only while the game window is focused" IsChecked="{Binding HotkeysOnlyWhenGameFocused}"/>
-                        <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                   Text="Click Set, then press a key (Ctrl/Alt/Shift allowed). Esc cancels, Backspace clears. Keys still reach the game, so pick keys the game doesn't use."/>
-                    </StackPanel>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding HotkeyActions}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Margin="0,3">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/><ColumnDefinition Width="130"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Text="{Binding Conflict}" Foreground="#E07A7A" FontSize="11" TextWrapping="Wrap" Visibility="{Binding HasConflict, Converter={StaticResource BoolToVis}}"/>
-                                        </StackPanel>
-                                        <TextBlock Grid.Column="1" Text="{Binding BindingText}" VerticalAlignment="Center" Foreground="{StaticResource Accent}" TextTrimming="CharacterEllipsis"/>
-                                        <Button Grid.Column="2" Content="Set" Focusable="False"
-                                                Command="{Binding DataContext.RecordHotkeyCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
-                                        <Button Grid.Column="3" Content="Clear" Margin="0" Focusable="False"
-                                                Command="{Binding DataContext.ClearHotkeyCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <ContentControl DockPanel.Dock="Right" Style="{StaticResource Info}" Content="How it works"
+                                        Tag="Click a hotkey's box, then press a key (Ctrl/Alt/Shift allowed). Esc cancels, Backspace clears. Keys still reach the game, so pick keys the game doesn't use."/>
+                        <WrapPanel>
+                            <CheckBox Content="Hotkeys enabled" IsChecked="{Binding HotkeysEnabled}" Margin="0,0,14,0"/>
+                            <CheckBox Content="Only in the game" IsChecked="{Binding HotkeysOnlyWhenGameFocused}" Margin="0"
+                                      ToolTip="Hotkeys only work while the game window is focused."/>
+                        </WrapPanel>
+                    </DockPanel>
+                    <TabControl ItemsSource="{Binding HotkeyGroups}" SelectedIndex="0">
+                        <TabControl.ItemTemplate>
+                            <DataTemplate><ContentPresenter Content="{Binding Name}"/></DataTemplate>
+                        </TabControl.ItemTemplate>
+                        <TabControl.ContentTemplate>
+                            <DataTemplate>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <UniformGrid Columns="2" Margin="0,8,0,0" VerticalAlignment="Top">
+                                        <ItemsControl ItemsSource="{Binding Left}" ItemTemplate="{StaticResource HotkeyRow}" Focusable="False" Margin="0,0,8,0"/>
+                                        <ItemsControl ItemsSource="{Binding Right}" ItemTemplate="{StaticResource HotkeyRow}" Focusable="False" Margin="8,0,0,0"/>
+                                    </UniformGrid>
+                                </ScrollViewer>
+                            </DataTemplate>
+                        </TabControl.ContentTemplate>
+                    </TabControl>
                 </DockPanel>
             </TabItem>
 
             <TabItem Header="Settings">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="12,10">
-                        <TextBlock Text="Updates" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
+                        <TextBlock Text="Updates" Style="{StaticResource Heading}"/>
                         <CheckBox Content="Check for updates at startup" IsChecked="{Binding CheckUpdatesAtStartup}" Margin="0,0,0,4"/>
                         <CheckBox Content="Get test builds" IsChecked="{Binding TestBuilds}" Margin="0,0,0,4" ToolTip="The newest build from every change."/>
-                        <TextBlock Text="{Binding UpdateStatus}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-
-                        <TextBlock Text="Troubleshooting" Foreground="{StaticResource Accent}" Margin="0,6,0,6"/>
-                        <WrapPanel Margin="0,0,0,10">
-                            <Button Content="Test game functions" Command="{Binding DiagnoseCommand}"
-                                    ToolTip="Checks the tool's link to the game's own functions. The result appears at the bottom of the window (select it and Ctrl+C)."/>
-                            <Button Content="Record actions" Command="{Binding RecordActionsCommand}" Margin="6,0,0,0"
-                                    ToolTip="For 20 seconds, notes every action your character starts, then writes ToolsOfP-actions.txt next to the tool."/>
-                            <Button Content="Dump combo table" Command="{Binding DumpComboCommand}" Margin="6,0,0,0"
-                                    ToolTip="Writes ToolsOfP-combo.txt next to the tool: what the game checks before starting each action."/>
-                        </WrapPanel>
-                        <TextBlock Text="GitHub token (only while the repository is private)" Foreground="{StaticResource Accent}" Margin="0,6,0,6"/>
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="Save" Command="{Binding SaveTokenCommand}" Margin="6,0,0,0"/>
-                            <TextBox Text="{Binding TokenBox, UpdateSourceTrigger=PropertyChanged}" Background="{StaticResource Panel}" Foreground="{StaticResource Fg}"
-                                     BorderBrush="{StaticResource Line}" CaretBrush="{StaticResource Fg}" Padding="4,2" VerticalContentAlignment="Center"/>
-                        </DockPanel>
-                        <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                   Text="A fine-grained token with read access to Contents on this repository. Stored encrypted for your Windows account. Save an empty box to remove it."/>
+                        <TextBlock Text="{Binding UpdateStatus}" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

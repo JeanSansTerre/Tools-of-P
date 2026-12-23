@@ -99,17 +99,6 @@ public sealed unsafe class ProcessMemory : IDisposable
     public bool TryWrite<T>(ulong address, T value) where T : unmanaged =>
         Write(address, new ReadOnlySpan<byte>(&value, sizeof(T)));
 
-    /// <summary>Follows a pointer chain: [[[start]+o1]+o2]... Returns 0 if any link is null or unreadable.</summary>
-    public ulong ResolvePointerChain(ulong start, params int[] offsets)
-    {
-        if (!TryRead(start, out ulong ptr) || ptr == 0) return 0;
-        foreach (var off in offsets)
-        {
-            if (!TryRead(ptr + (ulong)(long)off, out ptr) || ptr == 0) return 0;
-        }
-        return ptr;
-    }
-
     /// <summary>Lists committed, readable (non-guard) regions between two addresses.</summary>
     public List<MemoryRegion> EnumerateRegions(ulong from = 0x10000, ulong to = 0x7FFF_FFFF_FFFF)
     {

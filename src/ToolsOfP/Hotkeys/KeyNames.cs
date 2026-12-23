@@ -24,7 +24,7 @@ public static class KeyNames
         if (alt) parts.Add("Alt");
         if (shift) parts.Add("Shift");
         parts.Add(name);
-        return string.Join(" + ", parts);
+        return string.Join("+", parts);
     }
 
     public static string Describe(HotkeyBinding? b) => b is null || b.Key == 0 ? "(none)" : Describe(b.Key, b.Ctrl, b.Alt, b.Shift);

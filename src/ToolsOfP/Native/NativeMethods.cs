@@ -1,4 +1,3 @@
-using System;
 using System.Runtime.InteropServices;
 
 namespace ToolsOfP.Native;
@@ -165,21 +164,4 @@ internal static class XInput
         return best;
     }
 
-    /// <summary>Buttons held on all connected Xbox-type controllers, OR-ed together.</summary>
-    public static ushort HeldButtons()
-    {
-        if (_broken) return 0;
-        ushort all = 0;
-        for (uint i = 0; i < 4; i++)
-        {
-            try
-            {
-                var r = _use910 ? GetState910(i, out var s) : GetState14(i, out s);
-                if (r == 0) all |= s.Buttons;
-            }
-            catch (DllNotFoundException) when (!_use910) { _use910 = true; i--; }
-            catch { _broken = true; return 0; }
-        }
-        return all;
-    }
 }

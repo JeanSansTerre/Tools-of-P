@@ -29,8 +29,19 @@ public sealed class HotkeyActionViewModel(string id, string name, Action run) : 
         set { if (Set(ref _isRecording, value)) OnPropertyChanged(nameof(BindingText)); }
     }
 
-    public string BindingText => IsRecording ? "Press a key... (Esc cancels)" : KeyNames.Describe(Binding);
+    public string BindingText => IsRecording ? "Press a key..." : KeyNames.Describe(Binding);
 
     public bool Matches(KeyChord c) =>
         Binding is { Key: > 0 } b && b.Key == c.Key && b.Ctrl == c.Ctrl && b.Alt == c.Alt && b.Shift == c.Shift;
+}
+
+/// <summary>A sub-tab of the Hotkeys tab: the hotkeys of one tab of the app, in one column or two so nothing scrolls.</summary>
+public sealed class HotkeyGroup(string name, IReadOnlyList<HotkeyActionViewModel> actions)
+{
+    private const int OneColumn = 10;
+
+    public string Name { get; } = name;
+    public IReadOnlyList<HotkeyActionViewModel> Actions { get; } = actions;
+    public IEnumerable<HotkeyActionViewModel> Left => Actions.Take(Actions.Count > OneColumn ? Actions.Count / 2 : Actions.Count);
+    public IEnumerable<HotkeyActionViewModel> Right => Actions.Skip(Actions.Count > OneColumn ? Actions.Count / 2 : Actions.Count);
 }

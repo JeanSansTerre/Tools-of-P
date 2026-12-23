@@ -1,5 +1,4 @@
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.ComponentModel;
 using System.Windows;
@@ -86,32 +85,6 @@ public partial class MainWindow : Window
         if (_vm.WarpCommand.CanExecute(group)) _vm.WarpCommand.Execute(group);
     }
 
-    private static int CountStep => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
-    private int SpeedStep => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
-    private void NoClipSpeedUp(object sender, RoutedEventArgs e) => _vm.NoClipSpeed += SpeedStep;
-    private void NoClipSpeedDown(object sender, RoutedEventArgs e) => _vm.NoClipSpeed -= SpeedStep;
-    private void NoClipSpeed_MouseWheel(object sender, MouseWheelEventArgs e) { _vm.NoClipSpeed += e.Delta > 0 ? SpeedStep : -SpeedStep; e.Handled = true; }
-
-    private void FreecamSpeedUp(object sender, RoutedEventArgs e) => _vm.FreecamSpeed += SpeedStep;
-    private void FreecamSpeedDown(object sender, RoutedEventArgs e) => _vm.FreecamSpeed -= SpeedStep;
-    private void FreecamSpeed_MouseWheel(object sender, MouseWheelEventArgs e) { _vm.FreecamSpeed += e.Delta > 0 ? SpeedStep : -SpeedStep; e.Handled = true; }
-
-    private int GameSpeedStep => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 50 : 10;
-    private void GameSpeedUp(object sender, RoutedEventArgs e) => _vm.GameSpeed += GameSpeedStep;
-    private void GameSpeedDown(object sender, RoutedEventArgs e) => _vm.GameSpeed -= GameSpeedStep;
-    private void GameSpeed_MouseWheel(object sender, MouseWheelEventArgs e) { _vm.GameSpeed += e.Delta > 0 ? GameSpeedStep : -GameSpeedStep; e.Handled = true; }
-    private void CharacterSpeedUp(object sender, RoutedEventArgs e) => _vm.CharacterSpeed += GameSpeedStep;
-    private void CharacterSpeedDown(object sender, RoutedEventArgs e) => _vm.CharacterSpeed -= GameSpeedStep;
-    private void CharacterSpeed_MouseWheel(object sender, MouseWheelEventArgs e) { _vm.CharacterSpeed += e.Delta > 0 ? GameSpeedStep : -GameSpeedStep; e.Handled = true; }
-
-    private void ItemCountUp(object sender, RoutedEventArgs e) => _vm.ItemList.Count += CountStep;
-    private void ItemCountDown(object sender, RoutedEventArgs e) => _vm.ItemList.Count -= CountStep;
-    private void ItemCount_MouseWheel(object sender, MouseWheelEventArgs e)
-    {
-        _vm.ItemList.Count += Math.Sign(e.Delta) * CountStep;
-        e.Handled = true;
-    }
-
     private void ClearItemSearch(object sender, RoutedEventArgs e) => _vm.ItemList.Filter = "";
     private void ItemSearch_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Escape) _vm.ItemList.Filter = ""; }
 
@@ -156,7 +129,6 @@ public partial class MainWindow : Window
     // ---------- Boss overlay (Bosses tab) ----------
 
     private BossOverlayWindow? _overlay;
-
     private DebugOverlayWindow? _debugOverlay;
 
     private void SyncDebugOverlay()

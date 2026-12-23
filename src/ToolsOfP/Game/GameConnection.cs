@@ -9,7 +9,7 @@ public sealed record BossSnapshot(ulong Address, string Name, int Hp, int HpMax)
 
 public sealed record GameSnapshot(
     bool Attached, string Status, string Detail,
-    bool InGame, int Hp, int HpMax, int Stamina, int StaminaMax, int Ergo, int HpCheatValue, bool HpCheatFlag,
+    bool InGame, int Hp, int HpMax, int Stamina, int StaminaMax, int Ergo,
     IReadOnlyList<BossSnapshot> Bosses)
 {
     public int Level { get; init; }
@@ -44,7 +44,7 @@ public sealed partial class GameConnection : IDisposable
     private DateTime _nextPlayerSearch, _nextBossSearch, _nextSnapshot;
     private string _status = "Looking for Lies of P...", _detail = "";
 
-    public volatile GameSnapshot Snapshot = new(false, "Looking for Lies of P...", "", false, 0, 0, 0, 0, 0, 0, false, Array.Empty<BossSnapshot>());
+    public volatile GameSnapshot Snapshot = new(false, "Looking for Lies of P...", "", false, 0, 0, 0, 0, 0, Array.Empty<BossSnapshot>());
 
     // Cheats (set from the UI, applied by the worker every few ms)
     public volatile bool BossesCantDie;     // boss HP goes down but stops at 1
@@ -299,7 +299,7 @@ public sealed partial class GameConnection : IDisposable
             Freeze(_player, Stat.Stamina, Stat.StaminaMax, InfiniteStamina && settled);
             if (InfiniteFable && settled && !_frozen.ContainsKey((_player, Stat.Fable))) FillFable();
             var fableFull = FableFull();
-            Freeze(_player, Stat.Fable, Stat.FableMax, InfiniteFable && settled, highWater: fableFull <= 0, maxOverride: fableFull);
+            Freeze(_player, Stat.Fable, Stat.FableMax, InfiniteFable && settled, highWater: fableFull <= 0);
             Freeze(_player, Stat.Legion, Stat.LegionMax, InfiniteLegion && settled);
             Freeze(_player, Stat.Poise, Stat.PoiseMax, InfinitePoise && settled);
             HoldResists(settled);
@@ -320,7 +320,6 @@ public sealed partial class GameConnection : IDisposable
         HoldDurability(InfiniteDurability && _player != 0, now);
         Detour(InfiniteItems, "Infinite Items", ItemsDetour);
 
-        RecordStep(now);
 
         if (_redrawHpAt != default && now >= _redrawHpAt)
         {
@@ -340,12 +339,11 @@ public sealed partial class GameConnection : IDisposable
         var ue = _ue;
         if (ue is null || _player == 0)
         {
-            Snapshot = new GameSnapshot(ue is not null, _status, _detail, false, 0, 0, 0, 0, 0, 0, false, Array.Empty<BossSnapshot>());
+            Snapshot = new GameSnapshot(ue is not null, _status, _detail, false, 0, 0, 0, 0, 0, Array.Empty<BossSnapshot>());
             if (BossInfos.Count > 0) BossInfos = Array.Empty<BossInfo>();
             return;
         }
         PublishBossInfo();
-        var he = StatEntry(_player, Stat.Hp);
         var bosses = _bosses
             .Select(b => new BossSnapshot(b, BossName(b), StatValue(b, Stat.Hp), StatValue(b, Stat.HpMax)))
             .Where(b => b.HpMax > 0)
@@ -354,8 +352,6 @@ public sealed partial class GameConnection : IDisposable
             StatValue(_player, Stat.Hp), StatValue(_player, Stat.HpMax),
             StatValue(_player, Stat.Stamina), StatValue(_player, Stat.StaminaMax),
             ue.R<int>(ErgoAddress()),
-            he != 0 ? ue.R<int>(he + Offsets.StatData_ValueForCheat) : 0,
-            he != 0 && ue.R<byte>(he + Offsets.StatData_AppliedCheat) != 0,
             bosses)
         {
             Level = _ue!.R<int>(SaveAddress() + Offsets.SaveGame_Level),
@@ -531,7 +527,7 @@ public sealed partial class GameConnection : IDisposable
     /// <param name="highWater">Hold the highest value the game itself reached instead of the max stat. For Fable:
     /// writing E_FRENZY_POINT_MAX made the Fable display disappear (JeanSansTerre, 1.0.16), so the max stat isn't a value
     /// the HUD can show.</param>
-    private void Freeze(ulong character, Stat stat, Stat maxStat, bool on, bool highWater = false, int maxOverride = 0)
+    private void Freeze(ulong character, Stat stat, Stat maxStat, bool on, bool highWater = false)
     {
         var key = (character, stat);
         var had = _frozen.TryGetValue(key, out var held);
@@ -561,21 +557,18 @@ public sealed partial class GameConnection : IDisposable
     }
 
     // Status ailment immunity: every ailment resistance held at a huge value with the per-stat cheat flag, so
-    // build-up never fills the gauge. Writes ToolsOfP-ailments.txt the first time (values before, to check the scale).
+    // build-up never fills the gauge.
     public static readonly Stat[] ResistStats =
         { Stat.FireResist, Stat.ElectricResist, Stat.AcidResist, Stat.CurseResist, Stat.ContaminationResist, Stat.BreakResist, Stat.ImpactResist, Stat.FrozenResist };
     private const int ResistHeld = 99_999;
     private readonly bool[] _resistHeld = new bool[ResistStats.Length];
-    private bool _resistLogged;
 
     private void HoldResists(bool settled)
     {
         var ue = _ue!;
-        var any = false;
         for (var i = 0; i < ResistStats.Length; i++)
         {
             var on = AilmentImmune[i] && settled;
-            any |= on;
             if (!on && !_resistHeld[i]) continue;
             var e = StatEntry(_player, ResistStats[i]);
             if (e == 0) continue;
@@ -591,29 +584,17 @@ public sealed partial class GameConnection : IDisposable
             }
             _resistHeld[i] = on;
         }
-        if (any && !_resistLogged)
-        {
-            _resistLogged = true;
-            var log = new System.Text.StringBuilder();
-            foreach (var stat in ResistStats)
-            {
-                var e = StatEntry(_player, stat);
-                log.AppendLine($"{stat} ({(int)stat}): {(e == 0 ? "not found" : $"value {ue.R<int>(e + Offsets.StatData_Value)}, cheat {ue.R<byte>(e + Offsets.StatData_AppliedCheat)}")}");
-            }
-            try { File.WriteAllText(ToolsOfP.Diag.File("ToolsOfP-ailments.txt"), log.ToString()); } catch { }
-        }
     }
 
     // Ailments whose resistance doesn't stop them (Corruption and Disruption, JeanSansTerre 1.0.120): takes the applied
     // ailment off right away (ULAbnormalComponent at Character+0x8C8: GetAppliedAbnormals, TakeOff(name, true)).
-    // Names are matched by element; every name seen goes to ToolsOfP-ailments-seen.txt to check the matching.
+    // Names are matched by element.
     private static readonly string[][] AilmentKeys =
     {
         new[] { "Fire", "Overheat", "Burn" }, new[] { "Electric", "Shock" }, new[] { "Acid", "Decay" },
         new[] { "Curse", "Corruption" }, new[] { "Contamination", "Contami", "Disruption" }, new[] { "Break" }, new[] { "Impact", "Stun" }, new[] { "Frozen", "Freeze", "Frost", "Cold" },
     };
     private DateTime _nextCleanse;
-    private readonly HashSet<string> _abnormalsSeen = new();
     private ulong _appliedFn, _takeOffFn, _takeOffIdFn;
     private GameThread.Param? _appliedRet;
 
@@ -636,7 +617,6 @@ public sealed partial class GameConnection : IDisposable
         if (r is null || _appliedRet.Size < 0x10) return;
         var arr = BitConverter.ToUInt64(r, _appliedRet.Offset);
         var count = BitConverter.ToInt32(r, _appliedRet.Offset + 8);
-        var newSeen = false;
         for (var i = 0; arr != 0 && i < Math.Min(count, 64); i++)
         {
             // TArray<FLDurableAbnormalBPPtr>: pointers to FLDurableAbnormal (AbnormalName +0x10, UniqueId +0x80).
@@ -648,7 +628,6 @@ public sealed partial class GameConnection : IDisposable
             var name = NameOf(code);
             if (name.StartsWith("<bad")) continue;
             if (name.Length == 0 || name == "None") continue;
-            newSeen |= _abnormalsSeen.Add(name);
             if (name.StartsWith("Buff", StringComparison.OrdinalIgnoreCase) || name.Contains("Weapon", StringComparison.OrdinalIgnoreCase)) continue;
             for (var k = 0; k < AilmentKeys.Length && k < AilmentImmune.Length; k++)
             {
@@ -659,8 +638,6 @@ public sealed partial class GameConnection : IDisposable
                 break;
             }
         }
-        if (newSeen)
-            try { File.WriteAllLines(ToolsOfP.Diag.File("ToolsOfP-ailments-seen.txt"), _abnormalsSeen.Order()); } catch { }
     }
 
     // No Clip: AActor::SetActorEnableCollision(false) and UCharacterMovementComponent::SetMovementMode(MOVE_Flying),
@@ -973,13 +950,13 @@ public sealed partial class GameConnection : IDisposable
             {
                 var block = new CommandBlock(_memory!);
                 if (block.Install(pc, ue.ModuleBase, (ulong)_memory!.Process.MainModule!.ModuleMemorySize)) _cmdBlock = block;
-                else Message?.Invoke(block.Info + " Cancelling dodges instead; please send ToolsOfP-noroll.txt.");
+                else Message?.Invoke(block.Info + " Cancelling dodges instead.");
                 sb.Append(block.Report);
             }
             else
             {
                 sb.AppendLine(pc == 0 ? "ProcessCommand not found" : "no dodge command names");
-                Message?.Invoke("No Roll: the game's dodge command wasn't found. Cancelling dodges instead; please send ToolsOfP-noroll.txt.");
+                Message?.Invoke("No Roll: the game's dodge command wasn't found. Cancelling dodges instead.");
             }
             try { File.WriteAllText(ToolsOfP.Diag.File("ToolsOfP-noroll.txt"), sb.ToString()); } catch { }
         }
@@ -1106,76 +1083,6 @@ public sealed partial class GameConnection : IDisposable
         if (ret is null) return false;
         var r = gt.Call(mgr, fn, (b, p) => state.CopyTo(b, p("State").Offset));
         return r is not null && r[ret.Offset] != 0;
-    }
-
-    /// <summary>Writes what the player's combo table (the blueprint that picks an action for each button press)
-    /// refers to: commands, action classes, action states. To find how to block the dodge before it starts.</summary>
-    public void DumpComboTable() => Enqueue(() =>
-    {
-        if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
-        var ue = _ue!;
-        var table = ue.P(ue.P(_player + Offsets.Character_ActMgrComponent) + 0xCD0); // ULActMgrComponent::CurrComboTable
-        if (table == 0) { Message?.Invoke("Combo table not found."); return; }
-        var fns = new List<ulong>();
-        for (var cls = ue.ClassOf(table); cls != 0 && fns.Count < 200; cls = ue.P(cls + 0x40))      // SuperStruct
-        {
-            if (!ue.ObjName(cls).EndsWith("_C")) break;                                             // blueprint classes only
-            for (var f = ue.P(cls + 0x48); f != 0 && fns.Count < 200; f = ue.P(f + 0x28))           // Children, UField::Next
-                if (ue.ObjName(ue.ClassOf(f)) == "Function") fns.Add(f);
-        }
-        var file = WriteScriptReport(fns, "ToolsOfP-combo.txt", 250, 0);
-        Message?.Invoke(file is null ? "Couldn't write the combo table report." : $"Wrote {file} ({ue.ObjName(ue.ClassOf(table))}, {fns.Count} functions) next to the tool.");
-    });
-
-    // ---------- Action recorder (to find the game's dodge action for No Roll) ----------
-
-    private DateTime _recordUntil;
-    private readonly List<string> _recorded = new();
-    private readonly HashSet<ulong> _recordSeen = new();
-
-    /// <summary>For 20 s, notes the class of every action the player starts, then writes ToolsOfP-actions.txt.</summary>
-    public void RecordActions() => Enqueue(() =>
-    {
-        if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
-        _recorded.Clear();
-        _recordSeen.Clear();
-        _recordUntil = DateTime.UtcNow.AddSeconds(20);
-        Message?.Invoke("Recording actions for 20 s: jog, sprint, dodge, backstep...");
-    });
-
-    private DateTime _recordStart;
-
-    private void RecordStep(DateTime now)
-    {
-        if (_recordUntil == default) return;
-        if (_recordStart == default) _recordStart = now;
-        var ue = _ue!;
-        if (_player != 0)
-        {
-            var mgr = ue.P(_player + Offsets.Character_ActMgrComponent);
-            var data = ue.P(mgr + 0x2C8);                 // ULActMgrComponent::ActiveActionArray
-            var count = ue.R<int>(mgr + 0x2C8 + 8);
-            var active = new HashSet<ulong>();
-            for (var i = 0; data != 0 && i < Math.Min(count, 32); i++)
-            {
-                var a = ue.P(data + (ulong)(i * 8));
-                if (a == 0) continue;
-                active.Add(a);
-                if (_recordSeen.Add(a))
-                    _recorded.Add($"{(now - _recordStart).TotalSeconds,6:0.00}s  {ue.ObjName(ue.ClassOf(a))}  ({ue.ObjName(a)})");
-            }
-            _recordSeen.IntersectWith(active); // an action object that ends and starts again is noted again
-        }
-        if (now < _recordUntil) return;
-        _recordUntil = default;
-        _recordStart = default;
-        try
-        {
-            var path = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "ToolsOfP-actions.txt");
-            File.WriteAllLines(path, _recorded);
-            Message?.Invoke($"Recorded {_recorded.Count} actions to ToolsOfP-actions.txt next to the tool.");
-        }
-        catch (Exception ex) { Message?.Invoke("Couldn't write ToolsOfP-actions.txt: " + ex.Message); }
     }
 
     /// <summary>Says on the status line whether the game now reports the states (FindActionState).</summary>
@@ -1357,27 +1264,6 @@ public sealed partial class GameConnection : IDisposable
         if (RedrawHpBar(_player)) { Message?.Invoke("HP refilled."); return; }
         var why = gt is null ? _gameThreadInfo : fn == 0 ? "RecoveryMaxStat not found" : gt.LastError;
         Message?.Invoke($"HP refilled (the HP bar updates on your next hit or heal). Game function failed: {why}");
-    });
-
-    /// <summary>Step-by-step check of the game-function hook, for bug reports.</summary>
-    public void DiagnoseGameFunctions() => Enqueue(() =>
-    {
-        var sb = new System.Text.StringBuilder();
-        var gt = Gt();
-        sb.Append("Hook: ").Append(_gameThreadInfo).Append(". ");
-        if (gt is null) { Message?.Invoke(sb.ToString()); return; }
-        var c0 = gt.FrameCounter; Thread.Sleep(300); var c1 = gt.FrameCounter;
-        sb.Append($"Frames in 0.3 s: {c1 - c0}. ");
-        var fn = gt.Function("LStatComponent", "RecoveryMaxStat");
-        sb.Append(fn == 0 ? "RecoveryMaxStat: not found. " : $"RecoveryMaxStat: found, ");
-        if (fn != 0)
-        {
-            var (size, ps) = gt.Parameters(fn);
-            sb.Append($"params size {size} [{string.Join(", ", ps.Select(p => $"{p.Name}@{p.Offset}:{p.Size}"))}]. ");
-        }
-        var comp = _player == 0 ? 0 : _ue!.P(_player + Offsets.Character_StatComponent);
-        sb.Append(comp == 0 ? "No stat component (load a save). " : $"Stat component: {_ue!.ObjName(comp)}. ");
-        Message?.Invoke(sb.ToString());
     });
 
     /// <summary>
@@ -2243,9 +2129,7 @@ public sealed partial class GameConnection : IDisposable
     /// <summary>Moves the player to a saved spot (AActor::K2_TeleportTo). Only within the level the player is in.</summary>
     // FLCharacterSaveData sits at PlayingGameData+0x60. On load the game spawns the player at MoveTargetTeleportObject
     // if set, else at LatestTransform (ELSpawnTransformType 1, 2).
-    private const ulong SaveLatestTransform = 0x60 + 0x290;      // FTransform: rotation quat +0, translation +0x10
     private const ulong SaveLatestLevel = 0x60 + 0x2F8;          // LatestPersistentLevelName
-    private const ulong SaveMoveTarget = 0x60 + 0x310;           // MoveTargetTeleportObject
 
     /// <summary>
     /// Warps to a saved spot with a load, spawning right there (JeanSansTerre: no stop at the Stargazer first). Loads the
@@ -2348,94 +2232,6 @@ public sealed partial class GameConnection : IDisposable
         Message?.Invoke(r is null ? "Warp failed: " + gt.LastError : $"Warped to {warp.Name}.");
     }
 
-    /// <summary>
-    /// Writes what a blueprint function's bytecode refers to (called functions, objects, names, strings), to see what
-    /// the game really does in it. Returns the file name, or null if it couldn't be written.
-    /// </summary>
-    private string? WriteScriptReport(ulong function, string fileName) => WriteScriptReport(new[] { function }, fileName, 25, 1);
-
-    private string? WriteScriptReport(IEnumerable<ulong> functions, string fileName, int maxFunctions, int maxDepth)
-    {
-        try
-        {
-            var ue = _ue!;
-            var objects = new HashSet<ulong>(ue.Objects());
-            var sb = new System.Text.StringBuilder();
-            var queue = new Queue<(ulong Fn, int Depth)>();
-            var seen = new HashSet<ulong>();
-            foreach (var f in functions) queue.Enqueue((f, 0));
-            while (queue.Count > 0 && seen.Count < maxFunctions)
-            {
-                var (fn, depth) = queue.Dequeue();
-                if (!seen.Add(fn)) continue;
-                var data = ue.P(fn + 0x60);                 // UStruct::Script (TArray<uint8>)
-                var len = ue.R<int>(fn + 0x68);
-                sb.AppendLine($"== {ue.ObjName(ue.Outer(fn))}.{ue.ObjName(fn)} ({len} bytes of script, flags {ue.R<uint>(fn + 0xB0):X8})");
-                if (data == 0 || len <= 0 || len > 200_000) continue;
-                var bytes = new byte[len];
-                if (!_memory!.Read(data, bytes)) continue;
-                for (var i = 0; i + 8 <= len; i++)
-                {
-                    var v = BitConverter.ToUInt64(bytes, i);
-                    if (objects.Contains(v))
-                    {
-                        var cls = ue.ObjName(ue.ClassOf(v));
-                        sb.AppendLine($"  +{i:X4} op {(i > 0 ? bytes[i - 1] : 0):X2} -> {cls} {ue.ObjName(ue.Outer(v))}.{ue.ObjName(v)}");
-                        if (cls == "Function" && depth < maxDepth) queue.Enqueue((v, depth + 1));
-                        i += 7;
-                        continue;
-                    }
-                    var op = bytes[i];
-                    if (op is 0x1B or 0x21 or 0x45) // EX_VirtualFunction, EX_NameConst, EX_LocalVirtualFunction
-                    {
-                        var n = ue.FNameAt(data + (ulong)i + 1);
-                        if (n.Length is > 1 and < 80 && n.All(c => c is >= ' ' and < (char)127))
-                            sb.AppendLine($"  +{i:X4} op {op:X2} name {n}");
-                    }
-                    else if (op == 0x1F) // EX_StringConst
-                    {
-                        var end = Array.IndexOf(bytes, (byte)0, i + 1);
-                        if (end > i + 4 && end - i < 200)
-                        {
-                            var str = System.Text.Encoding.ASCII.GetString(bytes, i + 1, end - i - 1);
-                            if (str.All(c => c is >= ' ' and < (char)127)) sb.AppendLine($"  +{i:X4} string \"{str}\"");
-                        }
-                    }
-                }
-            }
-            var path = ToolsOfP.Diag.File(fileName);
-            File.WriteAllText(path, sb.ToString());
-            return fileName;
-        }
-        catch { return null; }
-    }
-
-    /// <summary>Creates a widget of a loaded widget blueprint class (UWidgetBlueprintLibrary::Create), without showing it.</summary>
-    private ulong CreateWidget(GameThread gt, string className)
-    {
-        var ue = _ue!;
-        ulong cls = 0, lib = 0;
-        foreach (var o in ue.Objects())
-        {
-            var n = ue.ObjName(o);
-            if (cls == 0 && n == className && ue.ObjName(ue.ClassOf(o)) == "WidgetBlueprintGeneratedClass") cls = o;
-            else if (lib == 0 && n == "Default__WidgetBlueprintLibrary") lib = o;
-            if (cls != 0 && lib != 0) break;
-        }
-        var create = gt.Function("WidgetBlueprintLibrary", "Create");
-        var pc = ue.FindInstances("PlayerController").FirstOrDefault();
-        if (cls == 0 || lib == 0 || create == 0 || pc == 0) return 0;
-        var ret = gt.Parameters(create).Params.FirstOrDefault(p => p.Name == "ReturnValue");
-        if (ret is null) return 0;
-        var r = gt.Call(lib, create, (b, p) =>
-        {
-            BitConverter.TryWriteBytes(b.AsSpan(p("WorldContextObject").Offset), _player);
-            BitConverter.TryWriteBytes(b.AsSpan(p("WidgetType").Offset), cls);
-            BitConverter.TryWriteBytes(b.AsSpan(p("OwningPlayer").Offset), pc);
-        });
-        return r is null ? 0 : BitConverter.ToUInt64(r, ret.Offset);
-    }
-
     // ---------- Commands (queue with Enqueue) ----------
 
     public void AddErgo(int amount) => ChangeErgo(old => old + amount);
@@ -2507,8 +2303,8 @@ public sealed partial class GameConnection : IDisposable
         var level = ue.R<int>(save + Offsets.SaveGame_Level);
 
         // Write the stat straight into the character's list (and the save's), then let the level-up screen's
-        // confirm (ALStatRoomPCCharacter::UIConfirmCharacterStat) recompute everything from it: JeanSansTerre's
-        // ToolsOfP-stats.txt (1.0.56) showed the confirm recomputes HP max etc. from the list, while its "change"
+        // confirm (ALStatRoomPCCharacter::UIConfirmCharacterStat) recompute everything from it: a test log
+        // (1.0.56) showed the confirm recomputes HP max etc. from the list, while its "change"
         // step refuses outside the screen. Lowering works the same way.
         ue.W(e + Offsets.FirstStat_Character, oldCharacter + delta);
         ue.W(e + Offsets.FirstStat_Total, ue.R<int>(e + Offsets.FirstStat_Total) + delta);
@@ -2535,38 +2331,12 @@ public sealed partial class GameConnection : IDisposable
         SyncStatRoom(room);
         var ergoAt = ErgoAddress();
         var ergo = ergoAt == 0 ? 0 : ue.R<int>(ergoAt);
-        var log = new System.Text.StringBuilder();
-        StatLog(log, "before confirm", room);
         var ok = gt.Call(room, confirm) is not null;
-        StatLog(log, "after confirm", room);
         if (ergoAt != 0 && ue.R<int>(ergoAt) != ergo) { ue.W(ergoAt, ergo); RedrawErgo(ergo); }
-        try { File.WriteAllText(ToolsOfP.Diag.File("ToolsOfP-stats.txt"), log.ToString()); } catch { }
         return ok;
     }
 
     private bool _statRoomMissing;
-
-    /// <summary>For ToolsOfP-stats.txt: the player's stats, the preview character's copy and its pending raises.</summary>
-    private void StatLog(System.Text.StringBuilder sb, string when, ulong room)
-    {
-        var ue = _ue!;
-        string List(ulong at, int stride, int fields)
-        {
-            var data = ue.P(at); var n = ue.R<int>(at + 8);
-            var parts = new List<string>();
-            for (var i = 0; data != 0 && i < Math.Min(n, 16); i++)
-            {
-                var e = data + (ulong)(i * stride);
-                parts.Add(ue.R<byte>(e) + ":" + string.Join("/", Enumerable.Range(1, fields).Select(f => ue.R<int>(e + (ulong)(f * 4)))));
-            }
-            return $"[{n}] " + string.Join(" ", parts);
-        }
-        sb.AppendLine($"{when}: level {ue.R<int>(SaveAddress() + Offsets.SaveGame_Level)}, ergo {ue.R<int>(ErgoAddress())}");
-        sb.AppendLine("  player " + List(_player + Offsets.PC_FirstStatDataList, Offsets.FirstStat_Size, 5));
-        sb.AppendLine("  room   " + List(room + 0xEF8, Offsets.FirstStat_Size, 5));
-        sb.AppendLine("  raise  " + List(room + 0xF08, 8, 1));
-        sb.AppendLine("  HP max " + StatValue(_player, Stat.HpMax));
-    }
 
     /// <summary>Copies the player's stats into the preview character's SimulateFirstStatDataList (+0xEF8) and
     /// empties its pending raises (WillRaiseFirstStatCounts, +0xF08).</summary>
@@ -2588,27 +2358,6 @@ public sealed partial class GameConnection : IDisposable
             }
         }
         ue.W(room + 0xF08 + 8, 0);
-    }
-
-    private bool _levelUpDumped;
-
-    /// <summary>
-    /// Writes ToolsOfP-levelup.txt once: the bytecode of the game's level-up screen (UIW_CharacterUpgrade_C), to see
-    /// what its "Upgrade" button calls so the secondary stats (HP, stamina, attack...) follow a stat change. The
-    /// class only exists once the level-up screen has been opened in this game session.
-    /// </summary>
-    private void DumpLevelUpScript()
-    {
-        if (_levelUpDumped) return;
-        var ue = _ue!;
-        var cls = ue.Objects().FirstOrDefault(o => ue.ObjName(o) == "UIW_CharacterUpgrade_C" && ue.ObjName(ue.ClassOf(o)).EndsWith("GeneratedClass"));
-        if (cls == 0) { Message?.Invoke("To help fix the secondary stats: open the game's level-up screen once (at a Stargazer), close it, then change a stat again."); return; }
-        var fns = new List<ulong>();
-        for (var f = ue.P(cls + 0x48); f != 0 && fns.Count < 200; f = ue.P(f + 0x28))
-            if (ue.ObjName(ue.ClassOf(f)) == "Function") fns.Add(f);
-        var file = WriteScriptReport(fns, "ToolsOfP-levelup.txt", 300, 1);
-        _levelUpDumped = file is not null;
-        if (file is not null) Message?.Invoke($"Wrote {file} next to the tool. Please send it so the secondary stats can follow.");
     }
 
     /// <summary>Repairs (full durability) or breaks (0) the weapon in your hands, through ULWeaponItem's own functions.</summary>
@@ -2697,15 +2446,6 @@ public sealed partial class GameConnection : IDisposable
                 b[p("IsGrinding").Offset] = 1;
             });
     }
-
-    public void SetPlayerHpPercent(int percent) => Enqueue(() =>
-    {
-        var a = StatAddress(_player, Stat.Hp);
-        var max = StatValue(_player, Stat.HpMax);
-        if (a == 0 || max <= 0) { Message?.Invoke("Load a save first."); return; }
-        _ue!.W(a, Math.Max(1, max * percent / 100));
-        Message?.Invoke($"HP set to {percent}%.");
-    });
 
     public void SetBossHpPercent(int percent) => Enqueue(() =>
     {

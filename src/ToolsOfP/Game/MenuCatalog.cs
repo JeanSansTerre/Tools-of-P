@@ -19,7 +19,7 @@ public static class MenuCatalog
 
         new("Legion Arm", "Switch Legion Arm", "Stargazer / Woodpecker: Switch Legion Arm", "SlaveArmEquipment", ""),
         new("Legion Arm", "Modify Legion Arm", "Woodpecker: Modify Legion Arm", "SlaveArmReinforce", ""),
-        new("Legion Arm", "Craft Legion Arm", "Woodpecker: Craft Legion Arm (special shop legion_arms_shop)", "ExchangeShop", "legion_arms_shop"),
+        new("Legion Arm", "Craft Legion Arm", "Woodpecker: Craft Legion Arm", "ExchangeShop", "legion_arms_shop"),
 
         new("Stargazer", "Teleport", "Stargazer: Teleport to another Stargazer", "Teleport", ""),
         new("Stargazer", "Switch Grindstone", "Stargazer / Venigni: Switch Grindstone of Grinder", "GrinderTransition", ""),
@@ -30,24 +30,24 @@ public static class MenuCatalog
 
         // Shops (window row Shop + shop code). Tiers are not separate codes: goods unlock with the global variables
         // Shop_Krat / Shop_Venigni (0-3) and with the NG+ round.
-        new("Shops", "Polendina's Shop", "Polendina, Hotel Krat (ShopKeeper)", "Shop", "ShopKeeper", "Shop_Krat", 4),
-        new("Shops", "Pulcinella's Shop", "Pulcinella, Hotel Krat (Venignishop)", "Shop", "Venignishop", "Shop_Venigni", 4),
+        new("Shops", "Polendina's Shop", "Polendina, Hotel Krat", "Shop", "ShopKeeper", "Shop_Krat", 4),
+        new("Shops", "Pulcinella's Shop", "Pulcinella, Hotel Krat", "Shop", "Venignishop", "Shop_Venigni", 4),
         // Same merchant as Elysion Boulevard (q_merchant_nst), second stock. JeanSansTerre: a shop by the Cerasani Alley Stargazer
         // that's gone after the Green Monster of the Swamp; best match, unconfirmed.
-        new("Shops", "Cerasani Alley Merchant", "Wandering merchant by the Cerasani Alley Stargazer, gone later in the story (dummy_market)", "Shop", "dummy_market"),
-        new("Shops", "Elysion Boulevard Merchant", "Wandering merchant, Elysion Boulevard (CH02_ShopKeeper)", "Shop", "CH02_ShopKeeper"),
-        new("Shops", "Malum District Merchant", "Black market, Malum District (CH05_ShopKeeper)", "Shop", "CH05_ShopKeeper"),
-        new("Shops", "Test Subject 826's Shop", "Test Subject 826 (CH06_ShopKeeper)", "Shop", "CH06_ShopKeeper"),
-        new("Shops", "Lorenzini Arcade Merchant", "Merchant, Lorenzini Arcade (CH07_ShopKeeper)", "Shop", "CH07_ShopKeeper"),
-        new("Shops", "Abandoned Apartment Merchant", "Merchant, Abandoned Apartment (CH09_ShopKeeper)", "Shop", "CH09_ShopKeeper"),
-        new("Shops", "Black Cat's Shop", "Black Cat (Catshop, 1 item)", "Shop", "Catshop"),
+        new("Shops", "Cerasani Alley Merchant", "Wandering merchant by the Cerasani Alley Stargazer, gone later in the story", "Shop", "dummy_market"),
+        new("Shops", "Elysion Boulevard Merchant", "Wandering merchant, Elysion Boulevard", "Shop", "CH02_ShopKeeper"),
+        new("Shops", "Malum District Merchant", "Black market, Malum District", "Shop", "CH05_ShopKeeper"),
+        new("Shops", "Test Subject 826's Shop", "Test Subject 826", "Shop", "CH06_ShopKeeper"),
+        new("Shops", "Lorenzini Arcade Merchant", "Merchant, Lorenzini Arcade", "Shop", "CH07_ShopKeeper"),
+        new("Shops", "Abandoned Apartment Merchant", "Merchant, Abandoned Apartment", "Shop", "CH09_ShopKeeper"),
+        new("Shops", "Black Cat's Shop", "Black Cat (1 item)", "Shop", "Catshop"),
 
-        new("Special Shops", "Alidoro", "Alidoro: special weapons for Rare Ergo (epic_weapon_shop)", "ExchangeShop", "epic_weapon_shop"),
-        new("Special Shops", "Giangio", "Giangio: golden shop (Goldenshop)", "ExchangeShop", "Goldenshop"),
+        new("Special Shops", "Alidoro", "Alidoro: special weapons for Rare Ergo", "ExchangeShop", "epic_weapon_shop"),
+        new("Special Shops", "Giangio", "Giangio: golden shop", "ExchangeShop", "Goldenshop"),
 
-        new("DLC", "Carnival Garden Merchant", "DLC merchant, Carnival Garden (DLC_CH01_Zoo_Shop)", "Shop", "DLC_CH01_Zoo_Shop"),
-        new("DLC", "Archon Fleet Merchant", "DLC merchant, Archon Fleet (DLC_CH03_Sea_Shop)", "Shop", "DLC_CH03_Sea_Shop"),
-        new("DLC", "Eugénie's Station Shop", "Eugénie, DLC station (DLC_Stone_Shop)", "Shop", "DLC_Stone_Shop"),
-        new("DLC", "Klaus", "Collector Klaus: Trade Ancient Disks (LionShop)", "ExchangeShop", "LionShop", "DLC_Collector_Shop", 3),
+        new("DLC", "Carnival Garden Merchant", "DLC merchant, Carnival Garden", "Shop", "DLC_CH01_Zoo_Shop"),
+        new("DLC", "Archon Fleet Merchant", "DLC merchant, Archon Fleet", "Shop", "DLC_CH03_Sea_Shop"),
+        new("DLC", "Eugénie's Station Shop", "Eugénie, DLC station", "Shop", "DLC_Stone_Shop"),
+        new("DLC", "Klaus", "Collector Klaus: Trade Ancient Disks", "ExchangeShop", "LionShop", "DLC_Collector_Shop", 3),
     };
 }

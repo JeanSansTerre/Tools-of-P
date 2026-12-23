@@ -20,8 +20,6 @@
         <SolidColorBrush x:Key="BloodPressed" Color="#142A33"/>
         <SolidColorBrush x:Key="Selected" Color="#2B5363"/>
         <SolidColorBrush x:Key="HpBar" Color="#8E2A2A"/>
-        <SolidColorBrush x:Key="Danger" Color="#4A2226"/>
-        <SolidColorBrush x:Key="DangerHover" Color="#5E2A2F"/>
         <SolidColorBrush x:Key="Disabled" Color="#15262A"/>
         <SolidColorBrush x:Key="DisabledFg" Color="#6F8285"/>
         <FontFamily x:Key="TitleFont">pack://application:,,,/Fonts/#Cormorant Garamond SemiBold</FontFamily>
@@ -344,6 +342,30 @@
             <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
             <Setter Property="CaretBrush" Value="{StaticResource Fg}"/>
             <Setter Property="SelectionBrush" Value="{StaticResource Teal}"/>
+        </Style>
+        <!-- Boxes for numbers and one-line text -->
+        <Style x:Key="NumberText" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Background" Value="{StaticResource Panel}"/>
+            <Setter Property="Padding" Value="4,2"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <!-- Heading of a group of controls -->
+        <Style x:Key="Heading" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+        <Style x:Key="MutedText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <!-- Text that takes no room while it's empty -->
+        <Style x:Key="StatusLine" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource Fg}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Style.Triggers>
+                <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+            </Style.Triggers>
         </Style>
         <!-- Thin dark scroll bars -->
         <Style x:Key="ScrollThumb" TargetType="Thumb">

@@ -4,8 +4,11 @@ using ToolsOfP.Game;
 namespace ToolsOfP.ViewModels;
 
 /// <summary>One Warps sub-tab (Main, DLC...): chapters on the left, the warps of the selected chapter on the right.</summary>
-public sealed class WarpGroup : ViewModelBase
+public sealed class WarpGroup(string help) : ViewModelBase
 {
+    /// <summary>What the info icon under the lists says.</summary>
+    public string Help { get; } = help;
+
     private IReadOnlyList<GameConnection.Warp> _all = Array.Empty<GameConnection.Warp>();
     private IReadOnlyList<string> _chapters = Array.Empty<string>();
     private string? _chapter;

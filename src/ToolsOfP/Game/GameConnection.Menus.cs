@@ -14,7 +14,7 @@ public sealed record MenuEntry(string Group, string Name, string Detail, string 
 }
 
 /// <summary>
-/// Menu tab (feasibility test). How the game opens its menus, from the CXX dump (Dec 13):
+/// Menus tab. How the game opens its menus, from the CXX dump (Dec 13):
 /// every window is a row of ULUISystem::WidgetTable (+0x168, a UDataTable of FLWidgetTableRow: soft class +0x8,
 /// depth +0x30). NPC dialogs (FDialogInfo::_execution_type: LINK_SHOP, LINK_SPECIAL_SHOP, LINK_CONTENT_UI...) and
 /// content commands (E_UI_OPEN_WINDOW) end in UISystem.OnRequestOpenWindow(row), which UIW_Main_C handles with its
@@ -22,23 +22,10 @@ public sealed record MenuEntry(string Group, string Name, string Detail, string 
 /// </summary>
 public sealed partial class GameConnection
 {
-    public IReadOnlyList<MenuEntry> Menus { get; private set; } = MenuCatalog.All;
-    public event Action? MenusChanged;
+    public IReadOnlyList<MenuEntry> Menus { get; } = MenuCatalog.All;
 
     private const ulong UiSystem_WidgetTable = 0x168, UiSystem_MainWidget = 0x1D8, ItemSystem_ActiveShop = 0x1D8;
     private const ulong DataTable_RowMap = 0x30;
-
-    private static readonly string[] DialogExecNames =
-    {
-        "LINK_DIALOG", "LINK_MENU", "LINK_CONTENT_UI", "EXIT", "LINK_QUEST_STARTER", "LINK_SHOP", "LINK_SELL",
-        "LINK_UPGRADE_CORE_LEVEL", "LINK_LEVEL_RESET", "LINK_SPECIAL_SHOP", "LINK_P_SYSTEM_RESET",
-        "LINK_SLAVEARM_REINFORCE_RESET", "HAIR_WLONG", "HAIR_LONG", "HAIR_BASIC", "HAIR_WBASIC",
-    };
-
-    private static readonly Dictionary<int, string> UiCommandNames = new()
-    {
-        [108] = "OPEN_POPUP", [116] = "UI_OPEN_WINDOW", [117] = "UI_OPEN_POPUP", [122] = "UI_OPEN_DLC_POPUP", [127] = "OPEN_POPUP_BEHINDSTORY",
-    };
 
     /// <summary>The array of a content-info DB: its first entry's code name (+0x28) must be a real name.</summary>
     private (ulong Data, int Count) InfoArray(ulong asset, int stride, params ulong[] offsets)
@@ -54,154 +41,6 @@ public sealed partial class GameConnection
             if (first.Length > 0 && !first.StartsWith("<bad") && last.Length > 0 && !last.StartsWith("<bad")) return (data, count);
         }
         return (0, 0);
-    }
-
-    private static string ShortClass(string path)
-    {
-        var dot = path.LastIndexOf('.');
-        return dot >= 0 ? path[(dot + 1)..] : path;
-    }
-
-    /// <summary>Reads the game's window table, shops, NPC dialog links and UI content commands; lists the menus.</summary>
-    public void ScanMenus() => Enqueue(() =>
-    {
-        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
-        var gt = Gt();
-        if (gt is null) { Message?.Invoke("Menus: " + _gameThreadInfo); return; }
-        var ue = _ue!;
-        var log = new StringBuilder();
-
-        // 1. Widget table rows.
-        var ui = ue.FindInstances("LUISystem").FirstOrDefault();
-        var table = ui == 0 ? 0 : ue.P(ui + UiSystem_WidgetTable);
-        var rows = table == 0 ? new List<(ulong Key, ulong Value)>() : ue.MapPairs(table + DataTable_RowMap);
-        log.AppendLine($"UISystem {ui:X}, widget table {table:X} ({(table == 0 ? "" : ue.ObjName(table))}), {rows.Count} rows");
-        var catalogRows = new HashSet<string>(MenuCatalog.All.Select(m => m.RowName), StringComparer.OrdinalIgnoreCase);
-        var catalogShops = new HashSet<string>(MenuCatalog.All.Select(m => m.ShopCode), StringComparer.OrdinalIgnoreCase);
-        var extra = new List<MenuEntry>();
-        foreach (var (key, row) in rows)
-        {
-            var rowName = NameOf(key);
-            var path = row == 0 ? "" : ue.FNameAt(row + 0x18);   // TSoftClassPtr -> FSoftObjectPath::AssetPathName
-            var cls = ShortClass(path);
-            log.AppendLine($"  row {rowName}\t{cls}\tdepth {(row == 0 ? 0 : ue.R<byte>(row + 0x30))}\t{path}");
-            if (!catalogRows.Contains(rowName)) extra.Add(new MenuEntry("Other windows", rowName, cls, rowName, ""));
-        }
-        extra.Sort((x, y) => string.Compare(x.Name, y.Name, StringComparison.OrdinalIgnoreCase));
-
-        // 2. Conditions (what closes a shop or a dialog option until story progress / key items).
-        var conditions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var asset in ue.FindInstances("ContentConditionInfoAsset"))
-        {
-            var (data, count) = InfoArray(asset, 0x68, 0xA0, 0xF0);
-            for (var i = 0; i < count; i++)
-            {
-                var e = data + (ulong)(i * 0x68);
-                var code = ue.FNameAt(e + 0x28);
-                conditions.TryAdd(code, $"type {ue.R<byte>(e + 0x30)} check {ue.R<byte>(e + 0x31)} '{ReadFString(ue.P(e + 0x38), ue.R<int>(e + 0x40))}' '{ReadFString(ue.P(e + 0x48), ue.R<int>(e + 0x50))}' '{ReadFString(ue.P(e + 0x58), ue.R<int>(e + 0x60))}'");
-            }
-        }
-        log.AppendLine($"\n{conditions.Count} conditions");
-        var usedConditions = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        // 3. NPC dialog options that open menus.
-        var textFn = gt.Function("DialogInfoPtrFuncLibrary", "GetTextLocalize");
-        var textLib = ue.FindInstancesIncludingDefaults("DialogInfoPtrFuncLibrary").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
-        var textParams = textFn == 0 ? null : gt.Parameters(textFn).Params;
-        var textRet = textParams?.FirstOrDefault(p => p.Name == "ReturnValue");
-        var textPtr = textParams?.FirstOrDefault(p => p.Name != "ReturnValue");
-        var toString = gt.Function("KismetTextLibrary", "Conv_TextToString");
-        var kismetText = ue.FindInstancesIncludingDefaults("KismetTextLibrary").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
-        var toStringRet = toString == 0 ? null : gt.Parameters(toString).Params.FirstOrDefault(p => p.Name == "ReturnValue");
-        string Localized(ulong entry)
-        {
-            if (textFn == 0 || textLib == 0 || textRet is null || textPtr is null || textRet.Size != 0x18 || toString == 0 || kismetText == 0 || toStringRet is null) return "";
-            var r = gt.Call(textLib, textFn, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(textPtr.Offset), entry));
-            if (r is null) return "";
-            var tr = gt.Call(kismetText, toString, (b, p) => Array.Copy(r, textRet.Offset, b, p("InText").Offset, 0x18));
-            return tr is null ? "" : ReadFString(BitConverter.ToUInt64(tr, toStringRet.Offset), BitConverter.ToInt32(tr, toStringRet.Offset + 8));
-        }
-        var shopNpc = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var dialogAssets = ue.FindInstances("DialogQuestInfoAsset");
-        log.AppendLine($"\n{dialogAssets.Count} dialog assets; dialog options that open menus (npc / option / exec / targets / condition / text):");
-        foreach (var asset in dialogAssets)
-        {
-            var (data, count) = InfoArray(asset, 0x110, 0xA0, 0xF0);
-            for (var i = 0; i < count; i++)
-            {
-                var e = data + (ulong)(i * 0x110);
-                var exec = ue.R<byte>(e + 0x94);
-                if (exec is not (2 or 5 or 6 or 7 or 8 or 9 or 10 or 11)) continue;
-                var npc = ue.FNameAt(e + 0x50);
-                var code = ue.FNameAt(e + 0x48);
-                var cond = ue.FNameAt(e + 0x68);
-                var targets = new List<string>();
-                var tData = ue.P(e + 0x98);
-                var tCount = ue.R<int>(e + 0xA0);
-                for (var t = 0; tData != 0 && t < Math.Min(tCount, 16); t++) targets.Add(ue.FNameAt(tData + (ulong)(t * 8)));
-                if (exec is 5 or 9) foreach (var t in targets) shopNpc.TryAdd(t, npc);
-                if (cond.Length > 0 && cond != "None") usedConditions.Add(cond);
-                log.AppendLine($"  {npc}\t{code}\t{DialogExecNames[exec]}\t[{string.Join(", ", targets)}]\t{cond}\t{Localized(e)}");
-            }
-        }
-
-        // 4. Content commands that open UI (P-Organ, popups, DLC...).
-        log.AppendLine("\nUI content commands:");
-        foreach (var asset in ue.FindInstances("ContentCommandInfoAsset"))
-        {
-            var (data, count) = InfoArray(asset, 0xD8, 0xA0, 0xF0);
-            for (var i = 0; i < count; i++)
-            {
-                var e = data + (ulong)(i * 0xD8);
-                var type = ue.R<byte>(e + 0x30);
-                if (!UiCommandNames.TryGetValue(type, out var tn)) continue;
-                log.AppendLine($"  {ue.FNameAt(e + 0x28)}\t{tn}\t'{ReadFString(ue.P(e + 0x38), ue.R<int>(e + 0x40))}'\t'{ReadFString(ue.P(e + 0x48), ue.R<int>(e + 0x50))}'\t'{ReadFString(ue.P(e + 0x58), ue.R<int>(e + 0x60))}'");
-            }
-        }
-
-        // 5. Shops: every shop code, with how many goods and which conditions unlock them.
-        void Shops(string assetClass, int stride, ulong condOff, string group, string row)
-        {
-            var codes = new Dictionary<string, (ulong Code, int Goods, SortedSet<string> Conds)>(StringComparer.OrdinalIgnoreCase);
-            foreach (var asset in ue.FindInstances(assetClass))
-            {
-                var (data, count) = InfoArray(asset, stride, 0xF0, 0xA0);
-                for (var i = 0; i < count; i++)
-                {
-                    var e = data + (ulong)(i * stride);
-                    var shop = ue.R<ulong>(e + 0x30);
-                    var name = NameOf(shop);
-                    if (!codes.TryGetValue(name, out var s)) codes[name] = s = (shop, 0, new SortedSet<string>(StringComparer.OrdinalIgnoreCase));
-                    var cond = ue.FNameAt(e + condOff);
-                    if (cond.Length > 0 && cond != "None") { s.Conds.Add(cond); usedConditions.Add(cond); }
-                    codes[name] = (s.Code, s.Goods + 1, s.Conds);
-                }
-            }
-            log.AppendLine($"\n{group}: {codes.Count} shops (window row {row})");
-            foreach (var (name, s) in codes.OrderBy(c => c.Key, StringComparer.OrdinalIgnoreCase))
-            {
-                var npc = shopNpc.TryGetValue(name, out var who) ? who : "";
-                log.AppendLine($"  {name}\tnpc {npc}\t{s.Goods} goods\tconditions: {string.Join(", ", s.Conds)}");
-                if (!catalogShops.Contains(name)) extra.Add(new MenuEntry("Other shops", name, $"{npc} {s.Goods} goods", row, name));
-            }
-        }
-        Shops("ShopInfoAsset", 0x60, 0x54, "Shops", "Shop");
-        Shops("ShopSpecialInfoAsset", 0x90, 0x84, "Special Shops", "ExchangeShop");
-
-        log.AppendLine("\nConditions used by shops and menu options:");
-        foreach (var c in usedConditions) log.AppendLine($"  {c}\t{(conditions.TryGetValue(c, out var d) ? d : "?")}");
-
-        // Test builds also list every other window and shop, to try them.
-        if (Diag.Enabled) { Menus = MenuCatalog.All.Concat(extra).ToList(); MenusChanged?.Invoke(); }
-        var file = WriteLog("ToolsOfP-menus.txt", log.ToString());
-        Message?.Invoke($"{rows.Count} windows read." + (file is null ? "" : $" Wrote {file} next to the tool."));
-    });
-
-    private static string? WriteLog(string fileName, string text)
-    {
-        if (!Diag.Enabled) return null;
-        try { File.WriteAllText(Diag.File(fileName), text); return fileName; }
-        catch { return null; }
     }
 
     /// <summary>The widget that owns all windows: ULUISystem::MainWidget (weak pointer), else the newest UIW_Main_C.</summary>
@@ -310,13 +149,6 @@ public sealed partial class GameConnection
         var open = gt.Function("UIW_Main_C", "RequestOpenWindow");
         if (main == 0 || open == 0) { Message?.Invoke("Menus: the game's window manager wasn't found."); return; }
         var log = new StringBuilder($"{menu.Group} / {menu.Name} / {menu.RowName} {menu.ShopCode}: main widget {main:X}\n");
-        if (menu.RowName == "@CoreLevel")
-        {
-            var done = ActivatePOrganPhase(gt, log);
-            WriteMenuLog(log);
-            Message?.Invoke(done ? "Asked the game to activate the next P-Organ phase." : "Activate P-Organ Phase failed: " + gt.LastError);
-            return;
-        }
         if (activatePOrgan && menu.RowName is "Quartz" or "Quartz_Custom")
         {
             if (!ActivatePOrganPhase(gt, log, provideCost: true))
@@ -418,40 +250,6 @@ public sealed partial class GameConnection
         return (shop ? _menuShops : _menuRows).TryGetValue(name, out var v) ? v : 0;
     }
 
-    /// <summary>
-    /// Unlocks the P-Organ the way the story does: ULWorldEventSystem::ExecuteContentCommand on the game's own
-    /// E_ENABLE_QUARTZ_SYSTEM (70) command. JeanSansTerre wants to try it before the story unlock (Dec 20). Saved with the game.
-    /// </summary>
-    public void UnlockPOrgan() => Enqueue(() =>
-    {
-        if (_player == 0) { Message?.Invoke("Load a save first."); return; }
-        var gt = Gt();
-        if (gt is null) { Message?.Invoke("Menus: " + _gameThreadInfo); return; }
-        var ue = _ue!;
-        var events = ue.FindInstances("LWorldEventSystem").FirstOrDefault();
-        var exec = gt.Function("LWorldEventSystem", "ExecuteContentCommand");
-        var quartz = ue.FindInstances("LQuartzSystem").FirstOrDefault();
-        var log = new StringBuilder($"world events {events:X}, quartz {quartz:X}: upgrade enabled {ue.R<byte>(quartz + 0x88)}\n");
-        var commands = new List<ulong>();
-        foreach (var asset in ue.FindInstances("ContentCommandInfoAsset"))
-        {
-            var (data, count) = InfoArray(asset, 0xD8, 0xA0, 0xF0);
-            for (var i = 0; i < count; i++)
-            {
-                var e = data + (ulong)(i * 0xD8);
-                if (ue.R<byte>(e + 0x30) != 70) continue;   // E_ENABLE_QUARTZ_SYSTEM
-                commands.Add(ue.R<ulong>(e + 0x28));
-                log.AppendLine($"  {ue.FNameAt(e + 0x28)} '{ReadFString(ue.P(e + 0x38), ue.R<int>(e + 0x40))}' '{ReadFString(ue.P(e + 0x48), ue.R<int>(e + 0x50))}'");
-            }
-        }
-        if (events == 0 || exec == 0 || commands.Count == 0) { Message?.Invoke("Unlock P-Organ: the game's unlock command wasn't found."); WriteLog("ToolsOfP-porgan.txt", log.ToString()); return; }
-        var r = gt.Call(events, exec, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("CommandName").Offset), commands[0]));
-        Thread.Sleep(300);
-        log.AppendLine($"ran {NameOf(commands[0])}: {(r is null ? gt.LastError : "ok")}; upgrade enabled now {ue.R<byte>(quartz + 0x88)}");
-        WriteLog("ToolsOfP-porgan.txt", log.ToString());
-        Message?.Invoke(r is null ? "Unlock P-Organ failed: " + gt.LastError : "P-Organ unlocked. Open it from the list.");
-    });
-
     private sealed record MenuRestore(string Name, ulong Variable, int Value, ulong Main, DateTime Since)
     {
         public bool SeenOpen { get; set; }
@@ -499,7 +297,6 @@ public sealed partial class GameConnection
                         }
                         if (log.Length > 0) WriteMenuLog(log);
                     });
-                if (Diag.Enabled && !_quartzDumped) Enqueue(DumpQuartzScript);
                 try { if (Diag.Enabled) File.AppendAllText(Diag.File("ToolsOfP-menuopen.txt"), $"{(q.Custom ? "Recalibrate" : "P-Organ")} closed: unlocked by tool {q.Unlocked}, changed {changed} ({q.State} -> {(same ? QuartzState(q.Quartz) : "?")}), ok {ok} (seen open {q.SeenOpen})\n"); } catch { }
             }
         }
@@ -562,26 +359,4 @@ public sealed partial class GameConnection
         return $"{ue.R<int>(quartz + 0x80)}/{ue.R<int>(quartz + 0x8C)}/{ue.R<int>(quartz + 0x98)}/{ue.R<int>(quartz + 0xE8)}/{ue.R<int>(quartz + 0x248)}";
     }
 
-    private bool _quartzDumped;
-
-    /// <summary>
-    /// Test builds: writes ToolsOfP-porgan-script.txt once, the bytecode of the P-Organ window (UIW_Quartz_C), to see
-    /// what it calls to apply the upgrades (JeanSansTerre, 1.0.144: upgrades not applied after an in-game warp, and a tool warp
-    /// crashed after using the P-Organ).
-    /// </summary>
-    private void DumpQuartzScript()
-    {
-        if (_quartzDumped) return;
-        var ue = _ue!;
-        var fns = new List<ulong>();
-        foreach (var name in new[] { "UIW_Quartz_C", "UIW_Quartz_Custom_C", "UIW_Module_ResetOrgan_Custom_C" })
-        {
-            var cls = ue.Objects().FirstOrDefault(o => ue.ObjName(o) == name && ue.ObjName(ue.ClassOf(o)).EndsWith("GeneratedClass"));
-            for (var f = cls == 0 ? 0 : ue.P(cls + 0x48); f != 0 && fns.Count < 400; f = ue.P(f + 0x28))
-                if (ue.ObjName(ue.ClassOf(f)) == "Function") fns.Add(f);
-        }
-        if (fns.Count == 0) return;
-        var file = WriteScriptReport(fns, "ToolsOfP-porgan-script2.txt", 400, 1);
-        _quartzDumped = file is not null;
-    }
 }

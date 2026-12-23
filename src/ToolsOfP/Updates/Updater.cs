@@ -2,8 +2,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -13,8 +11,7 @@ public sealed record UpdateInfo(Version Version, string Title, long AssetId, lon
 
 /// <summary>
 /// Downloads the newest release (or, with test builds on, the rolling "latest-test" pre-release) and replaces the running exe.
-/// Every build is versioned MAJOR.MINOR.<CI run number>, so releases and test builds compare correctly.
-/// No sign-in once the repo is public. A token saved by an earlier build (private repo, DPAPI) is still sent if present.
+/// Every build is versioned MAJOR.MINOR.(CI run number), so releases and test builds compare correctly.
 /// </summary>
 public static partial class Updater
 {
@@ -24,26 +21,12 @@ public static partial class Updater
 
     public static Version CurrentVersion => typeof(Updater).Assembly.GetName().Version ?? new Version(0, 0, 0);
 
-    // ----- token storage -----
-
-    public static string? ProtectToken(string token) =>
-        string.IsNullOrWhiteSpace(token) ? null
-            : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(token.Trim()), null, DataProtectionScope.CurrentUser));
-
-    public static string? UnprotectToken(string? stored)
-    {
-        if (string.IsNullOrEmpty(stored)) return null;
-        try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(stored), null, DataProtectionScope.CurrentUser)); }
-        catch { return null; }
-    }
-
     // ----- GitHub -----
 
-    private static HttpClient Client(string? token)
+    private static HttpClient Client()
     {
         var c = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
         c.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ToolsOfP", CurrentVersion.ToString(3)));
-        if (!string.IsNullOrWhiteSpace(token)) c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         c.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");
         return c;
     }
@@ -52,17 +35,16 @@ public static partial class Updater
     private static partial Regex VersionInTitle();
 
     /// <summary>Asks GitHub for the latest release (or test build). Throws with a readable message on failure.</summary>
-    public static async Task<UpdateInfo> CheckAsync(string? token, bool testBuilds, CancellationToken ct = default)
+    public static async Task<UpdateInfo> CheckAsync(bool testBuilds, CancellationToken ct = default)
     {
-        using var c = Client(token);
+        using var c = Client();
         var url = testBuilds ? $"https://api.github.com/repos/{Repo}/releases/tags/{TestTag}" : $"https://api.github.com/repos/{Repo}/releases/latest";
         using var resp = await c.GetAsync(url, ct);
         if (resp.StatusCode is System.Net.HttpStatusCode.Unauthorized)
             throw new InvalidOperationException("GitHub refused the request. Try again later.");
         if (resp.StatusCode is System.Net.HttpStatusCode.NotFound)
-            throw new InvalidOperationException(string.IsNullOrWhiteSpace(token)
-                ? "No build found on GitHub. While the repository is private, add a GitHub token in Settings."
-                : testBuilds ? "No test build found on GitHub." : "No release yet. Tick \"Get test builds\" in Settings.");
+            throw new InvalidOperationException(testBuilds
+                ? "No test build found on GitHub." : "No release yet. Tick \"Get test builds\" in Settings.");
         resp.EnsureSuccessStatusCode();
 
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
@@ -77,9 +59,9 @@ public static partial class Updater
         throw new InvalidOperationException("The build on GitHub has no exe attached yet. Try again in a few minutes.");
     }
 
-    private static async Task DownloadOnceAsync(string? token, UpdateInfo info, string newPath, IProgress<double>? progress, CancellationToken ct)
+    private static async Task DownloadOnceAsync(UpdateInfo info, string newPath, IProgress<double>? progress, CancellationToken ct)
     {
-        using var c = Client(token);
+        using var c = Client();
         using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/releases/assets/{info.AssetId}");
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/octet-stream"));
         using var resp = await c.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
@@ -102,7 +84,7 @@ public static partial class Updater
     }
 
     /// <summary>Downloads the update next to the running exe, swaps the files and restarts the tool.</summary>
-    public static async Task DownloadAndRestartAsync(string? token, UpdateInfo info, bool testBuilds, IProgress<double>? progress, CancellationToken ct = default)
+    public static async Task DownloadAndRestartAsync(UpdateInfo info, bool testBuilds, IProgress<double>? progress, CancellationToken ct = default)
     {
         var exe = Environment.ProcessPath ?? throw new InvalidOperationException("Can't find the tool's own exe.");
         var newPath = exe + ".new";
@@ -114,8 +96,8 @@ public static partial class Updater
         {
             try
             {
-                info = await CheckAsync(token, testBuilds, ct);
-                await DownloadOnceAsync(token, info, newPath, progress, ct);
+                info = await CheckAsync(testBuilds, ct);
+                await DownloadOnceAsync(info, newPath, progress, ct);
                 break;
             }
             catch (Exception ex) when (attempt < 4 && !ct.IsCancellationRequested && ex is HttpRequestException or IOException or InvalidOperationException or TaskCanceledException)

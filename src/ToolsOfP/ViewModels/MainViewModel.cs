@@ -20,7 +20,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private UpdateInfo? _update;
     private HotkeyActionViewModel? _recording;
     private string _status = "Looking for Lies of P...", _statusDetail = "", _lastAction = "", _updateStatus = "";
-    private string _hp = "-", _stamina = "-", _ergo = "-", _tokenBox = "", _bossText = "No boss nearby";
+    private string _hp = "-", _stamina = "-", _ergo = "-", _bossText = "No boss nearby";
     private bool _isAttached, _inGame;
 
     public AppSettings Settings { get; } = AppSettings.Load();
@@ -36,8 +36,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         FreecamCommand = new RelayCommand(() => _game.CycleCamera(), () => InGame);
         CheckUpdatesCommand = new RelayCommand(() => _ = CheckUpdatesAsync(userAsked: true), () => !_updating);
         InstallUpdateCommand = new RelayCommand(() => _ = InstallUpdateAsync(), () => _update is not null && !_updating);
-        SaveTokenCommand = new RelayCommand(SaveToken);
-        DiagnoseCommand = new RelayCommand(() => { LastAction = "Testing game functions..."; _game.DiagnoseGameFunctions(); }, () => IsAttached);
         QuitoutCommand = new RelayCommand(() => _game.Quitout(), () => InGame);
         LaunchCommand = new RelayCommand(() =>
         {
@@ -49,8 +47,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         Ergo = new SpinValue(() => Settings.ErgoAmount, v => _game.SetErgo((int)v), 0, () => 999_999_999, () => InGame);
         Hp = new SpinValue(() => Settings.HpStep, v => _game.SetPlayerHp((int)v), 1, () => _game.Snapshot.HpMax > 0 ? _game.Snapshot.HpMax : 999_999, () => InGame);
         DisableAllCommand = new RelayCommand(DisableAll);
-        RecordActionsCommand = new RelayCommand(() => _game.RecordActions(), () => InGame);
-        DumpComboCommand = new RelayCommand(() => _game.DumpComboTable(), () => InGame);
         RepairWeaponCommand = new RelayCommand(() => _game.RepairWeapon(true), () => InGame);
         BreakWeaponCommand = new RelayCommand(() => _game.RepairWeapon(false), () => InGame);
         Stats = new[]
@@ -69,7 +65,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         DebugViews = new DebugViewsViewModel(Settings, _game, m => LastAction = m);
         ToggleBossOverlayCommand = new RelayCommand(ToggleBossOverlay);
         RecordHotkeyCommand = new RelayCommand(p => StartRecording(p as HotkeyActionViewModel));
-        ClearHotkeyCommand = new RelayCommand(p => ClearHotkey(p as HotkeyActionViewModel));
 
         _game.Message += m => App.Current?.Dispatcher.BeginInvoke(() => LastAction = m);
         _game.StargazersChanged += () => App.Current?.Dispatcher.BeginInvoke(RefreshWarpCategories);
@@ -81,20 +76,18 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         LoadItemsCommand = new RelayCommand(() => _game.LoadItems(), () => InGame);
         RefreshWarpCategories();
         LoadWarpsCommand = new RelayCommand(() => _game.LoadStargazers(), () => InGame);
-        _game.MenusChanged += () => App.Current?.Dispatcher.BeginInvoke(RefreshMenus);
-        ScanMenusCommand = new RelayCommand(() => { LastAction = "Reading the game's menus..."; _game.ScanMenus(); }, () => InGame);
         OpenMenuCommand = new RelayCommand(OpenSelectedMenu, () => InGame && SelectedMenu is not null);
-        UnlockPOrganCommand = new RelayCommand(() => _game.UnlockPOrgan(), () => InGame);
-        RefreshMenus();
+        MenuGroups = _game.Menus.Select(m => m.Group).Distinct().ToList();
+        SelectedMenuGroup = MenuGroups.FirstOrDefault();
         Ailments = new AilmentToggle[]
         {
             new(this, 0, "Overheat", "Overheat (fire) never builds up on you."),
             new(this, 1, "Electric Shock", "Electric shock never builds up on you."),
             new(this, 2, "Decay", "Decay (acid) never builds up on you."),
-            new(this, 3, "Corruption", "Corruption never builds up on you. My guess: the game calls it curse."),
-            new(this, 4, "Disruption", "Disruption never builds up on you. My guess: the game calls it contamination."),
-            new(this, 5, "Break", "Break never builds up on you (E_BREAK_DEBUFF_RESIST)."),
-            new(this, 6, "Shock", "Shock never builds up on you. My guess: the game calls it impact."),
+            new(this, 3, "Corruption", "Corruption never builds up on you."),
+            new(this, 4, "Disruption", "Disruption never builds up on you."),
+            new(this, 5, "Break", "Break never builds up on you."),
+            new(this, 6, "Shock", "Shock never builds up on you."),
             new(this, 7, "Freeze", "Freeze (DLC) never builds up on you."),
         };
         CustomWarps = new System.Collections.ObjectModel.ObservableCollection<CustomWarp>(Settings.CustomWarps);
@@ -131,56 +124,69 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }, () => SelectedCustom is not null && !string.IsNullOrWhiteSpace(CustomWarpName));
         WarpCommand = new RelayCommand(o => { if ((o as WarpGroup)?.Selected is { } w) _game.WarpToStargazer(w); }, o => InGame && (o as WarpGroup)?.Selected is not null);
 
-        HotkeyActions = new List<HotkeyActionViewModel>
+        // One group per tab of the app, in the order of its controls (JeanSansTerre: no scrolling through one long list).
+        HotkeyGroups = new HotkeyGroup[]
         {
-            new("Toggle.NoDamage", "No Damage", () => NoDamage = !NoDamage),
-            new("Toggle.NoDeath", "No Death", () => NoDeath = !NoDeath),
-            new("Toggle.BossesNoDamage", "Bosses: No Damage", () => BossesNoDamage = !BossesNoDamage),
-            new("Toggle.BossesCantDie", "Bosses: No Death", () => BossesCantDie = !BossesCantDie),
-            new("Toggle.HoldBossPhase", "Boss: stay in phase", () => HoldBossPhase = !HoldBossPhase),
-            new("NextBossPhase", "Boss: next phase", () => _game.NextBossPhase()),
-            new("Toggle.RepeatBossAttack", "Boss: repeat attack", () => RepeatBossAttack = !RepeatBossAttack),
-            new("RepeatBossAttack.Next", "Boss: repeat the next attack", () => { if (InGame) _game.PickNextBossAttack(); }),
-            new("Toggle.InfiniteStamina", "Infinite Stamina", () => InfiniteStamina = !InfiniteStamina),
-            new("Toggle.InfiniteFable", "Infinite Fable", () => InfiniteFable = !InfiniteFable),
-            new("Toggle.InfiniteLegion", "Infinite Legion", () => InfiniteLegion = !InfiniteLegion),
-            new("Toggle.InfiniteDurability", "Infinite Durability", () => InfiniteDurability = !InfiniteDurability),
-            new("Toggle.InfiniteItems", "Infinite Items", () => InfiniteItems = !InfiniteItems),
-            new("Toggle.InfinitePoise", "Infinite Poise", () => InfinitePoise = !InfinitePoise),
-            new("Toggle.OneShotKill", "One-Shot Kill", () => OneShotKill = !OneShotKill),
-            new("Toggle.NoRoll", "No Roll", () => NoRoll = !NoRoll),
-            new("Toggle.DisableAi", "Disable AI", () => DisableAi = !DisableAi),
-            new("Toggle.NoClip", "No Clip", () => NoClip = !NoClip),
-            new("NoClip.Up", "No Clip: rise", () => _game.NoClipMove(+1)),
-            new("NoClip.Down", "No Clip: sink", () => _game.NoClipMove(-1)),
-            new("NoClip.Faster", "No Clip: faster", () => { NoClipSpeed += 1; LastAction = $"No Clip speed: {NoClipSpeed} m/s"; }),
-            new("NoClip.Slower", "No Clip: slower", () => { NoClipSpeed -= 1; LastAction = $"No Clip speed: {NoClipSpeed} m/s"; }),
-            new("Freecam", "Freecam", () => _game.CycleCamera()),
-            new("Freecam.Faster", "Freecam: faster", () => { FreecamSpeed += 1; LastAction = $"Freecam speed: {FreecamSpeed} m/s"; }),
-            new("Freecam.Slower", "Freecam: slower", () => { FreecamSpeed -= 1; LastAction = $"Freecam speed: {FreecamSpeed} m/s"; }),
-            new("Toggle.GameSpeed", "Game Speed", () => GameSpeedOn = !GameSpeedOn),
-            new("GameSpeed.Faster", "Game Speed: faster", () => { GameSpeed += 10; LastAction = $"Game Speed: {GameSpeed}%"; }),
-            new("GameSpeed.Slower", "Game Speed: slower", () => { GameSpeed -= 10; LastAction = $"Game Speed: {GameSpeed}%"; }),
-            new("Toggle.CharacterSpeed", "Character Speed", () => CharacterSpeedOn = !CharacterSpeedOn),
-            new("CharacterSpeed.Faster", "Character Speed: faster", () => { CharacterSpeed += 10; LastAction = $"Character Speed: {CharacterSpeed}%"; }),
-            new("CharacterSpeed.Slower", "Character Speed: slower", () => { CharacterSpeed -= 10; LastAction = $"Character Speed: {CharacterSpeed}%"; }),
-            new("Toggle.AllNoDeath", "All: No Death", () => AllNoDeath = !AllNoDeath),
-            new("Toggle.AllNoDamage", "All: No Damage", () => AllNoDamage = !AllNoDamage),
-            new("AddErgo", "Ergo up", () => _game.AddErgo(Settings.ErgoAmount)),
-            new("SubErgo", "Ergo down", () => _game.AddErgo(-Settings.ErgoAmount)),
-            new("Quitout", "Quitout", () => _game.Quitout()),
-            new("DisableAll", "Disable all", DisableAll),
-            new("PlayerHp.100", "Refill your HP", () => _game.RefillHp()),
-            new("BossHp.100", "Boss HP: full", () => _game.SetBossHpPercent(100)),
-            new("BossHp.75", "Boss HP: 75%", () => _game.SetBossHpPercent(75)),
-            new("BossHp.50", "Boss HP: 50%", () => _game.SetBossHpPercent(50)),
-            new("BossHp.25", "Boss HP: 25%", () => _game.SetBossHpPercent(25)),
-            new("BossHp.1", "Boss HP: 1", () => _game.SetBossHpPercent(1)),
-            new("BossHp.Kill", "Boss: kill", () => _game.KillBoss()),
-            new("BossOverlay", "Boss overlay", ToggleBossOverlay),
+            new("Cheats", new HotkeyActionViewModel[]
+            {
+                new("Toggle.NoDamage", "No Damage", () => NoDamage = !NoDamage),
+                new("Toggle.NoDeath", "No Death", () => NoDeath = !NoDeath),
+                new("Toggle.NoRoll", "No Roll", () => NoRoll = !NoRoll),
+                new("Toggle.InfiniteStamina", "Infinite Stamina", () => InfiniteStamina = !InfiniteStamina),
+                new("Toggle.InfiniteFable", "Infinite Fable", () => InfiniteFable = !InfiniteFable),
+                new("Toggle.InfiniteLegion", "Infinite Legion", () => InfiniteLegion = !InfiniteLegion),
+                new("Toggle.InfiniteDurability", "Infinite Durability", () => InfiniteDurability = !InfiniteDurability),
+                new("Toggle.InfiniteItems", "Infinite Items", () => InfiniteItems = !InfiniteItems),
+                new("Toggle.InfinitePoise", "Infinite Poise", () => InfinitePoise = !InfinitePoise),
+                new("Toggle.AllNoDeath", "All: No Death", () => AllNoDeath = !AllNoDeath),
+                new("Toggle.AllNoDamage", "All: No Damage", () => AllNoDamage = !AllNoDamage),
+                new("Toggle.DisableAi", "Disable AI", () => DisableAi = !DisableAi),
+                new("Toggle.OneShotKill", "One-Shot Kill", () => OneShotKill = !OneShotKill),
+                new("Toggle.NoClip", "No Clip", () => NoClip = !NoClip),
+                new("NoClip.Up", "No Clip: rise", () => _game.NoClipMove(+1)),
+                new("NoClip.Down", "No Clip: sink", () => _game.NoClipMove(-1)),
+                new("NoClip.Faster", "No Clip: faster", () => { NoClipSpeed += 1; LastAction = $"No Clip speed: {NoClipSpeed} m/s"; }),
+                new("NoClip.Slower", "No Clip: slower", () => { NoClipSpeed -= 1; LastAction = $"No Clip speed: {NoClipSpeed} m/s"; }),
+                new("Freecam", "Freecam", () => _game.CycleCamera()),
+                new("Freecam.Faster", "Freecam: faster", () => { FreecamSpeed += 1; LastAction = $"Freecam speed: {FreecamSpeed} m/s"; }),
+                new("Freecam.Slower", "Freecam: slower", () => { FreecamSpeed -= 1; LastAction = $"Freecam speed: {FreecamSpeed} m/s"; }),
+                new("Toggle.GameSpeed", "Game Speed", () => GameSpeedOn = !GameSpeedOn),
+                new("GameSpeed.Faster", "Game Speed: faster", () => { GameSpeed += 10; LastAction = $"Game Speed: {GameSpeed}%"; }),
+                new("GameSpeed.Slower", "Game Speed: slower", () => { GameSpeed -= 10; LastAction = $"Game Speed: {GameSpeed}%"; }),
+                new("Toggle.CharacterSpeed", "Character Speed", () => CharacterSpeedOn = !CharacterSpeedOn),
+                new("CharacterSpeed.Faster", "Character Speed: faster", () => { CharacterSpeed += 10; LastAction = $"Character Speed: {CharacterSpeed}%"; }),
+                new("CharacterSpeed.Slower", "Character Speed: slower", () => { CharacterSpeed -= 10; LastAction = $"Character Speed: {CharacterSpeed}%"; }),
+            }),
+            new("Character", new HotkeyActionViewModel[]
+            {
+                new("PlayerHp.100", "Refill your HP", () => _game.RefillHp()),
+                new("AddErgo", "Ergo up", () => _game.AddErgo(Settings.ErgoAmount)),
+                new("SubErgo", "Ergo down", () => _game.AddErgo(-Settings.ErgoAmount)),
+            }),
+            new("Bosses", new HotkeyActionViewModel[]
+            {
+                new("Toggle.BossesCantDie", "Bosses: No Death", () => BossesCantDie = !BossesCantDie),
+                new("Toggle.BossesNoDamage", "Bosses: No Damage", () => BossesNoDamage = !BossesNoDamage),
+                new("BossHp.100", "Boss HP: full", () => _game.SetBossHpPercent(100)),
+                new("BossHp.75", "Boss HP: 75%", () => _game.SetBossHpPercent(75)),
+                new("BossHp.50", "Boss HP: 50%", () => _game.SetBossHpPercent(50)),
+                new("BossHp.25", "Boss HP: 25%", () => _game.SetBossHpPercent(25)),
+                new("BossHp.1", "Boss HP: 1", () => _game.SetBossHpPercent(1)),
+                new("BossHp.Kill", "Boss: kill", () => _game.KillBoss()),
+                new("Toggle.HoldBossPhase", "Boss: stay in phase", () => HoldBossPhase = !HoldBossPhase),
+                new("NextBossPhase", "Boss: next phase", () => _game.NextBossPhase()),
+                new("Toggle.RepeatBossAttack", "Boss: repeat attack", () => RepeatBossAttack = !RepeatBossAttack),
+                new("RepeatBossAttack.Next", "Boss: repeat the next attack", () => { if (InGame) _game.PickNextBossAttack(); }),
+                new("BossOverlay", "Boss overlay", ToggleBossOverlay),
+            }),
+            new("Debug", DebugViews.Views.Concat(DebugViews.Hides).Select(t => new HotkeyActionViewModel(t.Id, t.Name, () => t.IsOn = !t.IsOn)).ToArray()),
+            new("General", new HotkeyActionViewModel[]
+            {
+                new("Quitout", "Quitout", () => _game.Quitout()),
+                new("DisableAll", "Disable all", DisableAll),
+            }),
         };
-        foreach (var t in DebugViews.Views.Concat(DebugViews.Hides))
-            ((List<HotkeyActionViewModel>)HotkeyActions).Add(new(t.Id, t.Name, () => t.IsOn = !t.IsOn));
+        HotkeyActions = HotkeyGroups.SelectMany(g => g.Actions).ToList();
         foreach (var a in HotkeyActions)
             if (Settings.Hotkeys.TryGetValue(a.Id, out var b)) a.Binding = b;
         UpdateHotkeyConflicts();
@@ -219,8 +225,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public SpinValue Ergo { get; private set; } = null!;
     public SpinValue Hp { get; private set; } = null!;
     public RelayCommand DisableAllCommand { get; }
-    public RelayCommand RecordActionsCommand { get; }
-    public RelayCommand DumpComboCommand { get; }
     public RelayCommand RepairWeaponCommand { get; }
     public RelayCommand BreakWeaponCommand { get; }
 
@@ -418,9 +422,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private bool _warpsRequested;
     public RelayCommand WarpCommand { get; }
     /// <summary>Warps sub-tabs (JeanSansTerre): Main, DLC; chapters on the left, Stargazers on the right.</summary>
-    public WarpGroup MainWarps { get; } = new();
-    public WarpGroup DlcWarps { get; } = new();
-    public WarpGroup BossWarpGroup { get; } = new();
+    public WarpGroup MainWarps { get; } = new("Double-click a Stargazer to warp. Works even for Stargazers you haven't activated (greyed out).");
+    public WarpGroup DlcWarps { get; } = new("Double-click a Stargazer to warp. Works even for Stargazers you haven't activated (greyed out).");
+    public WarpGroup BossWarpGroup { get; } = new("Double-click a boss to warp in front of its arena, at the spot the game's Boss Challenge uses.");
 
     /// <summary>Warps > Custom: spots the user saved, kept in the settings file.</summary>
     public System.Collections.ObjectModel.ObservableCollection<CustomWarp> CustomWarps { get; }
@@ -463,7 +467,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     // ---------- Menu tab ----------
 
-    public RelayCommand ScanMenusCommand { get; }
     public RelayCommand OpenMenuCommand { get; }
 
     /// <summary>The P-Organ menus on a save where it isn't unlocked yet: warn first that activating it is permanent
@@ -484,9 +487,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
         _game.OpenMenu(m, tier, activate);
     }
-    public RelayCommand UnlockPOrganCommand { get; }
-    public bool IsTestBuild => Diag.Enabled;
-    public System.Collections.ObjectModel.ObservableCollection<string> MenuGroups { get; } = new();
+    public IReadOnlyList<string> MenuGroups { get; }
     public System.Collections.ObjectModel.ObservableCollection<MenuEntry> MenuEntries { get; } = new();
     private string? _selectedMenuGroup;
     private MenuEntry? _selectedMenu;
@@ -555,14 +556,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         ask?.TrySetResult(yes);
     }
 
-    private void RefreshMenus()
-    {
-        var keep = SelectedMenuGroup;
-        MenuGroups.Clear();
-        foreach (var g in _game.Menus.Select(m => m.Group).Distinct()) MenuGroups.Add(g);
-        _selectedMenuGroup = null;
-        SelectedMenuGroup = keep is not null && MenuGroups.Contains(keep) ? keep : MenuGroups.FirstOrDefault();
-    }
     public RelayCommand GiveItemCommand { get; }
     public RelayCommand LoadItemsCommand { get; }
     private bool _itemsRequested;
@@ -714,7 +707,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             BossOverlay.Update(Array.Empty<BossInfo>());
             return;
         }
-        HpText = s.HpCheatFlag ? $"{s.Hp} / {s.HpMax}   (cheat flag on, cheat value {s.HpCheatValue})" : $"{s.Hp} / {s.HpMax}";
+        HpText = $"{s.Hp} / {s.HpMax}";
         StaminaText = $"{s.Stamina} / {s.StaminaMax}";
         ErgoText = s.Ergo.ToString("N0");
         Ergo.Show(s.Ergo);
@@ -736,9 +729,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     // ---------- Hotkeys ----------
 
+    /// <summary>The Hotkeys tab's sub-tabs.</summary>
+    public IReadOnlyList<HotkeyGroup> HotkeyGroups { get; }
     public IReadOnlyList<HotkeyActionViewModel> HotkeyActions { get; }
     public RelayCommand RecordHotkeyCommand { get; }
-    public RelayCommand ClearHotkeyCommand { get; }
 
     public bool HotkeysEnabled
     {
@@ -812,8 +806,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public RelayCommand CheckUpdatesCommand { get; }
     public RelayCommand InstallUpdateCommand { get; }
-    public RelayCommand SaveTokenCommand { get; }
-    public RelayCommand DiagnoseCommand { get; }
 
     public string UpdateStatus { get => _updateStatus; private set => Set(ref _updateStatus, value); }
     public bool UpdateAvailable => _update is not null;
@@ -837,20 +829,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         set { Settings.CheckUpdatesAtStartup = value; Settings.Save(); OnPropertyChanged(); }
     }
 
-    /// <summary>Only needed while the GitHub repo is private.</summary>
-    public string TokenBox { get => _tokenBox; set => Set(ref _tokenBox, value); }
-    public bool HasToken => !string.IsNullOrEmpty(Settings.GitHubTokenProtected);
-
-    private void SaveToken()
-    {
-        Settings.GitHubTokenProtected = Updater.ProtectToken(TokenBox);
-        Settings.Save();
-        TokenBox = "";
-        OnPropertyChanged(nameof(HasToken));
-        LastAction = HasToken ? "GitHub token saved (encrypted for your Windows account)." : "GitHub token removed.";
-        _ = CheckUpdatesAsync(userAsked: true);
-    }
-
     private void RaiseUpdateProps()
     {
         OnPropertyChanged(nameof(UpdateAvailable));
@@ -860,13 +838,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     private async Task CheckUpdatesAsync(bool userAsked)
     {
-        var token = Updater.UnprotectToken(Settings.GitHubTokenProtected);
         _updating = true;
         CommandManager.InvalidateRequerySuggested();
         if (userAsked) UpdateStatus = "Checking...";
         try
         {
-            var info = await Updater.CheckAsync(token, Settings.TestBuilds, _cts.Token);
+            var info = await Updater.CheckAsync(Settings.TestBuilds, _cts.Token);
             var current = Updater.CurrentVersion;
             _update = info.Version > new Version(current.Major, current.Minor, Math.Max(current.Build, 0)) ? info : null;
             UpdateStatus = _update is null
@@ -889,7 +866,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     private async Task InstallUpdateAsync()
     {
-        var token = Updater.UnprotectToken(Settings.GitHubTokenProtected);
         if (_update is null) return;
         _updating = true;
         CommandManager.InvalidateRequerySuggested();
@@ -897,7 +873,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             Settings.Save();
             var progress = new Progress<double>(f => LastAction = $"Downloading build {_update.Version.ToString(3)}... {f:P0}");
-            await Updater.DownloadAndRestartAsync(token, _update, Settings.TestBuilds, progress, _cts.Token);
+            await Updater.DownloadAndRestartAsync(_update, Settings.TestBuilds, progress, _cts.Token);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

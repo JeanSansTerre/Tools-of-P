@@ -4,7 +4,15 @@ A practice tool for **Lies of P** on PC, made for runners (no-hit runs, speedrun
 
 > **Offline practice only.** Don't use it while playing online.
 
-**Status:** early. The tool finds the game and shows your live HP, stamina and ergo. Cheats come next.
+## What it does
+
+- **Cheats:** no damage, no death, infinite gauges, items and durability, no ailments, No Clip, freecam, game speed, character speed.
+- **Character:** HP, ergo, stats, weapon durability.
+- **Warps:** Stargazers, bosses, your own saved spots.
+- **Items** and **Menus:** any item, and the game's menus and shops from anywhere.
+- **Bosses:** no death, HP, phases, repeat one attack, info overlay.
+- **Debug:** hitboxes, hurtboxes, collision, enemy sight, trigger zones, navmesh.
+- **Hotkeys** for nearly everything.
 
 ## Download
 
@@ -20,7 +28,7 @@ The tool updates itself: **Check for updates** at the top right. In **Settings**
 
 ## How it works
 
-The tool runs next to the game as its own window and reads game memory with `ReadProcessMemory`.
+The tool runs next to the game as its own window and reads and writes the game's memory; some features call the game's own functions.
 Lies of P is built on Unreal Engine 4.27. The tool finds the engine's object list (`GUObjectArray`) and name table (`FNamePool`) by their shape in memory rather than by byte signatures, then finds game objects by class name. That keeps it working across store builds and most patches.
 Field offsets come from a UE4SS header dump and are listed with their class and field names in `src/ToolsOfP/Game/Offsets.cs`.
 
