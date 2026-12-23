@@ -4,25 +4,21 @@ using System.Text;
 namespace ToolsOfP.Game;
 
 /// <summary>
-/// Marked loading screen: while a cheat is on, the game's loading screens are slightly warmer in colour. Once a cheat has
-/// been used, they also show a small code in the corner (<see cref="RunCode"/>) until the game is restarted, even with
-/// everything off again, so a recording of a run shows what was used (JeanSansTerre). No Death alone changes nothing.
+/// Code on the loading screens: once a cheat has been used, the game's loading screens show a small code in the corner
+/// (<see cref="RunCode"/>) until the game is restarted, even with everything off again, so a recording of a run shows what
+/// was used. Nothing else about them changes (JeanSansTerre: no colour). No Death alone doesn't show it.
 ///
-/// How: the loading screen is the widget UIW_Loading_C. Each load makes a new one, copied from the widgets stored in its
-/// class (UWidgetBlueprintGeneratedClass::WidgetTree). The tool colours those stored images: plain values in memory, so
-/// every later loading screen comes out tinted however little time there is. While a loading screen is up it also colours that
-/// one and adds the code, with the game's own functions.
+/// How: the loading screen is the widget UIW_Loading_C, which ULUISystem points to while it is up. The code goes in a text
+/// block the widget already has, with the game's own functions.
 /// </summary>
 public sealed partial class GameConnection
 {
     private const string LoadingClass = "UIW_Loading_C";
     private const ulong UiSystem_LoadingWidget = 0x1E0;                              // ULUISystem::AsyncLoadingWidget (weak pointer)
-    private static readonly string[] LoadingImages = { "Bg_Photo", "Bg_Desk", "Img_Loading" };
-    private static readonly float[] LoadingTint = { 1f, 0.84f, 0.66f };
 
     private static readonly (string Owner, string Name)[] LoadingFunctions =
     {
-        ("Image", "SetColorAndOpacity"), ("KismetTextLibrary", "Conv_StringToText"), ("TextBlock", "SetText"), ("TextBlock", "SetColorAndOpacity"),
+        ("KismetTextLibrary", "Conv_StringToText"), ("TextBlock", "SetText"), ("TextBlock", "SetColorAndOpacity"),
         ("CanvasPanelSlot", "SetAnchors"), ("CanvasPanelSlot", "SetAlignment"), ("CanvasPanelSlot", "SetAutoSize"), ("CanvasPanelSlot", "SetPosition"),
         ("Widget", "SetRenderTransformPivot"), ("Widget", "SetRenderScale"), ("Widget", "SetVisibility"),
     };
@@ -33,14 +29,10 @@ public sealed partial class GameConnection
     public volatile bool DebugViewsOn;                    // a view of the Debug tab is on
     private DateTime _lastCheatAt;                        // when something other than No Death was last active
     private bool _bossShown;                              // the overlay had a boss to show before the load
-    private bool _loadingTinted;                          // the stored images may have the tool's colour
-    private readonly Dictionary<string, float[]> _loadingColours = new(); // each image's own colour
     private DateTime _nextLoadingCheck;
-    private bool _loadingSearched;
-    private ulong _loadingSearchedFor, _loadingUi;        // the player at the last search (0 = loading), ULUISystem
-    private readonly List<ulong> _loadingStored = new();  // the class's own images
+    private ulong _loadingSearchedFor = ulong.MaxValue, _loadingUi; // the player at the last search (0 = loading), ULUISystem
     private ulong _loadingWidget, _loadingFrame;
-    private int _loadingColour = -1, _loadingTextTries;
+    private int _loadingTextTries;
     private ulong _loadingBox;                            // DebugBox of that loading screen, 0 = use the tip
     private byte[]? _loadingText;                         // the FText for the loading screen that is up
 
@@ -88,96 +80,30 @@ public sealed partial class GameConnection
     {
         if (now < _nextLoadingCheck) return;
         _nextLoadingCheck = now.AddMilliseconds(100);
-        var on = CheatsOnNow();
-        NoteUsed(on);
-        var mark = RunCode.AnyActive(on);
-
-        if (!_loadingSearched)
-        {
-            FindLoadingScreen();
-            // A tool that was closed the hard way left its colour there.
-            if (_loadingStored.Any(HasLoadingTint)) { _loadingTinted = true; NoteUsed(RunCode.Bit(RunCheat.EarlierToolRun)); }
-        }
-        var code = RunCode.AnyActive(_usedCheats);
-        if (!mark && !code && !_loadingTinted) return;
+        NoteUsed(CheatsOnNow());
+        if (!RunCode.AnyActive(_usedCheats) || _usedGame != ProcessId) return;
 
         // Look the functions up now, one at a time: each takes a moment, and a loading screen may not last long.
-        if (code && _loadingFunctionsFound < LoadingFunctions.Length && _player != 0 && Gt() is { } finder)
+        if (_loadingFunctionsFound < LoadingFunctions.Length && _player != 0 && Gt() is { } finder)
         {
             var (owner, name) = LoadingFunctions[_loadingFunctionsFound++];
             if (finder.Function(owner, name) == 0) LoadingLog($"{owner}.{name} not found");
         }
 
         // Going through every object takes a moment: once when a load starts and once when it's over, only if needed.
-        _loadingStored.RemoveAll(i => !_ue!.IsLive(i));
-        if ((_loadingStored.Count == 0 || !_ue!.IsLive(_loadingUi)) && _loadingSearchedFor != _player) FindLoadingScreen();
-        foreach (var image in _loadingStored)
-            if (HasLoadingTint(image) != mark && _ue!.IsLive(image) && WriteColour(image, NextColour(image, _ue.ObjName(image), mark)))
-                LoadingLog($"stored {_ue.ObjName(image)} {(mark ? "tinted" : "back to normal")}");
+        if (!_ue!.IsLive(_loadingUi) && _loadingSearchedFor != _player)
+        {
+            _loadingSearchedFor = _player;
+            _loadingUi = _ue.FindInstances("LUISystem").FirstOrDefault(_ue.IsLive);
+            if (_loadingUi == 0) LoadingLog("UI system not found");
+        }
         // An unexpected layout in another version of the game must not stop the cheats.
-        try { if (MarkLoadingWidget(mark, code)) _loadingTinted = mark; }
+        try { MarkLoadingWidget(); }
         catch (Exception ex) { LoadingLog("failed: " + ex.Message); _nextLoadingCheck = now.AddSeconds(10); }
     }
 
-    /// <summary>Finds the UI system and the images stored in the loading screen's class (there while the class is loaded).</summary>
-    private void FindLoadingScreen()
-    {
-        var ue = _ue!;
-        _loadingSearched = true;
-        _loadingSearchedFor = _player;
-        _loadingStored.Clear();
-        _loadingUi = ue.FindInstances("LUISystem").FirstOrDefault(ue.IsLive);
-        var images = new List<ulong>();
-        foreach (var obj in ue.Objects())
-        {
-            if (LoadingImages.Contains(ue.ObjName(obj))) images.Add(obj);
-        }
-        // Stored image -> UWidgetTree -> the class. (An image on screen has the widget there instead.)
-        foreach (var image in images)
-            if (ue.IsLive(image) && ue.ObjName(ue.Outer(ue.Outer(image))) == LoadingClass && FindColour(image)) _loadingStored.Add(image);
-        LoadingLog($"search (player {(_player == 0 ? "none" : "there")}): UI system {(_loadingUi != 0 ? "found" : "NOT FOUND")}, stored images: "
-                   + (_loadingStored.Count == 0 ? "none" : string.Join(", ", _loadingStored.Select(i => ue.ObjName(i)))));
-    }
-
-    private bool FindColour(ulong image)
-    {
-        if (_loadingColour < 0) (_loadingColour, _) = Property(_ue!.ClassOf(image), "ColorAndOpacity");
-        return _loadingColour >= 0;
-    }
-
-    private bool HasLoadingTint(ulong image)
-    {
-        for (var i = 0; i < 3; i++)
-            if (Math.Abs(_ue!.R<float>(image + (ulong)(_loadingColour + i * 4)) - LoadingTint[i]) > 0.001f) return false;
-        return true;
-    }
-
-    /// <summary>The tool's colour, or the image's own one again. Remembers the own one before the first change.</summary>
-    private float[] NextColour(ulong image, string name, bool mark)
-    {
-        if (!mark) return _loadingColours.GetValueOrDefault(name) ?? new[] { 1f, 1f, 1f };
-        if (!_loadingColours.ContainsKey(name))
-            _loadingColours[name] = Enumerable.Range(0, 3).Select(i => _ue!.R<float>(image + (ulong)(_loadingColour + i * 4))).ToArray();
-        return LoadingTint;
-    }
-
-    /// <summary>Red, green and blue only: the game may fade the image with the fourth value.</summary>
-    private bool WriteColour(ulong image, float[] rgb)
-    {
-        var bytes = new byte[12];
-        Buffer.BlockCopy(rgb, 0, bytes, 0, 12);
-        return _memory!.Write(image + (ulong)_loadingColour, bytes);
-    }
-
-    /// <summary>The tool lets go of the game: normal loading screens again.</summary>
-    private void ReleaseLoadingScreen()
-    {
-        foreach (var image in _loadingStored)
-            if (_ue!.IsLive(image) && HasLoadingTint(image)) WriteColour(image, NextColour(image, _ue.ObjName(image), false));
-    }
-
-    /// <summary>Marks the loading screen that is up now, if any, or makes it normal again. False: not done yet.</summary>
-    private bool MarkLoadingWidget(bool mark, bool code)
+    /// <summary>Shows the code on the loading screen that is up now, if any.</summary>
+    private void MarkLoadingWidget()
     {
         var ue = _ue!;
         var widget = _loadingUi == 0 ? 0 : ue.ObjectAt(ue.R<int>(_loadingUi + UiSystem_LoadingWidget));
@@ -185,40 +111,21 @@ public sealed partial class GameConnection
         {
             if (_loadingWidget != 0) LoadingLog("loading screen gone");
             _loadingWidget = 0;
-            return true;
+            return;
         }
         if (_loadingWidget != widget)
         {
             _loadingWidget = widget;
             _loadingTextTries = 0;
             _loadingText = null; // a new code
-            LoadingLog("loading screen up: " + string.Join(", ", LoadingImages.Select(n => $"{n} {(LoadingPart(widget, n) is var i and not 0 && FindColour(i) ? HasLoadingTint(i) ? "tinted" : "normal" : "missing")}")));
+            LoadingLog("loading screen up");
         }
         // The game's functions only run between frames: when a load holds the frame up, a call would block the tool for 2 s.
-        if (!mark && !code && !LoadingImages.Any(n => LoadingPart(widget, n) is var i and not 0 && FindColour(i) && HasLoadingTint(i))) return true;
-        if (Gt() is not { } gt) return true;
+        if (Gt() is not { } gt) return;
         var frame = gt.FrameCounter;
         var running = frame != _loadingFrame;
         _loadingFrame = frame;
-        if (!running) return false;
-
-        foreach (var name in LoadingImages)
-        {
-            var image = LoadingPart(widget, name);
-            if (image == 0 || !FindColour(image) || HasLoadingTint(image) == mark) continue;
-            var rgb = NextColour(image, name, mark);
-            var alpha = ue.R<float>(image + (ulong)_loadingColour + 12);
-            var done = gt.Call(image, gt.Function("Image", "SetColorAndOpacity"), (b, p) =>
-            {
-                var at = p("InColorAndOpacity").Offset;
-                for (var i = 0; i < 3; i++) BitConverter.TryWriteBytes(b.AsSpan(at + i * 4), rgb[i]);
-                BitConverter.TryWriteBytes(b.AsSpan(at + 12), alpha);
-            });
-            LoadingLog($"{name} on screen {(mark ? "tinted" : "back to normal")}: {(done is null ? gt.LastError : "ok")}");
-            if (done is null) return false;
-        }
-        if (code) ShowLoadingCode(gt, widget);
-        return true;
+        if (running) ShowLoadingCode(gt, widget);
     }
 
     private ulong LoadingPart(ulong widget, string name)
@@ -332,13 +239,10 @@ public sealed partial class GameConnection
 
     private void ForgetLoadingScreen()
     {
-        _loadingSearched = false;
-        _loadingStored.Clear();
-        _loadingUi = _loadingWidget = _loadingSearchedFor = _loadingFrame = 0;
-        _loadingColour = -1;
+        _loadingUi = _loadingWidget = _loadingFrame = 0;
+        _loadingSearchedFor = ulong.MaxValue;
         _loadingText = null;
-        _loadingTinted = _bossShown = false;
-        _loadingColours.Clear();
+        _bossShown = false;
         _loadingFunctionsFound = 0;
     }
 
