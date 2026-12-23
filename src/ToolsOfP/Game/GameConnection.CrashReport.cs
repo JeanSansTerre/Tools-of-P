@@ -40,7 +40,7 @@ public sealed partial class GameConnection
         Add(InfiniteStamina, "Infinite Stamina"); Add(InfiniteFable, "Infinite Fable"); Add(InfiniteLegion, "Infinite Legion");
         Add(InfiniteDurability, "Infinite Durability"); Add(InfiniteItems, "Infinite Items"); Add(InfinitePoise, "Infinite Poise");
         Add(OneShotKill, "One-Shot Kill"); Add(NoRoll, "No Roll"); Add(DisableAi, "Disable AI"); Add(NoClip, "No Clip");
-        Add(HoldBossPhase, "Stay in phase"); Add(BossInfoWanted, "Boss overlay");
+        Add(HoldBossPhase, "Stay in phase"); Add(RepeatBossAttack, "Repeat attack"); Add(BossInfoWanted, "Boss overlay");
         Add(Camera != CameraMode.Normal, "Freecam " + Camera);
         for (var i = 0; i < _hide.Length; i++) Add(_hide[i], HideNames[i]);
         Add(GameSpeedOn, $"Game Speed {GameSpeed}%");

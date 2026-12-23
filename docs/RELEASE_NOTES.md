@@ -2,6 +2,8 @@ Test build: special weapons.
 
 - Debug tab: Map collision shows what stops characters and shots, up to 15 m around you. Pink lets shots through, red only stops shots.
 
+- Bosses: Repeat attack. A boss keeps doing the last attack it did, combo included. "Pick next attack" takes the next one instead, and the Attack list picks one by name. The attack is kept when you retry the fight; a new phase picks a new one. Both have hotkeys. Test builds write ToolsOfP-bossrepeat.txt.
+
 - Game Speed and Freecam: using Freecam while the game is frozen at 0% no longer leaves the game stuck.
 
 - Debug tab: the box around an enemy you hit no longer turns into an active hitbox while the enemy recovers.
