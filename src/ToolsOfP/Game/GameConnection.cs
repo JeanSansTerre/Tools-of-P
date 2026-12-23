@@ -154,6 +154,7 @@ public sealed partial class GameConnection : IDisposable
             {
                 ResetGameSpeed();
                 ReleaseHidden();
+                ReleaseBossRepeat();
                 ReleaseBossPhases();
                 _gt?.Uninstall(); _patch?.Uninstall(); foreach (var d in _detours.Values) d?.Disable();
                 _cmdBlock?.Uninstall();
@@ -197,6 +198,7 @@ public sealed partial class GameConnection : IDisposable
         _player = 0;
         _bosses = new();
         ResetBossInfo();
+        ResetBossRepeat();
         ResetBossPhase();
     }
 
@@ -267,6 +269,7 @@ public sealed partial class GameConnection : IDisposable
         DropDeadCharacters(); // the calls above can take a while: a load may have started meanwhile
         NoteCheats();
         StepBossPhase(now);
+        StepBossRepeat(now);
 
         if (_player != 0)
         {
@@ -866,6 +869,8 @@ public sealed partial class GameConnection : IDisposable
         _player = 0;
         _bosses = new();
         ResetBossInfo();
+        ReleaseBossRepeat();
+        ResetBossRepeat();
         ReleaseBossPhases();
         ResetBossPhase();
     }
@@ -2714,7 +2719,7 @@ public sealed partial class GameConnection : IDisposable
     /// <summary>Turns every cheat off in the game, then stops the worker.</summary>
     public void Dispose()
     {
-        HoldBossPhase = BossesCantDie = NoDamage = BossesNoDamage = NoDeath = false;
+        RepeatBossAttack = HoldBossPhase = BossesCantDie = NoDamage = BossesNoDamage = NoDeath = false;
         InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = OneShotKill = NoAilments = false;
         AllNoDamage = AllNoDeath = DisableAi = NoRoll = NoClip = GameSpeedOn = false;
         HideNothing();

@@ -62,6 +62,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         KillBossCommand = new RelayCommand(_ => _game.KillBoss(), _ => InGame);
         BossHpCommand = new RelayCommand(p => _game.SetBossHpPercent(int.Parse((string)p!)), _ => InGame);
         NextBossPhaseCommand = new RelayCommand(_ => _game.NextBossPhase(), _ => InGame);
+        PickNextBossAttackCommand = new RelayCommand(() => _game.PickNextBossAttack(), () => InGame);
         BossOverlay = new BossOverlayViewModel(Settings, _game);
         BossOverlay.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(BossOverlayViewModel.IsOpen)) OnPropertyChanged(nameof(BossOverlayButtonText)); };
         DebugViews = new DebugViewsViewModel(Settings, _game, m => LastAction = m);
@@ -137,6 +138,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new("Toggle.BossesCantDie", "Bosses: No Death", () => BossesCantDie = !BossesCantDie),
             new("Toggle.HoldBossPhase", "Boss: stay in phase", () => HoldBossPhase = !HoldBossPhase),
             new("NextBossPhase", "Boss: next phase", () => _game.NextBossPhase()),
+            new("Toggle.RepeatBossAttack", "Boss: repeat attack", () => RepeatBossAttack = !RepeatBossAttack),
+            new("RepeatBossAttack.Next", "Boss: repeat the next attack", () => { if (InGame) _game.PickNextBossAttack(); }),
             new("Toggle.InfiniteStamina", "Infinite Stamina", () => InfiniteStamina = !InfiniteStamina),
             new("Toggle.InfiniteFable", "Infinite Fable", () => InfiniteFable = !InfiniteFable),
             new("Toggle.InfiniteLegion", "Infinite Legion", () => InfiniteLegion = !InfiniteLegion),
@@ -251,7 +254,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     /// <summary>Turns every cheat off (like the button in the earlier practice tools).</summary>
     public void DisableAll()
     {
-        NoDamage = NoDeath = BossesNoDamage = BossesCantDie = HoldBossPhase = false;
+        NoDamage = NoDeath = BossesNoDamage = BossesCantDie = HoldBossPhase = RepeatBossAttack = false;
         InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = NoAilments = false;
         OneShotKill = DisableAi = AllNoDeath = AllNoDamage = NoRoll = NoClip = GameSpeedOn = false;
         _game.ResetCamera();
@@ -558,6 +561,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand BossHpCommand { get; }
     public RelayCommand KillBossCommand { get; }
     public RelayCommand NextBossPhaseCommand { get; }
+    public RelayCommand PickNextBossAttackCommand { get; }
 
     /// <summary>The Debug tab.</summary>
     public DebugViewsViewModel DebugViews { get; }
@@ -581,6 +585,53 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     private string _bossPhaseText = "";
     public string BossPhaseText { get => _bossPhaseText; private set => Set(ref _bossPhaseText, value); }
+
+    /// <summary>Repeat attack: each boss keeps doing the same attack.</summary>
+    public bool RepeatBossAttack
+    {
+        get => _game.RepeatBossAttack;
+        set { _game.RepeatBossAttack = _shownRepeat = value; OnPropertyChanged(); LastAction = value ? "Repeat attack on." : "Repeat attack off."; }
+    }
+    private bool _shownRepeat;
+
+    private string _bossRepeatText = "";
+    public string BossRepeatText { get => _bossRepeatText; private set => Set(ref _bossRepeatText, value); }
+
+    private IReadOnlyList<BossAttack> _bossAttacks = Array.Empty<BossAttack>();
+    /// <summary>The nearest boss's attacks, for the drop-down.</summary>
+    public IReadOnlyList<BossAttack> BossAttacks { get => _bossAttacks; private set => Set(ref _bossAttacks, value); }
+
+    private BossAttack? _selectedBossAttack;
+    private bool _refreshingAttacks;
+    private DateTime _attackPicked;
+    /// <summary>Picking an attack makes the nearest boss repeat it at once.</summary>
+    public BossAttack? SelectedBossAttack
+    {
+        get => _selectedBossAttack;
+        set
+        {
+            if (_refreshingAttacks || !Set(ref _selectedBossAttack, value) || value is null) return;
+            _attackPicked = DateTime.UtcNow;
+            _game.ChooseBossAttack(value.Code);
+        }
+    }
+
+    /// <summary>Shows what the game thread found: the attack list, and the attack being repeated as the selected one.</summary>
+    private void RefreshBossRepeat()
+    {
+        if (_shownRepeat != _game.RepeatBossAttack) { _shownRepeat = _game.RepeatBossAttack; OnPropertyChanged(nameof(RepeatBossAttack)); }
+        BossRepeatText = InGame ? _game.BossRepeatText : "";
+        _refreshingAttacks = true; // a drop-down whose list changes clears its selection by itself
+        var before = BossAttacks;
+        BossAttacks = InGame ? _game.BossAttacks : Array.Empty<BossAttack>();
+        _refreshingAttacks = false;
+        if (DateTime.UtcNow - _attackPicked < TimeSpan.FromMilliseconds(500)) return; // a pick on its way to the game
+        var repeated = _game.RepeatedBossAttack;
+        var selected = repeated == "" ? null : BossAttacks.FirstOrDefault(a => a.Code == repeated);
+        if (_selectedBossAttack == selected && ReferenceEquals(before, BossAttacks)) return;
+        _selectedBossAttack = selected;
+        OnPropertyChanged(nameof(SelectedBossAttack));
+    }
 
     public bool BossesCantDie
     {
@@ -642,6 +693,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             foreach (var r in Stats) { r.Value = -1; if (!r.Editing) r.Box = ""; }
             BossText = "No boss nearby";
             BossPhaseText = "";
+            RefreshBossRepeat();
             BossOverlay.Update(Array.Empty<BossInfo>());
             return;
         }
@@ -661,6 +713,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         BossText = s.Bosses.Count == 0 ? "No boss nearby"
             : string.Join("\n", s.Bosses.Select(b => $"{b.Name}: {b.Hp} / {b.HpMax}"));
         BossPhaseText = _game.BossPhaseText;
+        RefreshBossRepeat();
         BossOverlay.Update(_game.BossInfos);
     }
 

@@ -538,6 +538,26 @@
                                     ToolTip="Sets the boss's HP to where its next phase begins, so the game starts it. With Stay in phase on, the boss then stays in that phase."/>
                         </WrapPanel>
 
+                        <TextBlock Text="Repeat attack" Foreground="{StaticResource Accent}" Margin="0,12,0,6"/>
+                        <TextBlock Text="{Binding BossRepeatText}" Margin="0,0,0,6" TextWrapping="Wrap">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                    <Style.Triggers>
+                                        <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <CheckBox Content="Repeat attack" IsChecked="{Binding RepeatBossAttack}" Margin="0,0,0,6"
+                                  ToolTip="Each boss keeps doing the last attack it did, over and over, combo included. If it hasn't attacked yet, its first attack is repeated. A new phase picks a new attack."/>
+                        <WrapPanel>
+                            <Button Content="Pick next attack" Command="{Binding PickNextBossAttackCommand}" Margin="0,0,10,4"
+                                    ToolTip="Lets the boss choose again: the next attack it does becomes the repeated one."/>
+                            <TextBlock Text="Attack" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,6,4"/>
+                            <ComboBox ItemsSource="{Binding BossAttacks}" SelectedItem="{Binding SelectedBossAttack}" MinWidth="150" Margin="0,0,6,4"
+                                      ToolTip="The nearest boss's attacks, by the game's own names. Picking one makes the boss repeat it after its current move."/>
+                        </WrapPanel>
+
                         <TextBlock Text="Boss overlay" Foreground="{StaticResource Accent}" Margin="0,12,0,6"/>
                         <WrapPanel Margin="0,0,0,8">
                             <Button Content="{Binding BossOverlayButtonText}" Command="{Binding ToggleBossOverlayCommand}" Margin="0,0,6,4"
