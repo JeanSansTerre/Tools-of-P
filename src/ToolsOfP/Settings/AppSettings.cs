@@ -49,11 +49,7 @@ public sealed class AppSettings
     public int CharacterSpeed { get; set; } = 150;
     /// <summary>Debug tab: line thickness of the shapes drawn over the game.</summary>
     public int DebugLineThickness { get; set; } = 2;
-    /// <summary>Debug tab: shapes drawn by the game itself, behind walls and menus, instead of over it (JeanSansTerre).</summary>
-    public bool DebugInGame { get; set; } = true;
     public bool DebugThroughWalls { get; set; }
-    /// <summary>Debug tab: how far ahead moving things are drawn, in ms, to make up for the overlay's delay.</summary>
-    public int DebugLagCorrection { get; set; } = 15;
     /// <summary>Debug tab: hitboxes only while they can hit (JeanSansTerre).</summary>
     public bool DebugActiveOnly { get; set; } = true;
     /// <summary>Boss overlay (Bosses tab): opacity of the whole window and of its backdrop, in %.</summary>

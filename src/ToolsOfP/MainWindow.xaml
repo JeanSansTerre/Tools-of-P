@@ -14,8 +14,6 @@
             <DockPanel Margin="4,6,4,0">
                 <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                     <Button DockPanel.Dock="Left" Content="Warp" Command="{Binding DataContext.WarpCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" MinWidth="80"/>
-                    <Button DockPanel.Dock="Right" Content="Reload list" Command="{Binding DataContext.LoadWarpsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0"
-                            ToolTip="Reads the warps from the game again."/>
                     <ContentControl Style="{StaticResource Info}" Content="How it works" Margin="8,0,0,0" Tag="{Binding Help}"/>
                 </DockPanel>
                 <Grid>
@@ -376,8 +374,6 @@
                                 <ComboBox ItemsSource="{Binding Cranks}" SelectedIndex="{Binding Crank}" Width="90"
                                           ToolTip="Handle cranking (the stat the handle scales with)."/>
                             </StackPanel>
-                        <Button DockPanel.Dock="Right" Content="Reload list" Command="{Binding DataContext.LoadItemsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0"
-                                ToolTip="Reads the items from the game again."/>
                         <ContentControl Style="{StaticResource Info}" Content="How it works" Margin="8,0,0,0"
                                         Tag="Double-click an item to give it to yourself. The list shows with the game closed, but giving needs a loaded save."/>
                     </DockPanel>
@@ -529,7 +525,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
                         <StackPanel>
                             <TextBlock Text="Show" Style="{StaticResource Heading}"
-                                       ToolTip="Drawn over the game. Needs the game in borderless or windowed mode."/>
+                                       ToolTip="Drawn in the game's world: walls, characters and menus can cover the shapes."/>
                             <ItemsControl ItemsSource="{Binding Views}" Margin="0,0,0,8">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding IsOn}" ToolTip="{Binding Tip}" Margin="0,0,0,4" HorizontalAlignment="Left"/></DataTemplate>
@@ -547,9 +543,7 @@
                             <TextBlock Text="Options" Style="{StaticResource Heading}"/>
                             <CheckBox Content="Active hitboxes only" IsChecked="{Binding ActiveOnly}" Margin="0,0,0,4" HorizontalAlignment="Left"
                                       ToolTip="Shows a hitbox only while it can hit. Turn it off to also see idle weapons in grey."/>
-                            <CheckBox Content="Draw in the game" IsChecked="{Binding InGame}" Margin="0,0,0,4" HorizontalAlignment="Left"
-                                      ToolTip="The game draws the shapes in its world: walls, characters and menus can cover them. Turn it off to draw them over the game instead."/>
-                            <CheckBox Content="Show through walls" IsChecked="{Binding ThroughWalls}" IsEnabled="{Binding InGame}" Margin="0,0,0,4" HorizontalAlignment="Left"
+                            <CheckBox Content="Show through walls" IsChecked="{Binding ThroughWalls}" Margin="0,0,0,4" HorizontalAlignment="Left"
                                       ToolTip="Draws the shapes in front of walls and characters, still behind the menus."/>
                             <Grid Margin="0,4,0,4">
                                 <Grid.ColumnDefinitions>
@@ -558,15 +552,6 @@
                                 <TextBlock Text="Line thickness" VerticalAlignment="Center"/>
                                 <Slider Grid.Column="1" Minimum="1" Maximum="6" Value="{Binding Thickness}" SmallChange="1" LargeChange="1" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Column="2" Text="{Binding Thickness}" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
-                            </Grid>
-                            <Grid Margin="0,4,0,4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="90"/><ColumnDefinition Width="*" MaxWidth="260"/><ColumnDefinition Width="40"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Lag correction" VerticalAlignment="Center"
-                                           ToolTip="Only without Draw in the game. Raise it if the shapes trail behind when the camera turns, lower it if they run ahead."/>
-                                <Slider Grid.Column="1" Minimum="0" Maximum="60" Value="{Binding LagCorrection}" SmallChange="5" LargeChange="5" IsSnapToTickEnabled="True" TickFrequency="5" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="2" Text="{Binding LagCorrection, StringFormat={}{0} ms}" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
                             </Grid>
                             <TextBlock Text="Colors" Style="{StaticResource Heading}" Margin="0,8,0,6"/>
                             <ItemsControl ItemsSource="{Binding Legend}">

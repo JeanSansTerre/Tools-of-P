@@ -73,9 +73,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _game.LoadItemCache();
         ItemList.Load(_game.Items);
         GiveItemCommand = new RelayCommand(() => { if (ItemList.Selected is { } i) _game.GiveItem(i, ItemList.Count, i.CanUpgrade ? ItemList.Upgrade : 0, i.CanCrank ? ItemList.Crank : 0); }, () => InGame && ItemList.Selected is not null);
-        LoadItemsCommand = new RelayCommand(() => _game.LoadItems(), () => InGame);
         RefreshWarpCategories();
-        LoadWarpsCommand = new RelayCommand(() => _game.LoadStargazers(), () => InGame);
         OpenMenuCommand = new RelayCommand(OpenSelectedMenu, () => InGame && SelectedMenu is not null);
         MenuGroups = _game.Menus.Select(m => m.Group).Distinct().ToList();
         SelectedMenuGroup = MenuGroups.FirstOrDefault();
@@ -418,7 +416,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     // ---------- Warps ----------
 
-    public RelayCommand LoadWarpsCommand { get; }
     private bool _warpsRequested;
     public RelayCommand WarpCommand { get; }
     /// <summary>Warps sub-tabs (JeanSansTerre): Main, DLC; chapters on the left, Stargazers on the right.</summary>
@@ -557,7 +554,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     }
 
     public RelayCommand GiveItemCommand { get; }
-    public RelayCommand LoadItemsCommand { get; }
     private bool _itemsRequested;
 
     private void RefreshWarpCategories()
