@@ -139,10 +139,10 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
                         <StackPanel>
                             <ContentControl Content="Player" Style="{StaticResource Heading}"/>
-                            <CheckBox Content="No Damage" IsChecked="{Binding NoDamage}" Margin="0,0,0,4"
-                                      ToolTip="Your HP bar never moves."/>
                             <CheckBox Content="No Death" IsChecked="{Binding NoDeath}" Margin="0,0,0,4"
                                       ToolTip="Your HP goes down but stops at 1."/>
+                            <CheckBox Content="No Damage" IsChecked="{Binding NoDamage}" Margin="0,0,0,4"
+                                      ToolTip="Your HP bar never moves."/>
                             <CheckBox Content="No Roll" IsChecked="{Binding NoRoll}" Margin="0,0,0,4"
                                       ToolTip="You can't dodge. Holding the button still makes you run."/>
                             <CheckBox Content="Infinite Stamina" IsChecked="{Binding InfiniteStamina}" Margin="0,0,0,4"

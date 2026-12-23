@@ -127,8 +127,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             new("Cheats", new HotkeyActionViewModel[]
             {
-                new("Toggle.NoDamage", "No Damage", () => NoDamage = !NoDamage),
                 new("Toggle.NoDeath", "No Death", () => NoDeath = !NoDeath),
+                new("Toggle.NoDamage", "No Damage", () => NoDamage = !NoDamage),
                 new("Toggle.NoRoll", "No Roll", () => NoRoll = !NoRoll),
                 new("Toggle.InfiniteStamina", "Infinite Stamina", () => InfiniteStamina = !InfiniteStamina),
                 new("Toggle.InfiniteFable", "Infinite Fable", () => InfiniteFable = !InfiniteFable),
