@@ -137,7 +137,7 @@
             </Setter>
         </Style>
 
-        <!-- Tabs inside a tab (Warps): dark strip, selected tab underlined in gold -->
+        <!-- Tabs, main ones and those inside a tab: dark strip, selected tab underlined in gold -->
         <Style TargetType="TabControl">
             <Setter Property="Background" Value="{StaticResource Bg}"/>
             <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
@@ -176,49 +176,6 @@
                                 <Setter Property="Foreground" Value="{StaticResource ActiveTab}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <!-- Main tabs: sidebar on the left (milestone 5) -->
-        <Style x:Key="SideTab" TargetType="TabItem">
-            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TabItem">
-                        <Border x:Name="b" Padding="14,9" Background="Transparent" BorderThickness="3,0,0,0" BorderBrush="Transparent">
-                            <ContentPresenter ContentSource="Header" TextElement.Foreground="{TemplateBinding Foreground}" TextElement.FontSize="13.5"
-                                              TextElement.FontWeight="SemiBold"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="{StaticResource Fg}"/>
-                                <Setter TargetName="b" Property="Background" Value="{StaticResource Panel}"/>
-                            </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter Property="Foreground" Value="{StaticResource ActiveTab}"/>
-                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource ActiveTab}"/>
-                                <Setter TargetName="b" Property="Background" Value="{StaticResource Panel}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="SideTabs" TargetType="TabControl">
-            <Setter Property="ItemContainerStyle" Value="{StaticResource SideTab}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TabControl">
-                        <Border BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
-                            <DockPanel>
-                                <Border DockPanel.Dock="Left" Width="118" Background="{StaticResource Sidebar}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
-                                    <StackPanel IsItemsHost="True" Margin="0,8"/>
-                                </Border>
-                                <ContentPresenter ContentSource="SelectedContent"/>
-                            </DockPanel>
-                        </Border>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
