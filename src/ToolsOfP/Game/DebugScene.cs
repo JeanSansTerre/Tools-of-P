@@ -367,7 +367,44 @@ public sealed class DebugScene
     /// <summary>Test builds: who a hitbox works for this time.</summary>
     private string HitboxInfo(ulong hitbox, ulong comp) =>
         $", {_ue.ObjName(_ue.ClassOf(comp))} attached to {_ue.ObjName(_ue.Outer(Follow(comp, "AttachParent", 0xC0)))}, instigator {_ue.ObjName(Follow(hitbox, "Instigator", 0xD8))}, " +
-        $"hit owner {_ue.ObjName(Follow(Follow(hitbox, "HitColMgrComponent", 0x1F8), "HitColOwner", 0xB0))}";
+        $"hit owner {_ue.ObjName(HitOwner(hitbox))}, skill {SkillOf(Follow(hitbox, "HitColMgrComponent", 0x1F8))}, its actions: {string.Join(" ", Actions(HitOwner(hitbox)).Select(a => _ue.ObjName(_ue.ClassOf(a))))}";
+
+    /// <summary>FLHitContext: HitIndexInfo +0x44 (skill, index), OverrideSkillHitCodeName +0xA8.</summary>
+    private string SkillOf(ulong manager)
+    {
+        if (manager == 0) return "?";
+        var context = manager + (ulong)Off(manager, "Cached_HitContext", 0xB8);
+        return $"{_ue.FNameAt(context + 0x44)} #{_ue.R<int>(context + 0x4C)} ({_ue.FNameAt(context + 0xA8)})";
+    }
+
+    private ulong HitOwner(ulong hitbox) => Follow(Follow(hitbox, "HitColMgrComponent", 0x1F8), "HitColOwner", 0xB0);
+
+    /// <summary>What a character is doing (ULActMgrComponent::ActiveActionArray, a list of ULActBase).</summary>
+    private List<ulong> Actions(ulong character)
+    {
+        var result = new List<ulong>();
+        if (character == 0 || KindOf(_ue.ClassOf(character)) != Kind.Character) return result;
+        var manager = Follow(character, "ActMgrComponent", Offsets.Character_ActMgrComponent);
+        if (manager == 0) return result;
+        var list = manager + (ulong)Off(manager, "ActiveActionArray", 0x2C8);
+        var data = _ue.P(list);
+        for (int i = 0, n = Math.Clamp(_ue.R<int>(list + 8), 0, 16); i < n; i++) if (_ue.P(data + (ulong)i * 8) is var a and not 0) result.Add(a);
+        return result;
+    }
+
+    /// <summary>It plays the animation of being hit and no other one: an armoured enemy can go on attacking.</summary>
+    private bool IsReeling(ulong character)
+    {
+        var hit = false;
+        foreach (var a in Actions(character))
+        {
+            var cls = _ue.ClassOf(a);
+            if (_ue.IsA(cls, "LAction_HitAnim")) hit = true;
+            else if (_ue.IsA(cls, "LAction_SingleAnim")) return false;
+        }
+        return hit;
+    }
+
 
     private void DrawHitbox(Tracked t, bool activeOnly)
     {
@@ -379,7 +416,11 @@ public sealed class DebugScene
         var type = _ue.R<byte>(t.Address + (ulong)Off(t.Address, "CollisionOwnerType", 0x1F0));
         var collision = CollisionOn(comp);
         var on = type is 1 or 2 || (type == 0 && collision);
-        State(t, $"type {type}, collision {(collision ? "on" : "off")}{(on && Diag.Enabled ? HitboxInfo(t.Address, comp) : "")}");
+        // An enemy you hit gets one around its body for as long as it reels (JeanSansTerre: with the AI off too). It's no attack.
+        var owner = HitOwner(t.Address);
+        var reeling = on && owner != 0 && owner != _player && IsReeling(owner);
+        on &= !reeling;
+        State(t, $"type {type}, collision {(collision ? "on" : "off")}{(reeling ? ", from being hit" : "")}{((on || reeling) && Diag.Enabled ? HitboxInfo(t.Address, comp) : "")}");
         if (on || !activeOnly) DrawShape(comp, on ? DebugInk.Attack : DebugInk.Inactive);
     }
 
