@@ -367,7 +367,7 @@ public sealed class DebugScene
     /// <summary>Test builds: who a hitbox works for this time.</summary>
     private string HitboxInfo(ulong hitbox, ulong comp) =>
         $", {_ue.ObjName(_ue.ClassOf(comp))} attached to {_ue.ObjName(_ue.Outer(Follow(comp, "AttachParent", 0xC0)))}, instigator {_ue.ObjName(Follow(hitbox, "Instigator", 0xD8))}, " +
-        $"hit owner {_ue.ObjName(Follow(Follow(hitbox, "HitColMgrComponent", 0x1F8), "HitColOwner", 0xB0))}, {(Placed(comp, out var x) && Placed(Follow(_player, "RootComponent", 0xF0), out var p) ? Vector3.Distance(x.T, p.T) : -1):0} cm from you";
+        $"hit owner {_ue.ObjName(Follow(Follow(hitbox, "HitColMgrComponent", 0x1F8), "HitColOwner", 0xB0))}";
 
     private void DrawHitbox(Tracked t, bool activeOnly)
     {
