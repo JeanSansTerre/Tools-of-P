@@ -7,7 +7,9 @@ namespace ToolsOfP.Game;
 
 /// <summary>What the debug views can draw over the game.</summary>
 [Flags]
-public enum DebugLayers { None = 0, Hitboxes = 1, Hurtboxes = 2, Collision = 4, Sight = 8, Triggers = 16, Walls = 32 }
+public enum DebugLayers { None = 0, Hitboxes = 1, Hurtboxes = 2, Collision = 4, Sight = 8, Triggers = 16, Walls = 32,
+    /// <summary>With Hitboxes: leave out weapons and shapes that aren't attacking.</summary>
+    ActiveOnly = 64 }
 
 /// <summary>One colour per kind of line (see DebugOverlayWindow).</summary>
 public enum DebugInk { PlayerAttack, EnemyAttack, Inactive, PlayerBody, EnemyBody, Collision, Sight, Hearing, Trigger, Wall }
@@ -53,6 +55,8 @@ public readonly record struct Xform(Quaternion R, Vector3 T, Vector3 S)
 /// - Attack hitboxes: the game spawns an ALHitCollisionDynamic actor per hitbox while an attack is active; its
 ///   ShapeComponent is a box, capsule or sphere. Weapons (ALWeapon) also carry capsules along the handle and blade.
 ///   New actors are found by comparing each level's actor list (ULevel::Actors) with the one of the frame before.
+/// - When a weapon attacks: its owner's animation is inside a "weapon hit check" window (UAnimInstance::
+///   ActiveAnimNotifyState holds an LAnimNotifyState_WeaponHitCheck, with the hand it's for).
 /// - Hurtboxes: the bodies of the character's physics asset, each attached to a bone.
 /// - Body collision: the character's capsule.
 /// - Enemy sight: distance and angle in the NPC's data (FNPCInfo).
@@ -150,6 +154,7 @@ public sealed class DebugScene
         _kinds.Clear();     // blueprint classes come and go with the world
         _offsets.Clear();
         _meshes.Clear();
+        _notifyKinds.Clear();
     }
 
     /// <summary>ULevel::Actors isn't reflected: it's the list whose entries are actors that live in this level.</summary>
@@ -308,33 +313,98 @@ public sealed class DebugScene
     private bool ByPlayer(ulong actor, ulong player) =>
         Follow(actor, "Instigator", 0xD8) == player || Follow(actor, "Owner", 0xA0) is var o && (o == player || (o != 0 && Follow(o, "Owner", 0xA0) == player));
 
-    private void DrawHitbox(Tracked t, ulong player)
+    private void DrawHitbox(Tracked t, ulong player, bool activeOnly)
     {
         var comp = Follow(t.Address, "ShapeComponent", 0x1E8);
         if (comp == 0) comp = Follow(t.Address, "RootComponent", 0xF0);
         if (comp == 0) return;
-        var on = CollisionOn(comp);
-        State(t, on ? "collision on" : "collision off");
-        DrawShape(comp, !on ? DebugInk.Inactive : ByPlayer(t.Address, player) ? DebugInk.PlayerAttack : DebugInk.EnemyAttack);
+        // ELCollisionOwnerType: 1 attack, 2 destruction only, 3 and up guards. It only exists while its attack lasts.
+        var type = _ue.R<byte>(t.Address + (ulong)Off(t.Address, "CollisionOwnerType", 0x1F0));
+        var collision = CollisionOn(comp);
+        var on = type is 1 or 2 || (type == 0 && collision);
+        State(t, $"type {type}, collision {(collision ? "on" : "off")}");
+        if (on || !activeOnly) DrawShape(comp, !on ? DebugInk.Inactive : ByPlayer(t.Address, player) ? DebugInk.PlayerAttack : DebugInk.EnemyAttack);
     }
 
-    private void DrawWeapon(Tracked t, ulong player)
+    private void DrawWeapon(Tracked t, ulong player, bool activeOnly)
     {
-        var mine = ByPlayer(t.Address, player);
+        var owner = Wielder(t.Address);
+        var hand = _ue.R<byte>(t.Address + (ulong)Off(t.Address, "WeaponAttachPointType", 0x418));
+        var hands = owner == 0 ? 0 : AttackingHands(owner);
+        var attacking = hands != 0 && (hand == 0 || (hands & 1) != 0 || (hands & (1 << hand)) != 0);
+        var broken = (_ue.R<byte>(t.Address + (ulong)Off(t.Address, "bBrokenBlade", 0x398)) & 2) != 0;
+        var mine = owner == player || ByPlayer(t.Address, player);
         var state = "";
         foreach (var (name, dump) in WeaponParts)
         {
             var comp = Follow(t.Address, name, dump);
             if (comp == 0) continue;
-            var on = CollisionOn(comp);
-            if (on) state += name + " ";
-            DrawShape(comp, !on ? DebugInk.Inactive : mine ? DebugInk.PlayerAttack : DebugInk.EnemyAttack);
+            var collision = CollisionOn(comp);
+            if (collision) state += name + " ";
+            if (!collision && name == (broken ? "BladeCollisionComponent" : "BrokenBladeCollisionComponent")) continue;
+            var on = attacking || collision;
+            if (on || !activeOnly) DrawShape(comp, !on ? DebugInk.Inactive : mine ? DebugInk.PlayerAttack : DebugInk.EnemyAttack);
         }
-        State(t, "on: " + state);
+        State(t, $"{(attacking ? "attacking" : "idle")}, hand {hand}, collision on: {state}");
     }
 
     private static readonly (string, int)[] WeaponParts =
         { ("HandleCollisionComponent", 0x340), ("BladeCollisionComponent", 0x348), ("BrokenBladeCollisionComponent", 0x350) };
+
+    /// <summary>The character holding a weapon, or 0.</summary>
+    private ulong Wielder(ulong weapon)
+    {
+        foreach (var c in new[] { Follow(weapon, "Owner", 0xA0), Follow(weapon, "Instigator", 0xD8) })
+            if (c != 0 && KindOf(_ue.ClassOf(c)) == Kind.Character) return c;
+        return 0;
+    }
+
+    private readonly Dictionary<ulong, int> _hands = new();     // this frame's answers
+    private readonly Dictionary<ulong, string> _notifyKinds = new();
+
+    /// <summary>Which hands of a character are in the part of their attack that hits: one bit per ELWeaponAttachPointType
+    /// (1 right, 2 left, 3-5 extra; bit 0 = not specified), read from the running animation.</summary>
+    private int AttackingHands(ulong character)
+    {
+        if (_hands.TryGetValue(character, out var hands)) return hands;
+        var mesh = Follow(character, "Mesh", 0x240);
+        if (mesh != 0)
+        {
+            hands = HitWindows(character, Follow(mesh, "AnimScriptInstance", 0x6A0));
+            var linked = mesh + (ulong)Off(mesh, "LinkedInstances", 0x720);
+            var data = _ue.P(linked);
+            for (int i = 0, n = Math.Clamp(_ue.R<int>(linked + 8), 0, 16); i < n; i++) hands |= HitWindows(character, _ue.P(data + (ulong)i * 8));
+        }
+        return _hands[character] = hands;
+    }
+
+    private const int NotifyEventSize = 0xB8, NotifyStateClass = 0x50; // FAnimNotifyEvent
+
+    private int HitWindows(ulong character, ulong anim)
+    {
+        if (anim == 0) return 0;
+        var hands = 0;
+        var list = anim + (ulong)Off(anim, "ActiveAnimNotifyState", 0x170);
+        var data = _ue.P(list);
+        for (int i = 0, n = Math.Clamp(_ue.R<int>(list + 8), 0, 64); i < n; i++)
+        {
+            var notify = _ue.P(data + (ulong)(i * NotifyEventSize + NotifyStateClass));
+            var cls = notify == 0 ? 0 : _ue.ClassOf(notify);
+            if (cls == 0) continue;
+            if (!_notifyKinds.TryGetValue(cls, out var kind))
+                _notifyKinds[cls] = kind = _ue.IsA(cls, "LAnimNotifyState_WeaponHitCheck") ? "weapon" : _ue.IsA(cls, "LAnimNotifyStateBase_HitCheck") ? "other" : "";
+            if (kind == "") continue;
+            if (kind == "weapon")
+            {
+                int hand = _ue.R<byte>(notify + (ulong)Off(notify, "WeaponAttachPointType", 0x54)), dual = _ue.R<byte>(notify + (ulong)Off(notify, "DualHandType", 0x55));
+                if (hand < 8) hands |= 1 << hand;
+                if (dual is 1 or 2) hands |= 1 << dual;
+                Once($"window:{_ue.ObjName(_ue.ClassOf(character))}:{hand}:{dual}", $"{_ue.ObjName(_ue.ClassOf(character))}: weapon hit window, hand {hand}, dual {dual}");
+            }
+            else Once($"window:{_ue.ObjName(_ue.ClassOf(character))}:{cls:X}", $"{_ue.ObjName(_ue.ClassOf(character))}: hit window {_ue.ObjName(cls)} (makes its own hitbox)");
+        }
+        return hands;
+    }
 
     private int _stateLines;
 
@@ -673,7 +743,7 @@ public sealed class DebugScene
 
     private DebugFrame _frame = new();
     private Vector3 _eye, _fwd, _right, _up;
-    private float _scale, _cx, _cy;
+    private float _scaleX, _scaleY, _cx, _cy;
     private float _left, _top, _w, _h; // the part of the window the game draws in
 
     private bool ReadCamera(ulong player, int width, int height)
@@ -696,21 +766,158 @@ public sealed class DebugScene
             if (_w / _h > aspect) { _w = _h * aspect; _left = (width - _w) / 2; }
             else { _h = _w / aspect; _top = (height - _h) / 2; }
         }
-        // FMinimalViewInfo::CalculateProjectionMatrix: the FOV is the horizontal one, unless the player's setting says
-        // it's the vertical one (AspectRatio_MaintainYFOV = 0).
+        // The FOV is always the horizontal one, for a picture of the view's own aspect ratio. When the player's setting keeps
+        // the vertical angle (AspectRatio_MaintainYFOV = 0, this game's), a wider or narrower window doesn't change it.
+        // Taking it for the vertical angle drew everything too small, as if far behind the characters (JeanSansTerre, 1.0.186).
         var local = Follow(pc, "Player", 0x258);
         var axis = local == 0 ? 1 : _ue.R<byte>(local + (ulong)Off(local, "AspectRatioAxisConstraint", 0x94));
         var vertical = axis == 0 || (axis == 2 && _w <= _h);
-        _scale = (vertical ? _h : _w) / 2 / MathF.Tan(fov * MathF.PI / 360);
+        var wide = vertical && aspect is > 0.3f and < 5f ? _h * aspect : _w;
+        _scaleX = _scaleY = wide / 2 / MathF.Tan(fov * MathF.PI / 360);
         (_cx, _cy) = (_left + _w / 2, _top + _h / 2);
         Once("cam", $"camera: {width}x{height}, fov {fov:0.#}, axis setting {axis}, aspect {aspect:0.###}{((b[0x30] & 1) != 0 ? " (fixed)" : "")}");
+        UseRenderedView(local, b, width, height);
         return true;
+    }
+
+    // ---------- The view the picture was really drawn with ----------
+    //
+    // The camera manager's view isn't always what ends up on screen (camera effects, for example).
+    // The renderer keeps the matrices of the last frame it drew (FSceneViewState::PrevFrameViewInfo.ViewMatrices), reached
+    // from the local player. None of it is reflected, so the matrices are recognised by their form, once.
+
+    private const float ViewNear = 1000f;                       // cm between the two views, at most
+    private (int Pointer, int Nested, int At, int View)? _rendered; // Nested -1: the pointer itself is the view state
+    private long _nextViewScan, _viewSeen, _cameraMoved;
+    private int _viewScans, _compareLines;
+    private byte[] _lastView = Array.Empty<byte>(), _lastCamera = Array.Empty<byte>();
+    private string _lastCompare = "";
+    private long _nextCompare;
+
+    private readonly record struct RenderedView(Vector3 Eye, Vector3 Fwd, Vector3 Right, Vector3 Up, float X, float Y, float OffX, float OffY);
+
+    /// <summary>A perspective projection as the engine writes it: scale, optional shift, depth.</summary>
+    private static bool IsProjection(ReadOnlySpan<float> m) =>
+        m[0] is > 0.1f and < 20 && m[5] is > 0.1f and < 20 && m[5] / m[0] is > 0.9f and < 4.5f
+        && m[1] == 0 && m[2] == 0 && m[3] == 0 && m[4] == 0 && m[6] == 0 && m[7] == 0 && m[12] == 0 && m[13] == 0 && m[15] == 0
+        && MathF.Abs(m[8]) < 0.5f && MathF.Abs(m[9]) < 0.5f && MathF.Abs(m[11] - 1) < 1e-4f;
+
+    /// <summary>World to view: right, up and forward are the columns, the last row moves the eye to the origin.</summary>
+    private static bool IsView(ReadOnlySpan<float> m, out Vector3 eye, out Vector3 fwd, out Vector3 right, out Vector3 up)
+    {
+        right = new(m[0], m[4], m[8]); up = new(m[1], m[5], m[9]); fwd = new(m[2], m[6], m[10]);
+        eye = -(right * m[12] + up * m[13] + fwd * m[14]);
+        return m[3] == 0 && m[7] == 0 && m[11] == 0 && MathF.Abs(m[15] - 1) < 1e-4f && float.IsFinite(eye.X + eye.Y + eye.Z)
+            && MathF.Abs(right.LengthSquared() - 1) < 0.01f && MathF.Abs(up.LengthSquared() - 1) < 0.01f && MathF.Abs(fwd.LengthSquared() - 1) < 0.01f
+            && MathF.Abs(Vector3.Dot(right, up)) < 0.01f && MathF.Abs(Vector3.Dot(right, fwd)) < 0.01f;
+    }
+
+    private bool Matches(Vector3 eye, Vector3 fwd) => Vector3.Distance(eye, _eye) < ViewNear && Vector3.Dot(fwd, _fwd) > 0.8f;
+
+    private void FindRenderedView(ulong local)
+    {
+        var module = _ue.ModuleBase;
+        bool IsNative(ulong p) => p >= 0x10000 && (p & 7) == 0 && _ue.P(p) is var table && table > module && table - module < 0x2000_0000;
+        var page = new byte[0x8000];
+        var seen = new HashSet<ulong>();
+        (float Distance, (int, int, int, int) Where)? best = null;
+        void Look(ulong state, int pointer, int nested)
+        {
+            if (!seen.Add(state) || !IsNative(state)) return;
+            var size = 0;
+            while (size < page.Length && _m.Read(state + (ulong)size, page.AsSpan(size, 0x400))) size += 0x400;
+            var f = MemoryMarshal.Cast<byte, float>(page.AsSpan(0, size));
+            for (var o = 0; o + 16 <= f.Length; o += 4)
+            {
+                if (!IsProjection(f.Slice(o, 16))) continue;
+                for (var v = 16; v <= 16 * 8 && o + v + 16 <= f.Length; v += 16)
+                {
+                    if (!IsView(f.Slice(o + v, 16), out var eye, out var fwd, out _, out _) || !Matches(eye, fwd)) continue;
+                    var d = Vector3.Distance(eye, _eye);
+                    _log($"drawn view: player +0x{pointer:X}{(nested < 0 ? "" : $" > +0x{nested:X}")} > +0x{o * 4:X}, view matrix +0x{v * 4:X}, {d:0.#} cm from the camera manager's");
+                    if (best is null || d < best.Value.Distance - 0.5f) best = (d, (pointer, nested, o * 4, v * 4));
+                    break;
+                }
+            }
+        }
+        for (var p = 0x60; p < 0x258; p += 8)
+        {
+            var a = _ue.P(local + (ulong)p);
+            if (a < 0x10000 || (a & 7) != 0) continue;
+            Look(a, p, -1);
+            for (var n = 0; n < 0x40; n += 8) if (_ue.P(a + (ulong)n) is var b and >= 0x10000) Look(b, p, n);
+        }
+        _rendered = best?.Where;
+        if (best is null) Once("noview", "drawn view not found: using the camera manager's");
+    }
+
+    private bool ReadRenderedView(ulong local, long now, out RenderedView view)
+    {
+        view = default;
+        var (pointer, nested, at, viewAt) = _rendered!.Value;
+        var state = _ue.P(local + (ulong)pointer);
+        if (nested >= 0 && state != 0) state = _ue.P(state + (ulong)nested);
+        var raw = new byte[viewAt + 0x40];
+        if (state == 0 || !_m.Read(state + (ulong)at, raw)) return false;
+        var f = MemoryMarshal.Cast<byte, float>(raw.AsSpan());
+        if (!IsProjection(f[..16]) || !IsView(f.Slice(viewAt / 4, 16), out var eye, out var fwd, out var right, out var up)) return false;
+        if (!raw.AsSpan().SequenceEqual(_lastView)) { _lastView = raw; _viewSeen = now; _cameraMoved = 0; }
+        // The copy next to it is the same without the anti-aliasing shake.
+        var p = viewAt > 0x40 && IsProjection(f.Slice(16, 16)) ? f.Slice(16, 16) : f[..16];
+        view = new RenderedView(eye, fwd, right, up, p[0], p[5], p[8], p[9]);
+        // Not kept up to date while the game is paused: once the camera has moved without it, it's an old view.
+        return Matches(eye, fwd) && (_cameraMoved == 0 || now - _cameraMoved < 100);
+    }
+
+    private void UseRenderedView(ulong local, byte[] camera, int width, int height)
+    {
+        if (local == 0) return;
+        var now = Environment.TickCount64;
+        if (!camera.AsSpan().SequenceEqual(_lastCamera)) { _lastCamera = camera; if (_cameraMoved == 0) _cameraMoved = now; }
+        if (_rendered is null)
+        {
+            if (now < _nextViewScan || _viewScans >= 30) return;
+            _nextViewScan = now + 1000;
+            _viewScans++;
+            FindRenderedView(local);
+            if (_rendered is null) return;
+            _cameraMoved = 0;
+        }
+        if (!ReadRenderedView(local, now, out var v))
+        {
+            if (now - _viewSeen > 5000 && _cameraMoved != 0 && _viewScans < 30) _rendered = null; // moved, or a long pause: look again
+            return;
+        }
+        // Black bars if the view isn't as wide as the window.
+        float w = width, h = height, aspect = v.Y / v.X;
+        if (w / h > aspect * 1.01f) w = h * aspect; else if (w / h < aspect / 1.01f) h = w / aspect;
+        Compare(v, w, h, now);
+        (_left, _top, _w, _h) = ((width - w) / 2, (height - h) / 2, w, h);
+        (_eye, _fwd, _right, _up) = (v.Eye, v.Fwd, v.Right, v.Up);
+        (_scaleX, _scaleY) = (v.X * w / 2, v.Y * h / 2);
+        (_cx, _cy) = (_left + w / 2 * (1 + v.OffX), _top + h / 2 * (1 - v.OffY));
+    }
+
+    /// <summary>Test builds: how far the camera manager's view is from the drawn one.</summary>
+    private void Compare(RenderedView v, float w, float h, long now)
+    {
+        if (!Diag.Enabled || now < _nextCompare || _compareLines >= 80) return;
+        _nextCompare = now + 1000;
+        var d = ToView(v.Eye);
+        var turn = MathF.Acos(Math.Clamp(Vector3.Dot(v.Fwd, _fwd), -1, 1)) * 180 / MathF.PI;
+        var line = $"drawn view against the camera manager's: {d.X:0} forward, {d.Y:0} right, {d.Z:0} up (cm), turned {turn:0.0} deg, " +
+                   $"zoom {v.X * w / 2 / _scaleX:0.00} x {v.Y * h / 2 / _scaleY:0.00}, shift {v.OffX:0.000} {v.OffY:0.000}, " +
+                   $"width angle {2 * MathF.Atan(1 / v.X) * 180 / MathF.PI:0.0} deg";
+        if (line == _lastCompare) return;
+        _lastCompare = line;
+        _compareLines++;
+        _log(line);
     }
 
     private const float Near = 5f;
 
     private Vector3 ToView(Vector3 p) { var d = p - _eye; return new Vector3(Vector3.Dot(d, _fwd), Vector3.Dot(d, _right), Vector3.Dot(d, _up)); }
-    private Vector2 ToScreen(Vector3 v) => new(_cx + v.Y / v.X * _scale, _cy - v.Z / v.X * _scale);
+    private Vector2 ToScreen(Vector3 v) => new(_cx + v.Y / v.X * _scaleX, _cy - v.Z / v.X * _scaleY);
 
     private Vector2? Project(Vector3 p)
     {
@@ -777,6 +984,7 @@ public sealed class DebugScene
         ScanLevels(level, now);
         if (!ReadCamera(player, width, height)) return null; // after the scan, right before drawing: as fresh as it gets
         _frame = new DebugFrame();
+        _hands.Clear();
         foreach (var s in _levels.Values)
             foreach (var t in s.Actors)
             {
@@ -791,8 +999,8 @@ public sealed class DebugScene
                 if (!wanted || _ue.ClassOf(t.Address) != t.Class) continue; // gone since the list was read
                 switch (t.Kind)
                 {
-                    case Kind.Hitbox: DrawHitbox(t, player); break;
-                    case Kind.Weapon: DrawWeapon(t, player); break;
+                    case Kind.Hitbox: DrawHitbox(t, player, layers.HasFlag(DebugLayers.ActiveOnly)); break;
+                    case Kind.Weapon: DrawWeapon(t, player, layers.HasFlag(DebugLayers.ActiveOnly)); break;
                     case Kind.Character: DrawCharacter(t, player, layers, now); break;
                     default: DrawVolume(t, now); break;
                 }

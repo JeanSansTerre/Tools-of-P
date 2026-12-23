@@ -72,7 +72,15 @@ public sealed class DebugViewsViewModel : ViewModelBase
         set { _s.DebugLineThickness = Math.Clamp(value, 1, 6); _s.Save(); OnPropertyChanged(); }
     }
 
-    public DebugFrame? Read(int width, int height) => _game.ReadDebugFrame(Layers, width, height);
+    /// <summary>Hitboxes are only drawn while they can hit.</summary>
+    public bool ActiveOnly
+    {
+        get => _s.DebugActiveOnly;
+        set { if (_s.DebugActiveOnly == value) return; _s.DebugActiveOnly = value; _s.Save(); OnPropertyChanged(); }
+    }
+
+    public DebugFrame? Read(int width, int height) =>
+        _game.ReadDebugFrame(_s.DebugActiveOnly && IsDrawing ? Layers | DebugLayers.ActiveOnly : Layers, width, height);
     public int GameProcessId => _game.ProcessId;
 
     public void AllOff()

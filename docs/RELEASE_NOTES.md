@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Debug tab: shapes have the right size and place (the tool misread the camera's zoom, so they looked too small and far behind the characters). They now also follow the view the game really drew its last picture with. Active hitboxes only (on by default) shows a hitbox only while it can hit, read from the attack animation.
+
 - Debug tab: views drawn over the game. Hitboxes (yours green, enemies' red, a weapon that isn't attacking grey), hurtboxes, character collision, enemy sight, trigger zones and invisible walls. Hide map, characters, effects or fog so they stand out. Each has a hotkey. Needs the game in borderless or windowed mode. Test builds write ToolsOfP-debugviews.txt.
 
 - Game Speed (experimental): a checkbox and a speed box in % (10 to 400) slow down or speed up the whole game. Hotkeys for on/off, faster and slower. Loading screens run at normal speed. Test builds write ToolsOfP-gamespeed.txt.

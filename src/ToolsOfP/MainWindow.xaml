@@ -591,6 +591,8 @@
                                 <DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding IsOn}" ToolTip="{Binding Tip}" Margin="0,0,0,4" HorizontalAlignment="Left"/></DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <CheckBox Content="Active hitboxes only" IsChecked="{Binding ActiveOnly}" Margin="0,0,0,8" HorizontalAlignment="Left"
+                                  ToolTip="Shows a hitbox only while it can hit. Turn it off to also see idle weapons in grey."/>
                         <Grid Margin="0,0,0,12">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="100"/><ColumnDefinition Width="*" MaxWidth="260"/><ColumnDefinition Width="50"/>
