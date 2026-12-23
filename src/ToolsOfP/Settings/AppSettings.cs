@@ -13,7 +13,7 @@ public sealed class HotkeyBinding
 }
 
 /// <summary>A warp spot the user saved on the Warps > Custom tab.</summary>
-public sealed class CustomWarp
+public class CustomWarp
 {
     public string Name { get; set; } = "";
     /// <summary>The game's persistent level (ULWorldSystem::CurrentLevelName) the spot is in.</summary>
@@ -24,6 +24,15 @@ public sealed class CustomWarp
     public float Yaw { get; set; }
     /// <summary>The nearest Stargazer or boss gate when it was saved: loaded first when warping from another area.</summary>
     public string Anchor { get; set; } = "";
+}
+
+/// <summary>The spot of the Save position / Load position buttons and hotkeys.</summary>
+public sealed class SavedPosition : CustomWarp
+{
+    /// <summary>Height of the ground below the spot, or null if there was none.</summary>
+    public float? GroundZ { get; set; }
+    public float CameraPitch { get; set; }
+    public float CameraYaw { get; set; }
 }
 
 public sealed class AppSettings
@@ -74,6 +83,8 @@ public sealed class AppSettings
     public double? WindowHeight { get; set; }
 
     public List<CustomWarp> CustomWarps { get; set; } = new();
+    /// <summary>Kept between sessions.</summary>
+    public SavedPosition? Position { get; set; }
 
     /// <summary>Action id -> key. No defaults: the user picks every key.</summary>
     public Dictionary<string, HotkeyBinding> Hotkeys { get; set; } = new();

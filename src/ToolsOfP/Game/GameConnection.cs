@@ -734,37 +734,18 @@ public sealed partial class GameConnection : IDisposable
     /// </summary>
     private void DropToGround(GameThread gt)
     {
-        var ue = _ue!;
         if (_getLocFn == 0)
         {
             _getLocFn = gt.Function("Actor", "K2_GetActorLocation");
             _setLocFn = gt.Function("Actor", "K2_SetActorLocation");
             _getLocRet = _getLocFn == 0 ? null : gt.Parameters(_getLocFn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
         }
-        if (_traceFn == 0)
-        {
-            _traceFn = gt.Function("KismetSystemLibrary", "LineTraceSingle");
-            _sysLib = ue.FindInstancesIncludingDefaults("KismetSystemLibrary").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
-        }
         var ret = _getLocRet;
-        if (ret is null || _setLocFn == 0 || _traceFn == 0 || _sysLib == 0) return;
+        if (ret is null || _setLocFn == 0) return;
         var l = gt.Call(_player, _getLocFn);
         if (l is null) return;
         float x = BitConverter.ToSingle(l, ret.Offset), y = BitConverter.ToSingle(l, ret.Offset + 4), z = BitConverter.ToSingle(l, ret.Offset + 8);
-        var player = _player;
-        var r = gt.Call(_sysLib, _traceFn, (b, p) =>
-        {
-            BitConverter.TryWriteBytes(b.AsSpan(p("WorldContextObject").Offset), player);
-            var st = p("Start").Offset; var en = p("End").Offset;
-            BitConverter.TryWriteBytes(b.AsSpan(st), x); BitConverter.TryWriteBytes(b.AsSpan(st + 4), y); BitConverter.TryWriteBytes(b.AsSpan(st + 8), z);
-            BitConverter.TryWriteBytes(b.AsSpan(en), x); BitConverter.TryWriteBytes(b.AsSpan(en + 4), y); BitConverter.TryWriteBytes(b.AsSpan(en + 8), z - 20000f);
-            b[p("TraceChannel").Offset] = 0;   // Visibility
-            b[p("bIgnoreSelf").Offset] = 1;
-        });
-        var hitP = r is null ? null : gt.Parameters(_traceFn).Params.FirstOrDefault(p => p.Name == "OutHit");
-        var okP = gt.Parameters(_traceFn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
-        if (r is null || hitP is null || okP is null || r[okP.Offset] == 0) return;
-        var gz = BitConverter.ToSingle(r, hitP.Offset + 0x18 + 8); // ImpactPoint.Z
+        if (GroundBelow(gt, _player, x, y, z, z - GroundReach) is not { } gz) return;
         if (z - gz < 150f) return; // already near the ground
         gt.Call(_player, _setLocFn, (b, p) =>
         {
@@ -773,6 +754,31 @@ public sealed partial class GameConnection : IDisposable
             BitConverter.TryWriteBytes(b.AsSpan(o + 8), gz + 100f); // capsule half height, about
             b[p("bTeleport").Offset] = 1;
         });
+    }
+
+    /// <summary>Height of the first ground straight below a point, down to <paramref name="lowest"/>; null if there's none.</summary>
+    private float? GroundBelow(GameThread gt, ulong player, float x, float y, float z, float lowest)
+    {
+        var ue = _ue!;
+        if (_traceFn == 0)
+        {
+            _traceFn = gt.Function("KismetSystemLibrary", "LineTraceSingle");
+            _sysLib = ue.FindInstancesIncludingDefaults("KismetSystemLibrary").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
+        }
+        if (_traceFn == 0 || _sysLib == 0) return null;
+        var r = gt.Call(_sysLib, _traceFn, (b, p) =>
+        {
+            BitConverter.TryWriteBytes(b.AsSpan(p("WorldContextObject").Offset), player);
+            var st = p("Start").Offset; var en = p("End").Offset;
+            BitConverter.TryWriteBytes(b.AsSpan(st), x); BitConverter.TryWriteBytes(b.AsSpan(st + 4), y); BitConverter.TryWriteBytes(b.AsSpan(st + 8), z);
+            BitConverter.TryWriteBytes(b.AsSpan(en), x); BitConverter.TryWriteBytes(b.AsSpan(en + 4), y); BitConverter.TryWriteBytes(b.AsSpan(en + 8), lowest);
+            b[p("TraceChannel").Offset] = 0;   // Visibility
+            b[p("bIgnoreSelf").Offset] = 1;
+        });
+        var hitP = r is null ? null : gt.Parameters(_traceFn).Params.FirstOrDefault(p => p.Name == "OutHit");
+        var okP = gt.Parameters(_traceFn).Params.FirstOrDefault(p => p.Name == "ReturnValue");
+        if (r is null || hitP is null || okP is null || r[okP.Offset] == 0) return null;
+        return BitConverter.ToSingle(r, hitP.Offset + 0x18 + 8); // ImpactPoint.Z
     }
 
     /// <summary>No Clip hotkeys: glide up (+1) or down (-1) for a moment; pressing again (or holding) keeps going.</summary>
@@ -2151,7 +2157,8 @@ public sealed partial class GameConnection : IDisposable
         var save = SaveAddress();
         if (anchor is null || world == 0 || tpo == 0 || save == 0)
         {
-            if (sameLevel) { MoveToCustom(warp, 0); return; }
+            // A saved position only gets here when its area isn't in memory: moving there would leave you in the void.
+            if (sameLevel && warp is not Settings.SavedPosition) { MoveToCustom(warp, 0); return; }
             Message?.Invoke(warp.Anchor.Length == 0
                 ? $"{warp.Name} is in another area. Save it again to warp there from anywhere, or warp to a Stargazer there first."
                 : $"{warp.Name} is in another area, and its Stargazer wasn't found. Warp to a Stargazer there first.");
@@ -2208,7 +2215,16 @@ public sealed partial class GameConnection : IDisposable
             try { File.WriteAllText(ToolsOfP.Diag.File("ToolsOfP-customwarp.txt"), log.ToString()); } catch { }
             _customLog = null;
         }
-        if (dist >= 0 && dist <= minDistance) { Message?.Invoke($"Warped to {warp.Name}."); return; }
+        var position = warp as Settings.SavedPosition;
+        if (position is not null)
+        {
+            // Loading while running or falling: don't carry the speed over.
+            var move = _ue!.P(player + 0x248); // ACharacter::CharacterMovement
+            if (move != 0) gt.Call(move, gt.Function("MovementComponent", "StopMovementImmediately"));
+            // Frozen by the freecam: unfreezing gives the character its rotation back, so make it the new one.
+            if (_camPlayerRot is { } frozen) frozen[1] = warp.Yaw;
+        }
+        if (position is null && dist >= 0 && dist <= minDistance) { Message?.Invoke($"Warped to {warp.Name}."); return; }
         var tp = gt.Function("Actor", "K2_TeleportTo");
         var r = tp == 0 ? null : gt.Call(player, tp, (b, p) =>
         {
@@ -2218,6 +2234,17 @@ public sealed partial class GameConnection : IDisposable
             BitConverter.TryWriteBytes(b.AsSpan(loc + 8), warp.Z);
             BitConverter.TryWriteBytes(b.AsSpan(p("DestRotation").Offset + 4), warp.Yaw);
         });
+        // The game refuses a spot where something else stands now (an enemy): put the character there anyway.
+        if (position is not null && r is not null && gt.Parameters(tp).Params.FirstOrDefault(p => p.Name == "ReturnValue") is { } moved && r[moved.Offset] == 0)
+            r = gt.Call(player, gt.Function("Actor", "K2_SetActorLocationAndRotation"), (b, p) =>
+            {
+                var loc = p("NewLocation").Offset;
+                BitConverter.TryWriteBytes(b.AsSpan(loc), warp.X);
+                BitConverter.TryWriteBytes(b.AsSpan(loc + 4), warp.Y);
+                BitConverter.TryWriteBytes(b.AsSpan(loc + 8), warp.Z);
+                BitConverter.TryWriteBytes(b.AsSpan(p("NewRotation").Offset + 4), warp.Yaw);
+                b[p("bTeleport").Offset] = 1;
+            });
         // Camera behind the character, facing the saved direction (JeanSansTerre): AController::SetControlRotation.
         if (r is not null)
         {
@@ -2226,10 +2253,11 @@ public sealed partial class GameConnection : IDisposable
             var cr = cret is null ? null : gt.Call(player, getCtrl);
             var ctrl = cr is null ? 0 : BitConverter.ToUInt64(cr, cret!.Offset);
             var setRot = gt.Function("Controller", "SetControlRotation");
-            if (ctrl != 0 && setRot != 0)
+            if (ctrl != 0 && position is not null) SetControlRotation(gt, ctrl, position.CameraPitch, position.CameraYaw);
+            else if (ctrl != 0 && setRot != 0)
                 gt.Call(ctrl, setRot, (b, p) => BitConverter.TryWriteBytes(b.AsSpan(p("NewRotation").Offset + 4), warp.Yaw)); // Pitch 0, Yaw, Roll 0
         }
-        Message?.Invoke(r is null ? "Warp failed: " + gt.LastError : $"Warped to {warp.Name}.");
+        Message?.Invoke(r is null ? "Warp failed: " + gt.LastError : position is not null ? "Position loaded." : $"Warped to {warp.Name}.");
     }
 
     // ---------- Commands (queue with Enqueue) ----------

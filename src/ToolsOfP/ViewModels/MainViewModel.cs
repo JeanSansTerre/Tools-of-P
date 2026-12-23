@@ -120,6 +120,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             CustomWarpName = "";
             SaveCustomWarps();
         }, () => SelectedCustom is not null && !string.IsNullOrWhiteSpace(CustomWarpName));
+        SavePositionCommand = new RelayCommand(SavePosition, () => InGame);
+        LoadPositionCommand = new RelayCommand(LoadPosition, () => InGame && Settings.Position is not null);
         WarpCommand = new RelayCommand(o => { if ((o as WarpGroup)?.Selected is { } w) _game.WarpToStargazer(w); }, o => InGame && (o as WarpGroup)?.Selected is not null);
 
         // One group per tab of the app, in the order of its controls (JeanSansTerre: no scrolling through one long list).
@@ -160,6 +162,11 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 new("PlayerHp.100", "Refill your HP", () => _game.RefillHp()),
                 new("AddErgo", "Ergo up", () => _game.AddErgo(Settings.ErgoAmount)),
                 new("SubErgo", "Ergo down", () => _game.AddErgo(-Settings.ErgoAmount)),
+            }),
+            new("Warps", new HotkeyActionViewModel[]
+            {
+                new("Position.Save", "Save position", SavePosition),
+                new("Position.Load", "Load position", LoadPosition),
             }),
             new("Bosses", new HotkeyActionViewModel[]
             {
@@ -422,6 +429,20 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public WarpGroup MainWarps { get; } = new("Double-click a Stargazer to warp. Works even for Stargazers you haven't activated (greyed out).");
     public WarpGroup DlcWarps { get; } = new("Double-click a Stargazer to warp. Works even for Stargazers you haven't activated (greyed out).");
     public WarpGroup BossWarpGroup { get; } = new("Double-click a boss to warp in front of its arena, at the spot the game's Boss Challenge uses.");
+
+    public RelayCommand SavePositionCommand { get; }
+    public RelayCommand LoadPositionCommand { get; }
+    private void SavePosition() => _game.SavePosition(p => App.Current?.Dispatcher.BeginInvoke(() =>
+    {
+        Settings.Position = p;
+        Settings.Save();
+        CommandManager.InvalidateRequerySuggested();
+    }));
+    private void LoadPosition()
+    {
+        if (Settings.Position is { } p) _game.LoadPosition(p);
+        else LastAction = "No position saved yet.";
+    }
 
     /// <summary>Warps > Custom: spots the user saved, kept in the settings file.</summary>
     public System.Collections.ObjectModel.ObservableCollection<CustomWarp> CustomWarps { get; }
