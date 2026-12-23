@@ -47,6 +47,8 @@ public sealed class AppSettings
     public int FreecamSpeed { get; set; } = 5;
     /// <summary>Game Speed in % of the normal speed.</summary>
     public int GameSpeed { get; set; } = 50;
+    /// <summary>Debug tab: line thickness of the shapes drawn over the game.</summary>
+    public int DebugLineThickness { get; set; } = 2;
     /// <summary>Bosses can't die: refill a boss to full when it drops below this % of its max HP.</summary>
     public int BossRefillPercent { get; set; } = 10;
     /// <summary>Boss overlay (Bosses tab): opacity of the whole window and of its backdrop, in %.</summary>

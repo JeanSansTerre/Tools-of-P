@@ -42,6 +42,7 @@ public sealed partial class GameConnection
         Add(OneShotKill, "One-Shot Kill"); Add(NoRoll, "No Roll"); Add(DisableAi, "Disable AI"); Add(NoClip, "No Clip");
         Add(HoldBossPhase, "Stay in phase"); Add(BossInfoWanted, "Boss overlay");
         Add(Camera != CameraMode.Normal, "Freecam " + Camera);
+        for (var i = 0; i < _hide.Length; i++) Add(_hide[i], HideNames[i]);
         Add(GameSpeedOn, $"Game Speed {GameSpeed}%");
         for (var i = 0; i < AilmentImmune.Length; i++) Add(AilmentImmune[i], "No " + AilmentLabels[i]);
         return list.Count == 0 ? "none" : string.Join(", ", list);

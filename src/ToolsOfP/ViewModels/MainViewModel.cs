@@ -63,6 +63,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         NextBossPhaseCommand = new RelayCommand(_ => _game.NextBossPhase(), _ => InGame);
         BossOverlay = new BossOverlayViewModel(Settings, _game);
         BossOverlay.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(BossOverlayViewModel.IsOpen)) OnPropertyChanged(nameof(BossOverlayButtonText)); };
+        DebugViews = new DebugViewsViewModel(Settings, _game, m => LastAction = m);
         ToggleBossOverlayCommand = new RelayCommand(ToggleBossOverlay);
         RecordHotkeyCommand = new RelayCommand(p => StartRecording(p as HotkeyActionViewModel));
         ClearHotkeyCommand = new RelayCommand(p => ClearHotkey(p as HotkeyActionViewModel));
@@ -169,6 +170,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new("BossHp.1", "Boss HP: 1", () => _game.SetBossHpPercent(1)),
             new("BossOverlay", "Boss overlay", ToggleBossOverlay),
         };
+        foreach (var t in DebugViews.Views.Concat(DebugViews.Hides))
+            ((List<HotkeyActionViewModel>)HotkeyActions).Add(new(t.Id, t.Name, () => t.IsOn = !t.IsOn));
         foreach (var a in HotkeyActions)
             if (Settings.Hotkeys.TryGetValue(a.Id, out var b)) a.Binding = b;
         UpdateHotkeyConflicts();
@@ -250,6 +253,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = NoAilments = false;
         OneShotKill = DisableAi = AllNoDeath = AllNoDamage = NoRoll = NoClip = GameSpeedOn = false;
         _game.ResetCamera();
+        DebugViews.AllOff();
         LastAction = "All cheats off.";
     }
 
@@ -551,6 +555,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand PlayerHpCommand { get; }
     public RelayCommand BossHpCommand { get; }
     public RelayCommand NextBossPhaseCommand { get; }
+
+    /// <summary>The Debug tab.</summary>
+    public DebugViewsViewModel DebugViews { get; }
 
     public BossOverlayViewModel BossOverlay { get; }
     public RelayCommand ToggleBossOverlayCommand { get; }

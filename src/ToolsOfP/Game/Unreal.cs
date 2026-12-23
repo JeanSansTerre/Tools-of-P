@@ -52,6 +52,17 @@ public sealed class Unreal
         CandidateInfo = $"{arrays.Count} object-array and {pools.Count} name-pool candidates, none validated";
     }
 
+    private Unreal(ProcessMemory m, ulong moduleBase, ulong objectArray, ulong namePool)
+    {
+        _m = m;
+        ModuleBase = moduleBase;
+        ObjectArray = objectArray;
+        NamePool = namePool;
+    }
+
+    /// <summary>A reader of the same game for another thread: the name cache isn't safe to share.</summary>
+    public Unreal Fork() => new(_m, ModuleBase, ObjectArray, NamePool);
+
     private static int I32(byte[] b, int o) => BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(o));
     private static ulong U64(byte[] b, int o) => BinaryPrimitives.ReadUInt64LittleEndian(b.AsSpan(o));
     private static bool IsPtr(ulong p) => p > 0x10000 && p < 0x7FFF_FFFF_FFFF;

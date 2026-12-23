@@ -18,6 +18,7 @@ public partial class MainWindow : Window
         DataContext = _vm;
         PreviewMouseDown += Window_PreviewMouseDown;
         _vm.BossOverlay.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(BossOverlayViewModel.IsVisible)) SyncBossOverlay(); };
+        _vm.DebugViews.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(DebugViewsViewModel.IsDrawing)) SyncDebugOverlay(); };
 
         var s = _vm.Settings;
         if (s.WindowLeft is { } l && s.WindowTop is { } t
@@ -153,6 +154,14 @@ public partial class MainWindow : Window
 
     private BossOverlayWindow? _overlay;
 
+    private DebugOverlayWindow? _debugOverlay;
+
+    private void SyncDebugOverlay()
+    {
+        if (_vm.DebugViews.IsDrawing) _debugOverlay ??= new DebugOverlayWindow(_vm.DebugViews);
+        _debugOverlay?.Run(_vm.DebugViews.IsDrawing);
+    }
+
     private void SyncBossOverlay()
     {
         if (_vm.BossOverlay.IsVisible)
@@ -177,6 +186,7 @@ public partial class MainWindow : Window
         _vm.Settings.WindowTop = Top;
         if (WindowState == WindowState.Normal) { _vm.Settings.WindowWidth = Width; _vm.Settings.WindowHeight = Height; }
         _overlay?.Close();
+        _debugOverlay?.Close();
         _vm.Dispose();
         base.OnClosing(e);
     }

@@ -581,6 +581,50 @@
                 </ScrollViewer>
             </TabItem>
 
+            <TabItem Header="Debug" DataContext="{Binding DebugViews}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="12,10">
+                        <TextBlock Text="Show" Foreground="{StaticResource Accent}" Margin="0,0,0,6"
+                                   ToolTip="Drawn over the game. Needs the game in borderless or windowed mode."/>
+                        <ItemsControl ItemsSource="{Binding Views}" Margin="0,0,0,8">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding IsOn}" ToolTip="{Binding Tip}" Margin="0,0,0,4" HorizontalAlignment="Left"/></DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="100"/><ColumnDefinition Width="*" MaxWidth="260"/><ColumnDefinition Width="50"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Line thickness" VerticalAlignment="Center"/>
+                            <Slider Grid.Column="1" Minimum="1" Maximum="6" Value="{Binding Thickness}" SmallChange="1" LargeChange="1" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="2" Text="{Binding Thickness}" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                        </Grid>
+
+                        <TextBlock Text="Hide" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
+                        <ItemsControl ItemsSource="{Binding Hides}" Margin="0,0,0,12">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding IsOn}" ToolTip="{Binding Tip}" Margin="0,0,0,4" HorizontalAlignment="Left"/></DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="Colors" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
+                        <ItemsControl ItemsSource="{Binding Legend}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,14,4">
+                                        <Rectangle Width="16" Height="4" Fill="{Binding Color}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBlock Text="{Binding Text}" Foreground="{StaticResource Muted}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
             <TabItem Header="Hotkeys">
                 <DockPanel Margin="12,10">
                     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">

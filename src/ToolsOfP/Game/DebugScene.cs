@@ -1,0 +1,871 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Text;
+using ToolsOfP.Memory;
+
+namespace ToolsOfP.Game;
+
+/// <summary>What the debug views can draw over the game.</summary>
+[Flags]
+public enum DebugLayers { None = 0, Hitboxes = 1, Hurtboxes = 2, Collision = 4, Sight = 8, Triggers = 16, Walls = 32 }
+
+/// <summary>One colour per kind of line (see DebugOverlayWindow).</summary>
+public enum DebugInk { PlayerAttack, EnemyAttack, Inactive, PlayerBody, EnemyBody, Collision, Sight, Hearing, Trigger, Wall }
+
+public readonly record struct DebugLine(Vector2 A, Vector2 B);
+public readonly record struct DebugLabel(Vector2 At, string Text, DebugInk Ink);
+
+/// <summary>One picture to draw over the game: lines in pixels of the game's window, grouped by colour.</summary>
+public sealed class DebugFrame
+{
+    public readonly List<DebugLine>[] Lines = Enumerable.Range(0, Enum.GetValues<DebugInk>().Length).Select(_ => new List<DebugLine>()).ToArray();
+    public readonly List<DebugLabel> Labels = new();
+    public bool IsEmpty => Labels.Count == 0 && Lines.All(l => l.Count == 0);
+}
+
+/// <summary>An FTransform: scale, then rotate, then move.</summary>
+public readonly record struct Xform(Quaternion R, Vector3 T, Vector3 S)
+{
+    public const int Size = 0x30; // Rotation +0, Translation +0x10, Scale3D +0x20
+    public Vector3 Apply(Vector3 p) => Vector3.Transform(p * S, R) + T;
+
+    public static Xform Read(ReadOnlySpan<byte> b)
+    {
+        var f = MemoryMarshal.Cast<byte, float>(b[..Size]);
+        return new Xform(new Quaternion(f[0], f[1], f[2], f[3]), new Vector3(f[4], f[5], f[6]), new Vector3(f[8], f[9], f[10]));
+    }
+
+    public bool IsSane
+    {
+        get
+        {
+            var n = R.LengthSquared();
+            return n is > 0.98f and < 1.02f && float.IsFinite(T.X + T.Y + T.Z) && float.IsFinite(S.X + S.Y + S.Z) && T.Length() < 1e7f && S.Length() < 1e4f;
+        }
+    }
+}
+
+/// <summary>
+/// Reads what the debug views draw, straight from the game's memory. It only ever reads: no game function is called and
+/// nothing is written, so it can't crash the game. It has its own thread (the overlay's) and its own name cache.
+///
+/// Where things are (UE 4.27, this game's build):
+/// - Attack hitboxes: the game spawns an ALHitCollisionDynamic actor per hitbox while an attack is active; its
+///   ShapeComponent is a box, capsule or sphere. Weapons (ALWeapon) also carry capsules along the handle and blade.
+///   New actors are found by comparing each level's actor list (ULevel::Actors) with the one of the frame before.
+/// - Hurtboxes: the bodies of the character's physics asset, each attached to a bone.
+/// - Body collision: the character's capsule.
+/// - Enemy sight: distance and angle in the NPC's data (FNPCInfo).
+/// Three places aren't reflected (component transform, ULevel::Actors, bone transforms): they are recognised by what they
+/// hold, once, and written to the log.
+/// </summary>
+public sealed class DebugScene
+{
+    private const float MaxDistance = 6000f, BodyDistance = 3000f, SightDistance = 8000f; // cm
+    private const int CompRead = 0x470;
+
+    private readonly ProcessMemory _m;
+    private readonly Unreal _ue;
+    private readonly Action<string> _log;
+
+    public Unreal Source { get; }
+
+    public DebugScene(ProcessMemory m, Unreal source, Action<string> log)
+    {
+        _m = m;
+        Source = source;
+        _ue = source.Fork();
+        _log = log;
+    }
+
+    // ---------- Reflection ----------
+
+    private readonly Dictionary<(ulong, string), int> _offsets = new();
+
+    /// <summary>Offset of a reflected property of an object's class; the header dump's value if it isn't found.</summary>
+    private int Off(ulong obj, string property, int dump)
+    {
+        var cls = _ue.ClassOf(obj);
+        if (_offsets.TryGetValue((cls, property), out var o)) return o;
+        o = -1;
+        for (var c = cls; c != 0 && o < 0; c = _ue.P(c + 0x40))
+            for (var p = _ue.P(c + 0x50); p != 0; p = _ue.P(p + 0x20))
+                if (_ue.FNameAt(p + 0x28) == property) { o = _ue.R<int>(p + 0x4C); break; }
+        if (o != dump) Once($"off:{property}", $"{property}: {(o < 0 ? "not found, header dump's" : $"+0x{o:X}, header dump had")} +0x{dump:X}");
+        if (o < 0) o = dump;
+        if (cls != 0) _offsets[(cls, property)] = o;
+        return o;
+    }
+
+    private ulong Follow(ulong obj, string property, int dump) => obj == 0 ? 0 : _ue.P(obj + (ulong)Off(obj, property, dump));
+
+    private readonly HashSet<string> _logged = new();
+    private void Once(string key, string line) { if (_logged.Count < 400 && _logged.Add(key)) _log(line); }
+
+    // ---------- Actors ----------
+
+    private enum Kind { Other, Hitbox, Weapon, Character, Trigger, Wall }
+
+    private sealed class Tracked
+    {
+        public ulong Address, Class, Root;
+        public Kind Kind;
+        public string ClassName = "";
+        public long NextLook;                       // when to look its components up again
+        public List<(ulong Comp, DebugInk Ink, string Name)> Shapes = new();
+        public List<(Vector3 A, Vector3 B)>? Fixed; // world-space edges of a volume, which doesn't move
+        public Vector3 FixedCenter;
+        public string LastState = "";
+    }
+
+    private sealed class LevelState
+    {
+        public byte[] Raw = Array.Empty<byte>();
+        public Dictionary<ulong, Tracked?> Known = new();
+        public List<Tracked> Actors = new();
+        public long NextScan;
+    }
+
+    private readonly Dictionary<ulong, LevelState> _levels = new();
+    private readonly Dictionary<ulong, Kind> _kinds = new();
+    private ulong _world;
+    private int _actorsOff = -1, _c2wOff = -1;
+    private long _nextTry;
+
+    private Kind KindOf(ulong cls)
+    {
+        if (_kinds.TryGetValue(cls, out var k)) return k;
+        k = _ue.IsA(cls, "LHitCollisionDynamic") ? Kind.Hitbox
+            : _ue.IsA(cls, "LWeapon") ? Kind.Weapon
+            : _ue.IsA(cls, "LCharacter") ? Kind.Character
+            : _ue.IsA(cls, "LVolume") || _ue.IsA(cls, "TriggerBase") || _ue.IsA(cls, "TriggerVolume") ? Kind.Trigger
+            : _ue.IsA(cls, "BlockingVolume") ? Kind.Wall : Kind.Other;
+        return _kinds[cls] = k;
+    }
+
+    private void Reset(ulong world)
+    {
+        _world = world;
+        _levels.Clear();
+        _kinds.Clear();     // blueprint classes come and go with the world
+        _offsets.Clear();
+        _meshes.Clear();
+    }
+
+    /// <summary>ULevel::Actors isn't reflected: it's the list whose entries are actors that live in this level.</summary>
+    private bool FindActors(ulong level)
+    {
+        var best = 0;
+        for (var o = 0x30; o < 0x200; o += 8)
+        {
+            var data = _ue.P(level + (ulong)o);
+            int num = _ue.R<int>(level + (ulong)o + 8), max = _ue.R<int>(level + (ulong)o + 12);
+            if (data == 0 || num <= 0 || num > max || max > 500_000) continue;
+            int seen = 0, good = 0;
+            for (var i = 0; i < num && i < 64 && seen < 12; i++)
+            {
+                var a = _ue.P(data + (ulong)i * 8);
+                if (a == 0) continue;
+                seen++;
+                if (_ue.Outer(a) == level && _ue.IsA(_ue.ClassOf(a), "Actor")) good++;
+            }
+            // Actors comes before ActorsForGC, a shorter copy: keep the longer one.
+            if (seen > 0 && good == seen && num > best) { best = num; _actorsOff = o; }
+        }
+        if (_actorsOff >= 0) _log($"level actors: +0x{_actorsOff:X} ({best} in {_ue.ObjName(_ue.Outer(level))})");
+        return _actorsOff >= 0;
+    }
+
+    private void ScanLevel(ulong level, LevelState s)
+    {
+        Span<byte> head = stackalloc byte[16];
+        if (!_m.Read(level + (ulong)_actorsOff, head)) return;
+        var data = BitConverter.ToUInt64(head);
+        var num = BitConverter.ToInt32(head[8..]);
+        if (data == 0 || num <= 0 || num > 500_000) return;
+        var raw = new byte[num * 8];
+        if (!_m.Read(data, raw) || raw.AsSpan().SequenceEqual(s.Raw)) return;
+        s.Raw = raw;
+        var known = new Dictionary<ulong, Tracked?>(num);
+        var actors = new List<Tracked>();
+        foreach (var a in MemoryMarshal.Cast<byte, ulong>(raw))
+        {
+            if (a == 0 || known.ContainsKey(a)) continue;
+            if (!s.Known.TryGetValue(a, out var t))
+            {
+                var cls = _ue.ClassOf(a);
+                if (cls == 0) continue;
+                var kind = KindOf(cls);
+                if (kind != Kind.Other)
+                {
+                    t = new Tracked { Address = a, Class = cls, Kind = kind, ClassName = _ue.ObjName(cls) };
+                    if (kind == Kind.Hitbox) LogHitbox(t);
+                }
+            }
+            known[a] = t;
+            if (t is not null) actors.Add(t);
+        }
+        s.Known = known;
+        s.Actors = actors;
+    }
+
+    /// <summary>Lists of the levels: the ones where things spawn every time, the others twice a second.</summary>
+    private void ScanLevels(ulong playerLevel, long now)
+    {
+        var persistent = Follow(_world, "PersistentLevel", 0x30);
+        var list = _world + (ulong)Off(_world, "Levels", 0x138);
+        var data = _ue.P(list);
+        var num = Math.Clamp(_ue.R<int>(list + 8), 0, 2000);
+        var levels = new byte[Math.Max(1, num) * 8];
+        var present = new HashSet<ulong> { persistent, playerLevel };
+        if (num > 0 && _m.Read(data, levels))
+            foreach (var l in MemoryMarshal.Cast<byte, ulong>(levels)) present.Add(l);
+        present.Remove(0);
+        foreach (var gone in _levels.Keys.Where(l => !present.Contains(l)).ToList()) _levels.Remove(gone);
+        foreach (var l in present)
+        {
+            if (!_levels.TryGetValue(l, out var s)) _levels[l] = s = new LevelState();
+            var hot = l == persistent || l == playerLevel || s.Actors.Any(a => a.Kind is Kind.Character or Kind.Hitbox);
+            if (!hot && now < s.NextScan) continue;
+            s.NextScan = now + 500;
+            ScanLevel(l, s);
+        }
+    }
+
+    // ---------- Components ----------
+
+    /// <summary>USceneComponent::ComponentToWorld isn't reflected: on a root component with no parent it holds the
+    /// component's own RelativeLocation and scale.</summary>
+    private bool FindTransform(ulong root)
+    {
+        var b = new byte[0x1F0];
+        if (root == 0 || !_m.Read(root, b) || BitConverter.ToUInt64(b, Off(root, "AttachParent", 0xC0)) != 0) return false;
+        var loc = MemoryMarshal.Read<Vector3>(b.AsSpan(Off(root, "RelativeLocation", 0x10C)));
+        var scale = MemoryMarshal.Read<Vector3>(b.AsSpan(Off(root, "RelativeScale3D", 0x124)));
+        for (var o = 0x140; o + Xform.Size <= b.Length; o += 0x10)
+        {
+            var x = Xform.Read(b.AsSpan(o));
+            if (!x.IsSane || Vector3.Distance(x.T, loc) > 2f || Vector3.Distance(x.S, scale) > 0.01f) continue;
+            _c2wOff = o;
+            _log($"component transform: +0x{o:X} (at {x.T})");
+            return true;
+        }
+        return false;
+    }
+
+    private bool World(ulong comp, out Xform x)
+    {
+        Span<byte> b = stackalloc byte[Xform.Size];
+        x = default;
+        if (comp == 0 || !_m.Read(comp + (ulong)_c2wOff, b)) return false;
+        x = Xform.Read(b);
+        return x.IsSane;
+    }
+
+    private enum Shape { None, Box, Capsule, Sphere }
+    private readonly Dictionary<ulong, Shape> _shapeKinds = new();
+
+    private Shape ShapeOf(ulong comp)
+    {
+        var cls = _ue.ClassOf(comp);
+        if (cls == 0) return Shape.None;
+        if (_shapeKinds.TryGetValue(cls, out var s)) return s;
+        s = _ue.IsA(cls, "BoxComponent") ? Shape.Box : _ue.IsA(cls, "CapsuleComponent") ? Shape.Capsule : _ue.IsA(cls, "SphereComponent") ? Shape.Sphere : Shape.None;
+        return _shapeKinds[cls] = s;
+    }
+
+    /// <summary>Collision switched on for this component (FBodyInstance::CollisionEnabled)?</summary>
+    private bool CollisionOn(ulong comp) => _ue.R<byte>(comp + (ulong)Off(comp, "BodyInstance", 0x2B8) + 0x20) != 0;
+
+    private void DrawShape(ulong comp, DebugInk ink)
+    {
+        var shape = ShapeOf(comp);
+        if (shape == Shape.None || !World(comp, out var x) || Vector3.Distance(x.T, _eye) > MaxDistance) return;
+        var s = Vector3.Abs(x.S);
+        var rigid = x with { S = Vector3.One };
+        switch (shape)
+        {
+            case Shape.Box:
+                var e = _ue.R<Vector3>(comp + (ulong)Off(comp, "BoxExtent", 0x458)) * s;
+                if (Fits(e.X) && Fits(e.Y) && Fits(e.Z)) Draw(Wire.Box(e), rigid, ink);
+                break;
+            case Shape.Capsule:
+                var r = _ue.R<float>(comp + (ulong)Off(comp, "CapsuleRadius", 0x45C)) * Math.Min(s.X, s.Y);
+                var h = _ue.R<float>(comp + (ulong)Off(comp, "CapsuleHalfHeight", 0x458)) * s.Z;
+                if (Fits(r) && Fits(h)) Draw(Wire.Capsule(r, Math.Max(0, h - r), 16), rigid, ink);
+                break;
+            case Shape.Sphere:
+                var sr = _ue.R<float>(comp + (ulong)Off(comp, "SphereRadius", 0x458)) * Math.Min(s.X, Math.Min(s.Y, s.Z));
+                if (Fits(sr)) Draw(Wire.Sphere(sr, 24), rigid, ink);
+                break;
+        }
+    }
+
+    private static bool Fits(float size) => size is > 0.01f and < 100_000f; // false for NaN too
+
+    // ---------- Hitboxes ----------
+
+    private bool ByPlayer(ulong actor, ulong player) =>
+        Follow(actor, "Instigator", 0xD8) == player || Follow(actor, "Owner", 0xA0) is var o && (o == player || (o != 0 && Follow(o, "Owner", 0xA0) == player));
+
+    private void DrawHitbox(Tracked t, ulong player)
+    {
+        var comp = Follow(t.Address, "ShapeComponent", 0x1E8);
+        if (comp == 0) comp = Follow(t.Address, "RootComponent", 0xF0);
+        if (comp == 0) return;
+        var on = CollisionOn(comp);
+        State(t, on ? "collision on" : "collision off");
+        DrawShape(comp, !on ? DebugInk.Inactive : ByPlayer(t.Address, player) ? DebugInk.PlayerAttack : DebugInk.EnemyAttack);
+    }
+
+    private void DrawWeapon(Tracked t, ulong player)
+    {
+        var mine = ByPlayer(t.Address, player);
+        var state = "";
+        foreach (var (name, dump) in WeaponParts)
+        {
+            var comp = Follow(t.Address, name, dump);
+            if (comp == 0) continue;
+            var on = CollisionOn(comp);
+            if (on) state += name + " ";
+            DrawShape(comp, !on ? DebugInk.Inactive : mine ? DebugInk.PlayerAttack : DebugInk.EnemyAttack);
+        }
+        State(t, "on: " + state);
+    }
+
+    private static readonly (string, int)[] WeaponParts =
+        { ("HandleCollisionComponent", 0x340), ("BladeCollisionComponent", 0x348), ("BrokenBladeCollisionComponent", 0x350) };
+
+    private int _stateLines;
+
+    /// <summary>Test builds: logs when a hitbox switches on and off, to check that the colours are right.</summary>
+    private void State(Tracked t, string state)
+    {
+        if (t.LastState == state) return;
+        t.LastState = state;
+        if (_stateLines++ < 300) _log($"{t.ClassName} {_ue.ObjName(t.Address)}: {state}");
+    }
+
+    private int _hitboxLines;
+
+    private void LogHitbox(Tracked t)
+    {
+        if (!Diag.Enabled || _hitboxLines++ >= 200) return;
+        var comp = Follow(t.Address, "ShapeComponent", 0x1E8);
+        _log($"new hitbox {t.ClassName}: shape {_ue.ObjName(_ue.ClassOf(comp))}, owner type {_ue.R<byte>(t.Address + (ulong)Off(t.Address, "CollisionOwnerType", 0x1F0))}, " +
+             $"instigator {_ue.ObjName(Follow(t.Address, "Instigator", 0xD8))}, owner {_ue.ObjName(Follow(t.Address, "Owner", 0xA0))}, " +
+             $"profile {(comp == 0 ? "?" : _ue.FNameAt(comp + (ulong)Off(comp, "BodyInstance", 0x2B8) + 0x6C))}");
+    }
+
+    // ---------- Characters ----------
+
+    /// <summary>Shapes attached to a character (its capsule's children), by what they're for.</summary>
+    private void LookUpShapes(Tracked t)
+    {
+        t.Root = Follow(t.Address, "RootComponent", 0xF0);
+        t.Shapes.Clear();
+        var todo = new Queue<(ulong Comp, int Depth)>();
+        todo.Enqueue((t.Root, 0));
+        var budget = 150;
+        while (todo.TryDequeue(out var n) && budget-- > 0)
+        {
+            var (c, depth) = n;
+            if (c == 0) continue;
+            if (depth > 0 && Follow(c, "AttachParent", 0xC0) == 0) continue;
+            if (ShapeOf(c) != Shape.None)
+            {
+                var name = _ue.ObjName(_ue.ClassOf(c));
+                if (depth == 0 || name.Contains("BlockCapsule")) t.Shapes.Add((c, DebugInk.Collision, name));
+                else if (name.Contains("HitSphere") || name.StartsWith("LHitCollision")) t.Shapes.Add((c, DebugInk.EnemyAttack, name));
+                Once($"shape:{t.ClassName}:{name}", $"{t.ClassName} has a {name} (collision {(CollisionOn(c) ? "on" : "off")})");
+            }
+            if (depth >= 4) continue;
+            var kids = c + (ulong)Off(c, "AttachChildren", 0xD0);
+            var data = _ue.P(kids);
+            for (int i = 0, k = Math.Clamp(_ue.R<int>(kids + 8), 0, 64); i < k; i++) todo.Enqueue((_ue.P(data + (ulong)i * 8), depth + 1));
+        }
+    }
+
+    private void DrawCharacter(Tracked t, ulong player, DebugLayers layers, long now)
+    {
+        if (now >= t.NextLook) { t.NextLook = now + 1000; LookUpShapes(t); }
+        if (!World(t.Root, out var x)) return;
+        var distance = Vector3.Distance(x.T, _eye);
+        var mine = t.Address == player;
+        if (distance < MaxDistance)
+            foreach (var (comp, ink, _) in t.Shapes)
+            {
+                if (ink == DebugInk.Collision) { if (layers.HasFlag(DebugLayers.Collision) && CollisionOn(comp)) DrawShape(comp, ink); }
+                else if (layers.HasFlag(DebugLayers.Hitboxes) && CollisionOn(comp)) DrawShape(comp, mine ? DebugInk.PlayerAttack : ink);
+            }
+        if (layers.HasFlag(DebugLayers.Hurtboxes) && distance < BodyDistance) DrawBody(Follow(t.Address, "Mesh", 0x240), mine ? DebugInk.PlayerBody : DebugInk.EnemyBody);
+        if (layers.HasFlag(DebugLayers.Sight) && !mine && distance < SightDistance && _ue.IsA(t.Class, Offsets.NpcClass)) DrawSight(t, x);
+    }
+
+    // FNPCInfo (ProjectPContentInfo.hpp)
+    private const int SightFar = 0x17C, SightHeight = 0x188, SightAngle = 0x18C, HearingRange = 0x1F0;
+
+    private void DrawSight(Tracked t, Xform x)
+    {
+        var info = _ue.P(t.Address + Offsets.Npc_NPCInfo);
+        if (info == 0) return;
+        float far = _ue.R<float>(info + SightFar), angle = _ue.R<float>(info + SightAngle), hear = _ue.R<float>(info + HearingRange);
+        Once($"sight:{t.ClassName}", $"{t.ClassName} sight: distance {far}, height {_ue.R<float>(info + SightHeight)}, angle {angle}, " +
+                                     $"sensitive range {hear} speed {_ue.R<float>(info + HearingRange + 4)} time {_ue.R<float>(info + HearingRange + 8)}");
+        var fwd = Vector3.Transform(Vector3.UnitX, x.R);
+        var flat = x with { R = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.Atan2(fwd.Y, fwd.X)), S = Vector3.One };
+        if (far is > 10 and < 20_000 && angle is > 0 and <= 360) Draw(Wire.Sector(far, angle * MathF.PI / 180), flat, DebugInk.Sight);
+        if (hear is > 10 and < 20_000) Draw(Wire.Sector(hear, 2 * MathF.PI), flat, DebugInk.Hearing);
+    }
+
+    // ---------- Hurtboxes: the physics asset's bodies on their bones ----------
+
+    private sealed class MeshBodies
+    {
+        public int Bones;
+        public List<(int Bone, List<(Vector3 A, Vector3 B)> Wire)> Bodies = new();
+    }
+
+    private readonly Dictionary<(ulong Mesh, ulong Physics), MeshBodies> _meshes = new();
+    private int _boneArrays = -1;
+    private readonly List<int> _readIndexAt = new();        // places that may hold CurrentReadComponentTransforms
+    private readonly Dictionary<int, int> _readIndexSeen = new();
+    private int _readIndex = -1;
+
+    private void DrawBody(ulong comp, DebugInk ink)
+    {
+        if (comp == 0) return;
+        var mesh = Follow(comp, "SkeletalMesh", 0x470);
+        if (mesh == 0) return;
+        var physics = Follow(comp, "PhysicsAssetOverride", 0x598);
+        if (physics == 0) physics = Follow(mesh, "PhysicsAsset", 0x168);
+        if (physics == 0) { Once($"nophys:{mesh:X}", $"{_ue.ObjName(mesh)} has no physics asset: no hurtboxes"); return; }
+        if (!_meshes.TryGetValue((mesh, physics), out var bodies)) _meshes[(mesh, physics)] = bodies = ReadBodies(mesh, physics);
+        if (bodies.Bodies.Count == 0 || !World(comp, out var world)) return;
+
+        if (_boneArrays < 0 && !FindBones(comp, bodies.Bones)) return;
+        var array = comp + (ulong)_boneArrays + (ulong)(ReadIndex(comp) * 0x10);
+        var data = _ue.P(array);
+        var num = _ue.R<int>(array + 8);
+        if (data == 0 || num <= 0 || num > 4000) return;
+        var raw = new byte[num * Xform.Size];
+        if (!_m.Read(data, raw)) return;
+        foreach (var (bone, wire) in bodies.Bodies)
+        {
+            if (bone >= num) continue;
+            var b = Xform.Read(raw.AsSpan(bone * Xform.Size));
+            if (!b.IsSane) continue;
+            foreach (var (p, q) in wire) Line(world.Apply(b.Apply(p)), world.Apply(b.Apply(q)), ink);
+        }
+    }
+
+    /// <summary>USkinnedMeshComponent::ComponentSpaceTransformsArray (two arrays, written in turns) isn't reflected: two
+    /// neighbouring lists of transforms, one per bone.</summary>
+    private bool FindBones(ulong comp, int bones)
+    {
+        if (bones <= 0) return false;
+        var from = Off(comp, "VertexOffsetUsage", 0x490) + 0x10;
+        var to = Off(comp, "PhysicsAssetOverride", 0x598);
+        bool Fits(int o)
+        {
+            var data = _ue.P(comp + (ulong)o);
+            Span<byte> b = stackalloc byte[Xform.Size];
+            return data != 0 && _ue.R<int>(comp + (ulong)o + 8) == bones && _ue.R<int>(comp + (ulong)o + 12) >= bones
+                && _m.Read(data, b) && Xform.Read(b).IsSane
+                && _m.Read(data + (ulong)(bones - 1) * Xform.Size, b) && Xform.Read(b).IsSane;
+        }
+        for (var o = from; o + 0x20 <= to; o += 8)
+        {
+            if (!Fits(o) || !Fits(o + 0x10)) continue;
+            _boneArrays = o;
+            // Behind them, two ints that are always 0/1 or 1/0: which array is being written, which one is read.
+            for (var i = o + 0x20; i + 8 <= to; i += 4)
+                if (_ue.R<int>(comp + (ulong)i) is 0 or 1 && _ue.R<int>(comp + (ulong)i + 4) == 1 - _ue.R<int>(comp + (ulong)i)) _readIndexAt.Add(i + 4);
+            _log($"bone transforms: +0x{o:X} ({bones} bones), read index at one of {string.Join(", ", _readIndexAt.Select(i => $"+0x{i:X}"))}");
+            return true;
+        }
+        Once($"nobones:{bones}", $"bone transforms not found ({bones} bones, searched +0x{from:X} to +0x{to:X})");
+        return false;
+    }
+
+    /// <summary>Which of the two bone arrays the game shows. The place is known once it has been seen to alternate.</summary>
+    private int ReadIndex(ulong comp)
+    {
+        if (_readIndex >= 0) return _ue.R<int>(comp + (ulong)_readIndex) & 1;
+        for (var i = _readIndexAt.Count - 1; i >= 0; i--)
+        {
+            var at = _readIndexAt[i];
+            int read = _ue.R<int>(comp + (ulong)at), edit = _ue.R<int>(comp + (ulong)at - 4);
+            if (read is not (0 or 1) || edit != 1 - read) { _readIndexAt.RemoveAt(i); continue; }
+            var seen = _readIndexSeen[at] = _readIndexSeen.GetValueOrDefault(at) | (1 << read);
+            if (seen != 3) continue;
+            _readIndex = at;
+            _log($"bone read index: +0x{at:X}");
+            return read;
+        }
+        return 0; // at worst one animation frame old
+    }
+
+    private MeshBodies ReadBodies(ulong mesh, ulong physics)
+    {
+        var result = new MeshBodies();
+        var bones = BoneNames(mesh);
+        result.Bones = bones.Count;
+        var list = physics + (ulong)Off(physics, "SkeletalBodySetups", 0x40);
+        var data = _ue.P(list);
+        var num = Math.Clamp(_ue.R<int>(list + 8), 0, 500);
+        var missing = 0;
+        for (var i = 0; i < num; i++)
+        {
+            var setup = _ue.P(data + (ulong)i * 8);
+            if (setup == 0) continue;
+            if (!bones.TryGetValue(_ue.FNameAt(setup + (ulong)Off(setup, "BoneName", 0x28)), out var bone)) { missing++; continue; }
+            var wire = Geometry(setup);
+            if (wire.Count > 0) result.Bodies.Add((bone, wire));
+        }
+        _log($"{_ue.ObjName(mesh)}: {bones.Count} bones, {result.Bodies.Count} of {num} bodies from {_ue.ObjName(physics)}{(missing > 0 ? $", {missing} without a bone" : "")}");
+        return result;
+    }
+
+    /// <summary>USkeletalMesh's reference skeleton isn't reflected: a list of FMeshBoneInfo (FName, parent index), where
+    /// the first bone has no parent and every other parent comes before its child. The longest one includes virtual bones.</summary>
+    private Dictionary<string, int> BoneNames(ulong mesh)
+    {
+        var best = new Dictionary<string, int>();
+        for (var o = 0x188; o < 0x318; o += 8)
+        {
+            var data = _ue.P(mesh + (ulong)o);
+            int num = _ue.R<int>(mesh + (ulong)o + 8), max = _ue.R<int>(mesh + (ulong)o + 12);
+            if (data == 0 || num <= Math.Max(1, best.Count) || num > max || max > 5000) continue;
+            var raw = new byte[num * 12];
+            if (!_m.Read(data, raw)) continue;
+            var ok = BitConverter.ToInt32(raw, 8) == -1;
+            for (var i = 1; i < num && ok; i++) ok = BitConverter.ToInt32(raw, i * 12 + 8) is var parent && parent >= 0 && parent < i;
+            if (!ok) continue;
+            var names = new Dictionary<string, int>();
+            for (var i = 0; i < num; i++) names.TryAdd(_ue.FNameAt(data + (ulong)i * 12), i);
+            if (names.Count == num) best = names;
+        }
+        return best;
+    }
+
+    /// <summary>The simple shapes of a UBodySetup (AggGeom), as lines in its own space.</summary>
+    private List<(Vector3, Vector3)> Geometry(ulong setup)
+    {
+        var wire = new List<(Vector3, Vector3)>();
+        var geom = setup + (ulong)Off(setup, "AggGeom", 0x48);
+        IEnumerable<byte[]> Elems(int at, int size)
+        {
+            var data = _ue.P(geom + (ulong)at);
+            var num = Math.Clamp(_ue.R<int>(geom + (ulong)at + 8), 0, 200);
+            for (var i = 0; i < num; i++)
+            {
+                var b = new byte[size];
+                if (_m.Read(data + (ulong)(i * size), b)) yield return b;
+            }
+        }
+        static float F(byte[] b, int o) => BitConverter.ToSingle(b, o);
+        static Vector3 V(byte[] b, int o) => new(F(b, o), F(b, o + 4), F(b, o + 8));
+        void Add(List<(Vector3 A, Vector3 B)> lines, Vector3 center, Vector3 rotator)
+        {
+            var (x, y, z) = Wire.Axes(rotator);
+            Vector3 To(Vector3 p) => center + x * p.X + y * p.Y + z * p.Z;
+            foreach (var (a, b) in lines) wire.Add((To(a), To(b)));
+        }
+        foreach (var b in Elems(0x00, 0x40)) if (Fits(F(b, 0x3C))) Add(Wire.Sphere(F(b, 0x3C), 12), V(b, 0x30), default);
+        foreach (var b in Elems(0x10, 0x58)) if (Fits(F(b, 0x48)) && Fits(F(b, 0x4C)) && Fits(F(b, 0x50))) Add(Wire.Box(V(b, 0x48) / 2), V(b, 0x30), V(b, 0x3C));
+        foreach (var b in Elems(0x20, 0x50)) if (Fits(F(b, 0x48)) && F(b, 0x4C) is >= 0 and < 100_000) Add(Wire.Capsule(F(b, 0x48), F(b, 0x4C) / 2, 8), V(b, 0x30), V(b, 0x3C));
+        foreach (var b in Elems(0x40, 0x58))
+            if (Fits(F(b, 0x48)) && F(b, 0x50) is >= 0 and < 100_000) Add(Wire.Capsule(Math.Max(F(b, 0x48), F(b, 0x4C)), F(b, 0x50) / 2, 8), V(b, 0x30), V(b, 0x3C));
+        foreach (var b in Elems(0x30, 0xB0))
+        {
+            var x = Xform.Read(b.AsSpan(0x70));
+            if (!x.IsSane) x = new Xform(Quaternion.Identity, Vector3.Zero, Vector3.One);
+            foreach (var (p, q) in Convex(b)) wire.Add((x.Apply(p), x.Apply(q)));
+        }
+        return wire;
+    }
+
+    /// <summary>Edges of a convex hull from its triangles, without the ones inside a flat face; else its bounding box.</summary>
+    private List<(Vector3 A, Vector3 B)> Convex(byte[] elem)
+    {
+        int nv = BitConverter.ToInt32(elem, 0x38), ni = BitConverter.ToInt32(elem, 0x48);
+        var edges = new List<(Vector3, Vector3)>();
+        if (nv is >= 4 and <= 2000 && ni is >= 12 and <= 12_000 && ni % 3 == 0)
+        {
+            byte[] vb = new byte[nv * 12], ib = new byte[ni * 4];
+            if (_m.Read(BitConverter.ToUInt64(elem, 0x30), vb) && _m.Read(BitConverter.ToUInt64(elem, 0x40), ib))
+            {
+                var v = MemoryMarshal.Cast<byte, Vector3>(vb).ToArray();
+                var idx = MemoryMarshal.Cast<byte, int>(ib).ToArray();
+                if (idx.All(i => i >= 0 && i < nv))
+                {
+                    var faces = new Dictionary<(int, int), List<Vector3>>();
+                    for (var i = 0; i < ni; i += 3)
+                    {
+                        var n = Vector3.Cross(v[idx[i + 1]] - v[idx[i]], v[idx[i + 2]] - v[idx[i]]);
+                        if (n.LengthSquared() < 1e-6f) continue;
+                        n = Vector3.Normalize(n);
+                        for (var e = 0; e < 3; e++)
+                        {
+                            int a = idx[i + e], b = idx[i + (e + 1) % 3];
+                            var key = a < b ? (a, b) : (b, a);
+                            if (!faces.TryGetValue(key, out var l)) faces[key] = l = new();
+                            l.Add(n);
+                        }
+                    }
+                    foreach (var ((a, b), n) in faces)
+                        if (n.Count != 2 || Vector3.Dot(n[0], n[1]) < 0.999f) edges.Add((v[a], v[b]));
+                    if (edges.Count > 0) return edges;
+                }
+            }
+        }
+        var min = MemoryMarshal.Read<Vector3>(elem.AsSpan(0x50));
+        var max = MemoryMarshal.Read<Vector3>(elem.AsSpan(0x5C));
+        var half = (max - min) / 2;
+        if (!Fits(half.X) || !Fits(half.Y) || !Fits(half.Z)) return edges;
+        foreach (var (a, b) in Wire.Box(half)) edges.Add((a + min + half, b + min + half));
+        return edges;
+    }
+
+    // ---------- Volumes ----------
+
+    private void DrawVolume(Tracked t, long now)
+    {
+        var ink = t.Kind == Kind.Wall ? DebugInk.Wall : DebugInk.Trigger;
+        if (now >= t.NextLook)
+        {
+            t.NextLook = now + 3000 + (long)(t.Address >> 4) % 1000; // spread out: there can be hundreds
+            t.Fixed = null;
+            t.Root = Follow(t.Address, "RootComponent", 0xF0);
+            if (!World(t.Root, out var x)) return;
+            t.FixedCenter = x.T;
+            if (ShapeOf(t.Root) == Shape.None)
+            {
+                var setup = _ue.IsA(_ue.ClassOf(t.Root), "BrushComponent") ? Follow(t.Root, "BrushBodySetup", 0x448) : 0;
+                var wire = setup == 0 ? new() : Geometry(setup);
+                if (wire.Count == 0) Once($"brush:{t.ClassName}", $"{t.ClassName}: no shape found (root {_ue.ObjName(_ue.ClassOf(t.Root))}, body setup {(setup == 0 ? "none" : "empty")})");
+                t.Fixed = wire.Select(l => (x.Apply(l.Item1), x.Apply(l.Item2))).ToList();
+            }
+        }
+        if (t.Root == 0) return;
+        var near = Vector3.Distance(t.FixedCenter, _eye) < MaxDistance;
+        if (t.Fixed is null) { if (near) DrawShape(t.Root, ink); }
+        else
+        {
+            if (!near) near = t.Fixed.Any(l => Vector3.Distance(l.A, _eye) < MaxDistance);
+            if (!near) return;
+            foreach (var (a, b) in t.Fixed) Line(a, b, ink);
+        }
+        if (near && t.Kind == Kind.Trigger && _frame.Labels.Count < 40 && Project(t.FixedCenter) is { } at)
+            _frame.Labels.Add(new DebugLabel(at, Label(t.ClassName), ink));
+    }
+
+    /// <summary>"LKillZoneVolume" -> "KillZone".</summary>
+    private static string Label(string cls)
+    {
+        if (cls.EndsWith("_C")) cls = cls[..^2];
+        if (cls.Length > 2 && cls[0] == 'L' && char.IsUpper(cls[1])) cls = cls[1..];
+        return cls.Length > 6 && cls.EndsWith("Volume") ? cls[..^6] : cls;
+    }
+
+    // ---------- Camera ----------
+
+    private DebugFrame _frame = new();
+    private Vector3 _eye, _fwd, _right, _up;
+    private float _scale, _cx, _cy;
+    private float _left, _top, _w, _h; // the part of the window the game draws in
+
+    private bool ReadCamera(ulong player, int width, int height)
+    {
+        var pc = Follow(player, "Controller", 0x218);
+        var pcm = Follow(pc, "PlayerCameraManager", 0x278);
+        if (pcm == 0) { Once("nocam", "no camera manager"); return false; }
+        // FCameraCacheEntry.POV +0x10: Location, Rotation, FOV +0x18, AspectRatio +0x2C, bConstrainAspectRatio +0x30.
+        var b = new byte[0x34];
+        if (!_m.Read(pcm + (ulong)Off(pcm, "CameraCachePrivate", 0x1C20) + 0x10, b)) return false;
+        var f = MemoryMarshal.Cast<byte, float>(b.AsSpan());
+        var fov = f[6];
+        if (!float.IsFinite(f[0] + f[1] + f[2] + f[3] + f[4] + f[5]) || !(fov is > 1 and < 175)) return false;
+        _eye = new Vector3(f[0], f[1], f[2]);
+        (_fwd, _right, _up) = Wire.Axes(new Vector3(f[3], f[4], f[5]));
+        (_left, _top, _w, _h) = (0, 0, width, height);
+        var aspect = f[11];
+        if ((b[0x30] & 1) != 0 && aspect is > 0.3f and < 5f)
+        {
+            if (_w / _h > aspect) { _w = _h * aspect; _left = (width - _w) / 2; }
+            else { _h = _w / aspect; _top = (height - _h) / 2; }
+        }
+        // FMinimalViewInfo::CalculateProjectionMatrix: the FOV is the horizontal one, unless the player's setting says
+        // it's the vertical one (AspectRatio_MaintainYFOV = 0).
+        var local = Follow(pc, "Player", 0x258);
+        var axis = local == 0 ? 1 : _ue.R<byte>(local + (ulong)Off(local, "AspectRatioAxisConstraint", 0x94));
+        var vertical = axis == 0 || (axis == 2 && _w <= _h);
+        _scale = (vertical ? _h : _w) / 2 / MathF.Tan(fov * MathF.PI / 360);
+        (_cx, _cy) = (_left + _w / 2, _top + _h / 2);
+        Once("cam", $"camera: {width}x{height}, fov {fov:0.#}, axis setting {axis}, aspect {aspect:0.###}{((b[0x30] & 1) != 0 ? " (fixed)" : "")}");
+        return true;
+    }
+
+    private const float Near = 5f;
+
+    private Vector3 ToView(Vector3 p) { var d = p - _eye; return new Vector3(Vector3.Dot(d, _fwd), Vector3.Dot(d, _right), Vector3.Dot(d, _up)); }
+    private Vector2 ToScreen(Vector3 v) => new(_cx + v.Y / v.X * _scale, _cy - v.Z / v.X * _scale);
+
+    private Vector2? Project(Vector3 p)
+    {
+        var v = ToView(p);
+        if (v.X < Near) return null;
+        var s = ToScreen(v);
+        return s.X > _left && s.Y > _top && s.X < _left + _w && s.Y < _top + _h ? s : null;
+    }
+
+    private void Line(Vector3 a, Vector3 b, DebugInk ink)
+    {
+        Vector3 u = ToView(a), v = ToView(b);
+        if (u.X < Near && v.X < Near) return;
+        if (u.X < Near) u = Vector3.Lerp(u, v, (Near - u.X) / (v.X - u.X));
+        else if (v.X < Near) v = Vector3.Lerp(v, u, (Near - v.X) / (u.X - v.X));
+        Vector2 p = ToScreen(u), q = ToScreen(v);
+        if (Clip(ref p, ref q)) _frame.Lines[(int)ink].Add(new DebugLine(p, q));
+    }
+
+    /// <summary>Cuts a line to the game's picture (Liang-Barsky).</summary>
+    private bool Clip(ref Vector2 p, ref Vector2 q)
+    {
+        float t0 = 0, t1 = 1;
+        var d = q - p;
+        bool Edge(float dir, float dist)
+        {
+            if (dir == 0) return dist >= 0;
+            var t = dist / dir;
+            if (dir < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+            else { if (t < t0) return false; if (t < t1) t1 = t; }
+            return true;
+        }
+        if (!Edge(-d.X, p.X - _left) || !Edge(d.X, _left + _w - p.X) || !Edge(-d.Y, p.Y - _top) || !Edge(d.Y, _top + _h - p.Y)) return false;
+        q = p + d * t1;
+        p += d * t0;
+        return true;
+    }
+
+    private void Draw(List<(Vector3 A, Vector3 B)> wire, Xform x, DebugInk ink)
+    {
+        foreach (var (a, b) in wire) Line(x.Apply(a), x.Apply(b), ink);
+    }
+
+    // ---------- One frame ----------
+
+    /// <summary>Reads the game and returns what to draw in a window of this size, or null when there's nothing to read
+    /// (loading, main menu).</summary>
+    public DebugFrame? Capture(ulong player, DebugLayers layers, int width, int height)
+    {
+        if (player == 0 || layers == DebugLayers.None || width < 100 || height < 100) return null;
+        var now = Environment.TickCount64;
+        var level = _ue.Outer(player);
+        var world = Follow(level, "OwningWorld", 0xB8);
+        if (world == 0) return null;
+        if (world != _world) Reset(world);
+        if (_actorsOff < 0 || _c2wOff < 0)
+        {
+            if (now < _nextTry) return null;
+            _nextTry = now + 500;
+            if (_c2wOff < 0 && !FindTransform(Follow(player, "RootComponent", 0xF0))) { Once("noc2w", "component transform not found yet"); return null; }
+            if (_actorsOff < 0 && !FindActors(Follow(world, "PersistentLevel", 0x30))) { Once("noactors", "level actors not found yet"); return null; }
+        }
+
+        ScanLevels(level, now);
+        if (!ReadCamera(player, width, height)) return null; // after the scan, right before drawing: as fresh as it gets
+        _frame = new DebugFrame();
+        foreach (var s in _levels.Values)
+            foreach (var t in s.Actors)
+            {
+                var wanted = t.Kind switch
+                {
+                    Kind.Hitbox or Kind.Weapon => layers.HasFlag(DebugLayers.Hitboxes),
+                    Kind.Character => (layers & (DebugLayers.Hitboxes | DebugLayers.Hurtboxes | DebugLayers.Collision | DebugLayers.Sight)) != 0,
+                    Kind.Trigger => layers.HasFlag(DebugLayers.Triggers),
+                    Kind.Wall => layers.HasFlag(DebugLayers.Walls),
+                    _ => false,
+                };
+                if (!wanted || _ue.ClassOf(t.Address) != t.Class) continue; // gone since the list was read
+                switch (t.Kind)
+                {
+                    case Kind.Hitbox: DrawHitbox(t, player); break;
+                    case Kind.Weapon: DrawWeapon(t, player); break;
+                    case Kind.Character: DrawCharacter(t, player, layers, now); break;
+                    default: DrawVolume(t, now); break;
+                }
+            }
+        return _frame;
+    }
+}
+
+/// <summary>Wireframes around the origin.</summary>
+internal static class Wire
+{
+    /// <summary>The axes of an FRotator (pitch, yaw, roll in degrees), as FRotationMatrix builds them.</summary>
+    public static (Vector3 X, Vector3 Y, Vector3 Z) Axes(Vector3 rotator)
+    {
+        var (sp, cp) = MathF.SinCos(rotator.X * MathF.PI / 180);
+        var (sy, cy) = MathF.SinCos(rotator.Y * MathF.PI / 180);
+        var (sr, cr) = MathF.SinCos(rotator.Z * MathF.PI / 180);
+        return (new Vector3(cp * cy, cp * sy, sp),
+                new Vector3(sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp),
+                new Vector3(-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp));
+    }
+
+    public static List<(Vector3 A, Vector3 B)> Box(Vector3 e)
+    {
+        var l = new List<(Vector3, Vector3)>(12);
+        for (var i = 0; i < 8; i++)
+            for (var bit = 1; bit < 8; bit <<= 1)
+                if ((i & bit) == 0) l.Add((Corner(i), Corner(i | bit)));
+        return l;
+        Vector3 Corner(int c) => new((c & 1) != 0 ? e.X : -e.X, (c & 2) != 0 ? e.Y : -e.Y, (c & 4) != 0 ? e.Z : -e.Z);
+    }
+
+    private static void Arc(List<(Vector3, Vector3)> l, Vector3 center, Vector3 x, Vector3 y, float r, float from, float to, int steps)
+    {
+        Vector3 At(int i) { var (s, c) = MathF.SinCos(from + (to - from) * i / steps); return center + (x * c + y * s) * r; }
+        for (var i = 0; i < steps; i++) l.Add((At(i), At(i + 1)));
+    }
+
+    public static List<(Vector3 A, Vector3 B)> Sphere(float r, int steps)
+    {
+        var l = new List<(Vector3, Vector3)>(steps * 3);
+        Arc(l, default, Vector3.UnitX, Vector3.UnitY, r, 0, 2 * MathF.PI, steps);
+        Arc(l, default, Vector3.UnitX, Vector3.UnitZ, r, 0, 2 * MathF.PI, steps);
+        Arc(l, default, Vector3.UnitY, Vector3.UnitZ, r, 0, 2 * MathF.PI, steps);
+        return l;
+    }
+
+    /// <summary>Along Z; <paramref name="half"/> is half the length of the straight part.</summary>
+    public static List<(Vector3 A, Vector3 B)> Capsule(float r, float half, int steps)
+    {
+        var l = new List<(Vector3, Vector3)>(steps * 4 + 4);
+        var up = Vector3.UnitZ * half;
+        Arc(l, up, Vector3.UnitX, Vector3.UnitY, r, 0, 2 * MathF.PI, steps);
+        Arc(l, -up, Vector3.UnitX, Vector3.UnitY, r, 0, 2 * MathF.PI, steps);
+        foreach (var side in new[] { Vector3.UnitX, Vector3.UnitY })
+        {
+            Arc(l, up, side, Vector3.UnitZ, r, 0, MathF.PI, steps / 2);
+            Arc(l, -up, side, -Vector3.UnitZ, r, 0, MathF.PI, steps / 2);
+            l.Add((up + side * r, -up + side * r));
+            l.Add((up - side * r, -up - side * r));
+        }
+        return l;
+    }
+
+    /// <summary>A flat slice of a circle in front (+X), <paramref name="angle"/> in radians; a full circle has no sides.</summary>
+    public static List<(Vector3 A, Vector3 B)> Sector(float r, float angle)
+    {
+        var l = new List<(Vector3, Vector3)>();
+        Arc(l, default, Vector3.UnitX, Vector3.UnitY, r, -angle / 2, angle / 2, Math.Max(6, (int)(angle / (2 * MathF.PI) * 64)));
+        if (angle > 6.28f) return l;
+        var (s, c) = MathF.SinCos(angle / 2);
+        l.Add((default, new Vector3(c, s, 0) * r));
+        l.Add((default, new Vector3(c, -s, 0) * r));
+        return l;
+    }
+}
