@@ -30,7 +30,9 @@ public sealed partial class GameConnection
         Note("cheats on: " + on);
     }
 
-    private string CheatsOn()
+    private string CheatsOn() => CheatNames() is { Count: > 0 } on ? string.Join(", ", on) : "none";
+
+    private List<string> CheatNames()
     {
         var list = new List<string>();
         void Add(bool on, string name) { if (on) list.Add(name); }
@@ -46,7 +48,7 @@ public sealed partial class GameConnection
         Add(GameSpeedOn, $"Game Speed {GameSpeed}%");
         Add(CharacterSpeedOn, $"Character Speed {CharacterSpeed}%");
         for (var i = 0; i < AilmentImmune.Length; i++) Add(AilmentImmune[i], "No " + AilmentLabels[i]);
-        return list.Count == 0 ? "none" : string.Join(", ", list);
+        return list;
     }
 
     private void WriteCrashReport()

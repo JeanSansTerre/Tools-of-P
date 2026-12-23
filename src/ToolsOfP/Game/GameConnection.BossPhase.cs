@@ -130,6 +130,7 @@ public sealed partial class GameConnection
     /// <summary>Starts the nearest boss's next phase. With Stay in phase on, the boss then stays in that one.</summary>
     public void NextBossPhase() => Enqueue(() =>
     {
+        ToolUsed("boss phase");
         var boss = NearestBoss();
         var c = boss == 0 ? null : Control(boss);
         if (c is null) { Message?.Invoke("No boss found nearby."); return; }
@@ -185,6 +186,7 @@ public sealed partial class GameConnection
     /// </summary>
     public void KillBoss() => Enqueue(() =>
     {
+        ToolUsed("boss kill");
         if (DateTime.UtcNow < _pauseUntil) { Message?.Invoke("Still loading: try again in a few seconds."); return; }
         var boss = NearestBoss();
         var c = boss == 0 ? null : Control(boss);

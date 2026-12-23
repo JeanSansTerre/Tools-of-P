@@ -14,6 +14,10 @@ A practice tool for **Lies of P** on PC, made for runners (no-hit runs, speedrun
 - **Debug:** hitboxes, hurtboxes, collision, enemy sight, trigger zones, navmesh.
 - **Hotkeys** for nearly everything.
 
+## Fair runs
+
+Once the tool has been used, the game's loading screens turn red and say "Tools of P active" until the game is restarted, so a recording shows whether a run was practice. No Death on its own doesn't count.
+
 ## Download
 
 Get `ToolsOfP.exe` from the [releases page](../../releases). Put it in its own folder (it saves `ToolsOfP.settings.json` next to itself).

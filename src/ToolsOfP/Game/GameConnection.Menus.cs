@@ -141,6 +141,7 @@ public sealed partial class GameConnection
     /// activatePOrgan: the person agreed to unlock this save's P-Organ for good; done first for the P-Organ menus.</summary>
     public void OpenMenu(MenuEntry menu, int tier = -1, bool activatePOrgan = false) => Enqueue(() =>
     {
+        ToolUsed("menu");
         if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
         var gt = Gt();
         if (gt is null) { Message?.Invoke("Menus: " + _gameThreadInfo); return; }
