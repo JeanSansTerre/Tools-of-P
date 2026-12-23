@@ -124,6 +124,7 @@ public sealed class DebugScene
         public List<(Vector3 A, Vector3 B)>? Fixed; // world-space edges of a volume, which doesn't move
         public Vector3 FixedCenter;
         public string LastState = "";
+        public ulong Reaction;                      // hitboxes: the skill it had when its owner was reeling from a hit
     }
 
     private sealed class LevelState
@@ -408,6 +409,22 @@ public sealed class DebugScene
     }
 
 
+    /// <summary>
+    /// An enemy you hit gets a hitbox around its body, with the AI off too: it's no attack. It outlives the hit animation by
+    /// about 0.25 s, so go by its skill: DMG_STAND, where attacks have their own (Buttler_Melee_Skill_02). In case other
+    /// reactions are named differently, a skill seen while its owner reels counts as one until the hitbox gets another.
+    /// </summary>
+    private bool IsReaction(Tracked t, ulong owner)
+    {
+        var manager = Follow(t.Address, "HitColMgrComponent", 0x1F8);
+        if (manager == 0) return false;
+        var at = manager + (ulong)Off(manager, "Cached_HitContext", 0xB8) + 0x44;
+        if (_ue.FNameAt(at).StartsWith("DMG_", StringComparison.OrdinalIgnoreCase)) return true;
+        var skill = _ue.R<ulong>(at);
+        if (IsReeling(owner)) { t.Reaction = skill; return true; }
+        return skill != 0 && t.Reaction == skill;
+    }
+
     private void DrawHitbox(Tracked t, bool activeOnly)
     {
         var comp = Follow(t.Address, "ShapeComponent", 0x1E8);
@@ -418,9 +435,9 @@ public sealed class DebugScene
         var type = _ue.R<byte>(t.Address + (ulong)Off(t.Address, "CollisionOwnerType", 0x1F0));
         var collision = CollisionOn(comp);
         var on = type is 1 or 2 || (type == 0 && collision);
-        // An enemy you hit gets one around its body for as long as it reels (JeanSansTerre: with the AI off too). It's no attack.
         var owner = HitOwner(t.Address);
-        var reeling = on && owner != 0 && owner != _player && IsReeling(owner);
+        if (!on || type == 0) t.Reaction = 0; // switched off: its next use is a new one
+        var reeling = on && owner != 0 && owner != _player && IsReaction(t, owner);
         on &= !reeling;
         State(t, $"type {type}, collision {(collision ? "on" : "off")}{(reeling ? ", from being hit" : "")}{((on || reeling) && Diag.Enabled ? HitboxInfo(t.Address, comp) : "")}");
         if (on || !activeOnly) DrawShape(comp, on ? DebugInk.Attack : DebugInk.Inactive);
