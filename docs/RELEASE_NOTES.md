@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Debug tab: Map collision shows what stops characters and shots, up to 15 m around you. Pink lets shots through, red only stops shots.
+
 - Game Speed and Freecam: using Freecam while the game is frozen at 0% no longer leaves the game stuck.
 
 - Debug tab: the box around an enemy you hit no longer turns into an active hitbox while the enemy recovers.

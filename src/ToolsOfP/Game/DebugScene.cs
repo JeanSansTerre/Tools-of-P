@@ -10,10 +10,10 @@ namespace ToolsOfP.Game;
 public enum DebugLayers { None = 0, Hitboxes = 1, Hurtboxes = 2, Collision = 4, Sight = 8, Triggers = 16, Walls = 32,
     /// <summary>With Hitboxes: leave out weapons and shapes that aren't attacking.</summary>
     ActiveOnly = 64,
-    NavMesh = 128 }
+    NavMesh = 128, Map = 256 }
 
 /// <summary>One colour per kind of line (see DebugOverlayWindow).</summary>
-public enum DebugInk { Attack, Inactive, Body, Collision, Sight, Hearing, Trigger, Wall, NavEdge, NavMesh }
+public enum DebugInk { Attack, Inactive, Body, Collision, Sight, Hearing, Trigger, Wall, NavEdge, NavMesh, Map, MapCharacters, MapShots }
 
 public readonly record struct DebugLine(Vector2 A, Vector2 B);
 public readonly record struct DebugLabel(Vector2 At, string Text, DebugInk Ink);
@@ -62,12 +62,12 @@ public readonly record struct Xform(Quaternion R, Vector3 T, Vector3 S)
 ///   ActiveAnimNotifyState holds an LAnimNotifyState_WeaponHitCheck, with the hand it's for).
 /// - Hurtboxes: the bodies of the character's physics asset, each attached to a bone.
 /// - Body collision: the character's capsule.
-/// - Navmesh: see <see cref="NavMesh"/>.
+/// - Navmesh: see <see cref="NavMesh"/>. Map collision: see DebugScene.Map.cs.
 /// - Enemy sight: distance and angle in the NPC's data (FNPCInfo).
 /// Three places aren't reflected (component transform, ULevel::Actors, bone transforms): they are recognised by what they
 /// hold, once, and written to the log.
 /// </summary>
-public sealed class DebugScene
+public sealed partial class DebugScene
 {
     private const float MaxDistance = 6000f, BodyDistance = 3000f, SightDistance = 8000f; // cm
     private const int CompRead = 0x470;
@@ -895,6 +895,8 @@ public sealed class DebugScene
                 }
             }
         }
+        // The game may leave the triangles out: the corners alone are enough.
+        if (Hull.Edges(HullCorners(elem)) is { Count: > 0 } hull) return hull;
         var min = MemoryMarshal.Read<Vector3>(elem.AsSpan(0x50));
         var max = MemoryMarshal.Read<Vector3>(elem.AsSpan(0x5C));
         var half = (max - min) / 2;
@@ -1217,6 +1219,7 @@ public sealed class DebugScene
         _frame = new DebugFrame();
         _hands.Clear();
         if (layers.HasFlag(DebugLayers.NavMesh)) DrawNavMesh(player, now);
+        if (layers.HasFlag(DebugLayers.Map)) DrawMap(player, now);
         foreach (var s in _levels.Values)
             foreach (var t in s.Actors)
             {
