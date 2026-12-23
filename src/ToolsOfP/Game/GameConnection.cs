@@ -275,6 +275,7 @@ public sealed partial class GameConnection : IDisposable
         StepLoadingMark(now);
         StepBossPhase(now);
         StepBossRepeat(now);
+        LogNgPlus(now);
 
         if (_player != 0)
         {
