@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Debug tab: your weapon's hitbox shows while you swing. The hit window is read from the attack animation; until one is found, the part of the swing that strikes sparks is used.
+
 - Debug tab: Draw in the game uses the engine's list for lasting lines; the one tried first is emptied by the game every frame, so the overlay took over.
 
 - Debug tab: the game now draws the shapes itself (Draw in the game, on by default), so walls, characters and menus cover them and they don't trail behind the camera. Show through walls keeps them visible. If the game can't do it, the overlay takes over, with less lag than before (Lag correction slider). Hitboxes are yellow and hurtboxes blue, for you and the enemies.

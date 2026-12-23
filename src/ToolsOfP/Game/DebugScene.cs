@@ -364,6 +364,11 @@ public sealed class DebugScene
 
     // ---------- Hitboxes ----------
 
+    /// <summary>Test builds: who a hitbox works for this time.</summary>
+    private string HitboxInfo(ulong hitbox, ulong comp) =>
+        $", {_ue.ObjName(_ue.ClassOf(comp))} attached to {_ue.ObjName(_ue.Outer(Follow(comp, "AttachParent", 0xC0)))}, instigator {_ue.ObjName(Follow(hitbox, "Instigator", 0xD8))}, " +
+        $"hit owner {_ue.ObjName(Follow(Follow(hitbox, "HitColMgrComponent", 0x1F8), "HitColOwner", 0xB0))}, {(Placed(comp, out var x) && Placed(Follow(_player, "RootComponent", 0xF0), out var p) ? Vector3.Distance(x.T, p.T) : -1):0} cm from you";
+
     private void DrawHitbox(Tracked t, bool activeOnly)
     {
         var comp = Follow(t.Address, "ShapeComponent", 0x1E8);
@@ -374,7 +379,7 @@ public sealed class DebugScene
         var type = _ue.R<byte>(t.Address + (ulong)Off(t.Address, "CollisionOwnerType", 0x1F0));
         var collision = CollisionOn(comp);
         var on = type is 1 or 2 || (type == 0 && collision);
-        State(t, $"type {type}, collision {(collision ? "on" : "off")}");
+        State(t, $"type {type}, collision {(collision ? "on" : "off")}{(on && Diag.Enabled ? HitboxInfo(t.Address, comp) : "")}");
         if (on || !activeOnly) DrawShape(comp, on ? DebugInk.Attack : DebugInk.Inactive);
     }
 
@@ -393,12 +398,18 @@ public sealed class DebugScene
             if (comp == 0) continue;
             var collision = CollisionOn(comp);
             if (collision) state += name + " ";
+            if (Diag.Enabled) state += Traits(comp);
             if (!collision && name == (broken ? "BladeCollisionComponent" : "BrokenBladeCollisionComponent")) continue;
             var on = attacking || collision;
             if (on || !activeOnly) DrawShape(comp, on ? DebugInk.Attack : DebugInk.Inactive);
         }
         State(t, $"{(attacking ? "attacking" : "idle")}, hand {hand}, collision on: {state}");
     }
+
+    /// <summary>Test builds: what could show that a shape is in use: collision profile, whether it reports overlaps, size.</summary>
+    private string Traits(ulong comp) =>
+        $"[{_ue.FNameAt(comp + (ulong)Off(comp, "BodyInstance", 0x2B8) + 0x6C)} {_ue.R<byte>(comp + (ulong)Off(comp, "bGenerateOverlapEvents", 0x201)):X2} " +
+        $"{_ue.R<float>(comp + (ulong)Off(comp, "CapsuleRadius", 0x45C)):0} x {_ue.R<float>(comp + (ulong)Off(comp, "CapsuleHalfHeight", 0x458)):0}] ";
 
     private static readonly (string, int)[] WeaponParts =
         { ("HandleCollisionComponent", 0x340), ("BladeCollisionComponent", 0x348), ("BrokenBladeCollisionComponent", 0x350) };
@@ -435,26 +446,102 @@ public sealed class DebugScene
     private int HitWindows(ulong character, ulong anim)
     {
         if (anim == 0) return 0;
-        var hands = 0;
         var list = anim + (ulong)Off(anim, "ActiveAnimNotifyState", 0x170);
-        var data = _ue.P(list);
-        for (int i = 0, n = Math.Clamp(_ue.R<int>(list + 8), 0, 64); i < n; i++)
+        var hands = Windows(character, _ue.P(list), _ue.R<int>(list + 8));
+        // Exact notifies ("branching points") aren't in that list: each playing montage keeps its own.
+        if (_montagesAt < 0 && !FindMontages(anim)) return hands;
+        var montages = anim + (ulong)_montagesAt;
+        var data = _ue.P(montages);
+        for (int i = 0, n = Math.Clamp(_ue.R<int>(montages + 8), 0, 16); i < n; i++)
         {
-            var notify = _ue.P(data + (ulong)(i * NotifyEventSize + NotifyStateClass));
+            var montage = _ue.P(data + (ulong)i * 8);
+            if (montage == 0) continue;
+            if (_branchesAt < 0 && !FindBranches(montage)) continue;
+            hands |= Windows(character, _ue.P(montage + (ulong)_branchesAt), _ue.R<int>(montage + (ulong)_branchesAt + 8));
+        }
+        return hands;
+    }
+
+    private int _montagesAt = -1, _branchesAt = -1;
+
+    /// <summary>UAnimInstance::MontageInstances isn't reflected: a list of FAnimMontageInstance*, which start with their
+    /// UAnimMontage*. Only filled while a montage plays.</summary>
+    private bool FindMontages(ulong anim)
+    {
+        var b = new byte[0x2B0];
+        if (!_m.Read(anim, b)) return false;
+        for (var o = 0x78; o + 16 <= b.Length; o += 8)
+        {
+            int num = BitConverter.ToInt32(b, o + 8), max = BitConverter.ToInt32(b, o + 12);
+            if (num is < 1 or > 16 || max < num || max > 64) continue;
+            var montage = _ue.P(_ue.P(BitConverter.ToUInt64(b, o)));
+            if (montage == 0 || !_ue.IsA(_ue.ClassOf(montage), "AnimMontage")) continue;
+            _montagesAt = o;
+            _log($"playing montages: +0x{o:X}");
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>FAnimMontageInstance::ActiveStateBranchingPoints: a list of FAnimNotifyEvent whose notifies are all states.</summary>
+    private bool FindBranches(ulong montage)
+    {
+        var b = new byte[0x200];
+        if (!_m.Read(montage, b)) return false;
+        for (var o = 8; o + 16 <= b.Length; o += 8)
+        {
+            int num = BitConverter.ToInt32(b, o + 8), max = BitConverter.ToInt32(b, o + 12);
+            if (num is < 1 or > 16 || max < num || max > 64) continue;
+            var data = BitConverter.ToUInt64(b, o);
+            var ok = true;
+            for (var i = 0; i < num && ok; i++)
+                ok = _ue.P(data + (ulong)(i * NotifyEventSize + NotifyStateClass)) is var s and not 0 && _ue.IsA(_ue.ClassOf(s), "AnimNotifyState");
+            if (!ok) continue;
+            _branchesAt = o;
+            _log($"montage's exact notifies: +0x{o:X}");
+            return true;
+        }
+        return false;
+    }
+
+    private bool _exactWindows; // your hit windows can be read: no need to go by the sparks
+
+    private int Windows(ulong character, ulong events, int count)
+    {
+        var hands = 0;
+        for (int i = 0, n = Math.Clamp(count, 0, 64); i < n; i++)
+        {
+            var notify = _ue.P(events + (ulong)(i * NotifyEventSize + NotifyStateClass));
             var cls = notify == 0 ? 0 : _ue.ClassOf(notify);
             if (cls == 0) continue;
-            if (Diag.Enabled && character == _player) Once($"notify:{cls:X}", $"your animation: {_ue.ObjName(cls)}");
             if (!_notifyKinds.TryGetValue(cls, out var kind))
-                _notifyKinds[cls] = kind = _ue.IsA(cls, "LAnimNotifyState_WeaponHitCheck") ? "weapon" : _ue.IsA(cls, "LAnimNotifyStateBase_HitCheck") ? "other" : "";
-            if (kind == "") continue;
-            if (kind == "weapon")
+                _notifyKinds[cls] = kind = _ue.IsA(cls, "LAnimNotifyState_WeaponHitCheck") ? "weapon" : _ue.IsA(cls, "LAnimNotifyStateBase_HitCheck") ? "other"
+                    : _ue.IsA(cls, "LAnimNotifyState_Spark") ? "spark" : "";
+            var mine = character == _player;
+            if (Diag.Enabled && mine) Once($"notify:{cls:X}", $"your animation: {_ue.ObjName(cls)}");
+            var who = kind == "" ? "" : _ue.ObjName(_ue.ClassOf(character));
+            switch (kind)
             {
-                int hand = _ue.R<byte>(notify + (ulong)Off(notify, "WeaponAttachPointType", 0x54)), dual = _ue.R<byte>(notify + (ulong)Off(notify, "DualHandType", 0x55));
-                if (hand < 8) hands |= 1 << hand;
-                if (dual is 1 or 2) hands |= 1 << dual;
-                Once($"window:{_ue.ObjName(_ue.ClassOf(character))}:{hand}:{dual}", $"{_ue.ObjName(_ue.ClassOf(character))}: weapon hit window, hand {hand}, dual {dual}");
+                case "weapon":
+                    int hand = _ue.R<byte>(notify + (ulong)Off(notify, "WeaponAttachPointType", 0x54)), dual = _ue.R<byte>(notify + (ulong)Off(notify, "DualHandType", 0x55));
+                    if (hand < 8) hands |= 1 << hand;
+                    if (dual is 1 or 2) hands |= 1 << dual;
+                    _exactWindows |= mine;
+                    Once($"window:{who}:{hand}:{dual}", $"{who}: weapon hit window, hand {hand}, dual {dual}");
+                    break;
+                case "other":
+                    // FLHitCollisionInfo: attack +1, sweep +2, shape +0x2C, socket +0x38, box +0x48, capsule +0x54/+0x58, sphere +0x5C, hand +0x79
+                    var info = notify + (ulong)Off(notify, "Info", 0x40);
+                    Once($"window:{who}:{notify:X}", $"{who}: hit window {_ue.ObjName(cls)}, attack {_ue.R<byte>(info + 1)}, sweep {_ue.R<byte>(info + 2)}, shape {_ue.R<byte>(info + 0x2C)}, " +
+                        $"socket {_ue.FNameAt(info + 0x38)}, box {_ue.R<Vector3>(info + 0x48)}, capsule {_ue.R<float>(info + 0x54)} x {_ue.R<float>(info + 0x58)}, sphere {_ue.R<float>(info + 0x5C)}, hand {_ue.R<byte>(info + 0x79)}");
+                    break;
+                case "spark" when mine:
+                    // The part of your swing where the blade strikes sparks off walls. Until a real hit window has been
+                    // seen, that's the closest thing.
+                    if (!_exactWindows) hands |= 1 << (_ue.R<byte>(notify + (ulong)Off(notify, "WeaponAttachPoint", 0x40)) & 7);
+                    Once($"spark:{notify:X}", $"your blade: hand {_ue.R<byte>(notify + 0x40)}, from {_ue.FNameAt(notify + 0x44)} to {_ue.FNameAt(notify + 0x4C)}, radius {_ue.R<float>(notify + 0x54)}");
+                    break;
             }
-            else Once($"window:{_ue.ObjName(_ue.ClassOf(character))}:{cls:X}", $"{_ue.ObjName(_ue.ClassOf(character))}: hit window {_ue.ObjName(cls)} (makes its own hitbox)");
         }
         return hands;
     }
@@ -466,7 +553,7 @@ public sealed class DebugScene
     {
         if (t.LastState == state) return;
         t.LastState = state;
-        if (_stateLines++ < 300) _log($"{t.ClassName} {_ue.ObjName(t.Address)}: {state}");
+        if (_stateLines++ < 500) _log($"{t.ClassName} {_ue.ObjName(t.Address)}: {state}");
     }
 
     private int _hitboxLines;
@@ -517,10 +604,14 @@ public sealed class DebugScene
         var distance = Vector3.Distance(x.T, _eye);
         var mine = t.Address == player;
         if (distance < MaxDistance)
-            foreach (var (comp, ink, _) in t.Shapes)
+            foreach (var (comp, ink, name) in t.Shapes)
             {
                 if (ink == DebugInk.Collision) { if (layers.HasFlag(DebugLayers.Collision) && CollisionOn(comp)) DrawShape(comp, ink); }
-                else if (layers.HasFlag(DebugLayers.Hitboxes) && CollisionOn(comp)) DrawShape(comp, ink);
+                else if (layers.HasFlag(DebugLayers.Hitboxes) && CollisionOn(comp))
+                {
+                    DrawShape(comp, ink);
+                    Once($"on:{t.ClassName}:{name}", $"{t.ClassName}: its {name} is on, drawn as a hitbox");
+                }
             }
         if (layers.HasFlag(DebugLayers.Hurtboxes) && distance < BodyDistance) DrawBody(Follow(t.Address, "Mesh", 0x240), DebugInk.Body);
         if (layers.HasFlag(DebugLayers.Sight) && !mine && distance < SightDistance && _ue.IsA(t.Class, Offsets.NpcClass)) DrawSight(t, x);
@@ -851,10 +942,8 @@ public sealed class DebugScene
     private const float ViewNear = 1000f;                       // cm between the two views, at most
     private (int Pointer, int Nested, int At, int View)? _rendered; // Nested -1: the pointer itself is the view state
     private long _nextViewScan, _viewSeen, _cameraMoved;
-    private int _viewScans, _compareLines;
+    private int _viewScans;
     private byte[] _lastView = Array.Empty<byte>(), _lastCamera = Array.Empty<byte>();
-    private string _lastCompare = "";
-    private long _nextCompare;
 
     private readonly record struct RenderedView(Vector3 Eye, Vector3 Fwd, Vector3 Right, Vector3 Up, float X, float Y, float OffX, float OffY);
 
@@ -953,26 +1042,9 @@ public sealed class DebugScene
         // Black bars if the view isn't as wide as the window.
         float w = width, h = height, aspect = v.Y / v.X;
         if (w / h > aspect * 1.01f) w = h * aspect; else if (w / h < aspect / 1.01f) h = w / aspect;
-        Compare(v, w, h, now);
         (_left, _top, _w, _h) = ((width - w) / 2, (height - h) / 2, w, h);
         (_scaleX, _scaleY) = (v.X * w / 2, v.Y * h / 2);
         (_cx, _cy) = (_left + w / 2 * (1 + v.OffX), _top + h / 2 * (1 - v.OffY));
-    }
-
-    /// <summary>Test builds: how far the camera manager's view is from the drawn one.</summary>
-    private void Compare(RenderedView v, float w, float h, long now)
-    {
-        if (!Diag.Enabled || now < _nextCompare || _compareLines >= 80) return;
-        _nextCompare = now + 1000;
-        var d = ToView(v.Eye);
-        var turn = MathF.Acos(Math.Clamp(Vector3.Dot(v.Fwd, _fwd), -1, 1)) * 180 / MathF.PI;
-        var line = $"drawn view against the camera manager's: {d.X:0} forward, {d.Y:0} right, {d.Z:0} up (cm), turned {turn:0.0} deg, " +
-                   $"zoom {v.X * w / 2 / _scaleX:0.00} x {v.Y * h / 2 / _scaleY:0.00}, shift {v.OffX:0.000} {v.OffY:0.000}, " +
-                   $"width angle {2 * MathF.Atan(1 / v.X) * 180 / MathF.PI:0.0} deg";
-        if (line == _lastCompare) return;
-        _lastCompare = line;
-        _compareLines++;
-        _log(line);
     }
 
     private const float Near = 5f;
