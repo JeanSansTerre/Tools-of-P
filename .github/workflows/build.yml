@@ -21,10 +21,13 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
-    env:
-      # Releases and test builds share one number line (the CI run number), so the updater compares them correctly.
-      VERSION: 1.0.${{ github.run_number }}
     steps:
+      # Releases and test builds share one number line (the CI run number), so the updater compares them correctly.
+      # 192 builds were made in the repository this one replaced.
+      - name: Set the version
+        shell: bash
+        run: echo "VERSION=1.0.$((192 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-dotnet@v4
