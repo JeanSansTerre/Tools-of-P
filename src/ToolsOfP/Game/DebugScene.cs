@@ -12,7 +12,7 @@ public enum DebugLayers { None = 0, Hitboxes = 1, Hurtboxes = 2, Collision = 4, 
     ActiveOnly = 64 }
 
 /// <summary>One colour per kind of line (see DebugOverlayWindow).</summary>
-public enum DebugInk { PlayerAttack, EnemyAttack, Inactive, PlayerBody, EnemyBody, Collision, Sight, Hearing, Trigger, Wall }
+public enum DebugInk { Attack, Inactive, Body, Collision, Sight, Hearing, Trigger, Wall }
 
 public readonly record struct DebugLine(Vector2 A, Vector2 B);
 public readonly record struct DebugLabel(Vector2 At, string Text, DebugInk Ink);
@@ -22,6 +22,8 @@ public sealed class DebugFrame
 {
     public readonly List<DebugLine>[] Lines = Enumerable.Range(0, Enum.GetValues<DebugInk>().Length).Select(_ => new List<DebugLine>()).ToArray();
     public readonly List<DebugLabel> Labels = new();
+    /// <summary>The same lines in the game's world (cm), when asked for that instead.</summary>
+    public readonly List<(Vector3 A, Vector3 B)>[] World = Enumerable.Range(0, Enum.GetValues<DebugInk>().Length).Select(_ => new List<(Vector3, Vector3)>()).ToArray();
     public bool IsEmpty => Labels.Count == 0 && Lines.All(l => l.Count == 0);
 }
 
@@ -155,6 +157,7 @@ public sealed class DebugScene
         _offsets.Clear();
         _meshes.Clear();
         _notifyKinds.Clear();
+        _motions.Clear();
     }
 
     /// <summary>ULevel::Actors isn't reflected: it's the list whose entries are actors that live in this level.</summary>
@@ -258,13 +261,64 @@ public sealed class DebugScene
         return false;
     }
 
-    private bool World(ulong comp, out Xform x)
+    private bool Placed(ulong comp, out Xform x)
     {
         Span<byte> b = stackalloc byte[Xform.Size];
         x = default;
         if (comp == 0 || !_m.Read(comp + (ulong)_c2wOff, b)) return false;
         x = Xform.Read(b);
-        return x.IsSane;
+        if (!x.IsSane) return false;
+        if (Lead(comp, x.T) is var ahead && ahead != default) x = x with { T = x.T + ahead };
+        return true;
+    }
+
+    // ---------- Lag correction ----------
+    //
+    // The overlay reaches the screen a little after the game's own picture. So everything that moves, the camera included,
+    // is drawn where it will be a few milliseconds later, going by its speed between the last two frames of the game.
+
+    private const float MaxSpeed = 5000f, MaxTurn = 1000f;      // cm/s, deg/s: faster is a teleport or a cut
+    private struct Motion { public float Stamp; public Vector3 Last, Speed; }
+    private readonly Dictionary<ulong, Motion> _motions = new();
+    private Motion _camMove, _camTurn;
+    private float _frameTime;                                   // game seconds between the last two updates
+    private float _stamp, _lead;                                // game time of the camera's last update; seconds ahead, 0 = off
+    private long _stampAt;
+
+    private static Vector3 Step(ref Motion m, float stamp, Vector3 at, float max, bool angles)
+    {
+        var dt = stamp - m.Stamp;
+        if (dt == 0) return m.Speed;
+        var d = at - m.Last;
+        if (angles) d = new Vector3(MathF.IEEERemainder(d.X, 360), MathF.IEEERemainder(d.Y, 360), MathF.IEEERemainder(d.Z, 360));
+        var speed = dt is > 0 and < 0.15f ? d / dt : default;
+        if (!(speed.Length() < max)) speed = default;
+        m = new Motion { Stamp = stamp, Last = at, Speed = speed };
+        return speed;
+    }
+
+    private Vector3 Lead(ulong comp, Vector3 at)
+    {
+        if (_lead <= 0) return default;
+        _motions.TryGetValue(comp, out var m);
+        var speed = Step(ref m, _stamp, at, MaxSpeed, false);
+        _motions[comp] = m;
+        return speed * _lead;
+    }
+
+    /// <summary>Notes the game's clock and moves the camera ahead.</summary>
+    private void LeadCamera(float stamp, Vector3 rotator, int leadMs)
+    {
+        var now = Environment.TickCount64;
+        if (stamp != _stamp) { _frameTime = stamp - _stamp; _stamp = stamp; _stampAt = now; }
+        // A clock that stands still is a paused game: nothing moves.
+        _lead = float.IsFinite(stamp) && now - _stampAt < 100 ? Math.Clamp(_inWorld ? 1 : leadMs, 0, 100) / 1000f : 0;
+        // Lines given to the game now show up in its next frame.
+        if (_inWorld && _lead > 0) _lead = _frameTime is > 0 and < 0.05f ? _frameTime : 0;
+        if (_lead <= 0) return;
+        if (_motions.Count > 3000) _motions.Clear();
+        _eye += Step(ref _camMove, stamp, _eye, MaxSpeed, false) * _lead;
+        (_fwd, _right, _up) = Wire.Axes(rotator + Step(ref _camTurn, stamp, rotator, MaxTurn, true) * _lead);
     }
 
     private enum Shape { None, Box, Capsule, Sphere }
@@ -285,7 +339,7 @@ public sealed class DebugScene
     private void DrawShape(ulong comp, DebugInk ink)
     {
         var shape = ShapeOf(comp);
-        if (shape == Shape.None || !World(comp, out var x) || Vector3.Distance(x.T, _eye) > MaxDistance) return;
+        if (shape == Shape.None || !Placed(comp, out var x) || Vector3.Distance(x.T, _eye) > MaxDistance) return;
         var s = Vector3.Abs(x.S);
         var rigid = x with { S = Vector3.One };
         switch (shape)
@@ -310,20 +364,18 @@ public sealed class DebugScene
 
     // ---------- Hitboxes ----------
 
-    private bool ByPlayer(ulong actor, ulong player) =>
-        Follow(actor, "Instigator", 0xD8) == player || Follow(actor, "Owner", 0xA0) is var o && (o == player || (o != 0 && Follow(o, "Owner", 0xA0) == player));
-
-    private void DrawHitbox(Tracked t, ulong player, bool activeOnly)
+    private void DrawHitbox(Tracked t, bool activeOnly)
     {
         var comp = Follow(t.Address, "ShapeComponent", 0x1E8);
         if (comp == 0) comp = Follow(t.Address, "RootComponent", 0xF0);
         if (comp == 0) return;
-        // ELCollisionOwnerType: 1 attack, 2 destruction only, 3 and up guards. It only exists while its attack lasts.
+        // ELCollisionOwnerType: 1 attack, 2 destruction only, 3 and up guards. The game keeps a few of these and
+        // reuses them for every attack, yours and the enemies'; type 0 = not in use.
         var type = _ue.R<byte>(t.Address + (ulong)Off(t.Address, "CollisionOwnerType", 0x1F0));
         var collision = CollisionOn(comp);
         var on = type is 1 or 2 || (type == 0 && collision);
         State(t, $"type {type}, collision {(collision ? "on" : "off")}");
-        if (on || !activeOnly) DrawShape(comp, !on ? DebugInk.Inactive : ByPlayer(t.Address, player) ? DebugInk.PlayerAttack : DebugInk.EnemyAttack);
+        if (on || !activeOnly) DrawShape(comp, on ? DebugInk.Attack : DebugInk.Inactive);
     }
 
     private void DrawWeapon(Tracked t, ulong player, bool activeOnly)
@@ -331,9 +383,9 @@ public sealed class DebugScene
         var owner = Wielder(t.Address);
         var hand = _ue.R<byte>(t.Address + (ulong)Off(t.Address, "WeaponAttachPointType", 0x418));
         var hands = owner == 0 ? 0 : AttackingHands(owner);
-        var attacking = hands != 0 && (hand == 0 || (hands & 1) != 0 || (hands & (1 << hand)) != 0);
+        // You hold one weapon: any hit window of yours is its.
+        var attacking = hands != 0 && (owner == player || hand == 0 || (hands & 1) != 0 || (hands & (1 << hand)) != 0);
         var broken = (_ue.R<byte>(t.Address + (ulong)Off(t.Address, "bBrokenBlade", 0x398)) & 2) != 0;
-        var mine = owner == player || ByPlayer(t.Address, player);
         var state = "";
         foreach (var (name, dump) in WeaponParts)
         {
@@ -343,7 +395,7 @@ public sealed class DebugScene
             if (collision) state += name + " ";
             if (!collision && name == (broken ? "BladeCollisionComponent" : "BrokenBladeCollisionComponent")) continue;
             var on = attacking || collision;
-            if (on || !activeOnly) DrawShape(comp, !on ? DebugInk.Inactive : mine ? DebugInk.PlayerAttack : DebugInk.EnemyAttack);
+            if (on || !activeOnly) DrawShape(comp, on ? DebugInk.Attack : DebugInk.Inactive);
         }
         State(t, $"{(attacking ? "attacking" : "idle")}, hand {hand}, collision on: {state}");
     }
@@ -391,6 +443,7 @@ public sealed class DebugScene
             var notify = _ue.P(data + (ulong)(i * NotifyEventSize + NotifyStateClass));
             var cls = notify == 0 ? 0 : _ue.ClassOf(notify);
             if (cls == 0) continue;
+            if (Diag.Enabled && character == _player) Once($"notify:{cls:X}", $"your animation: {_ue.ObjName(cls)}");
             if (!_notifyKinds.TryGetValue(cls, out var kind))
                 _notifyKinds[cls] = kind = _ue.IsA(cls, "LAnimNotifyState_WeaponHitCheck") ? "weapon" : _ue.IsA(cls, "LAnimNotifyStateBase_HitCheck") ? "other" : "";
             if (kind == "") continue;
@@ -423,6 +476,7 @@ public sealed class DebugScene
         if (!Diag.Enabled || _hitboxLines++ >= 200) return;
         var comp = Follow(t.Address, "ShapeComponent", 0x1E8);
         _log($"new hitbox {t.ClassName}: shape {_ue.ObjName(_ue.ClassOf(comp))}, owner type {_ue.R<byte>(t.Address + (ulong)Off(t.Address, "CollisionOwnerType", 0x1F0))}, " +
+             $"attached to {_ue.ObjName(_ue.Outer(Follow(comp, "AttachParent", 0xC0)))}, " +
              $"instigator {_ue.ObjName(Follow(t.Address, "Instigator", 0xD8))}, owner {_ue.ObjName(Follow(t.Address, "Owner", 0xA0))}, " +
              $"profile {(comp == 0 ? "?" : _ue.FNameAt(comp + (ulong)Off(comp, "BodyInstance", 0x2B8) + 0x6C))}");
     }
@@ -446,7 +500,7 @@ public sealed class DebugScene
             {
                 var name = _ue.ObjName(_ue.ClassOf(c));
                 if (depth == 0 || name.Contains("BlockCapsule")) t.Shapes.Add((c, DebugInk.Collision, name));
-                else if (name.Contains("HitSphere") || name.StartsWith("LHitCollision")) t.Shapes.Add((c, DebugInk.EnemyAttack, name));
+                else if (name.Contains("HitSphere") || name.StartsWith("LHitCollision")) t.Shapes.Add((c, DebugInk.Attack, name));
                 Once($"shape:{t.ClassName}:{name}", $"{t.ClassName} has a {name} (collision {(CollisionOn(c) ? "on" : "off")})");
             }
             if (depth >= 4) continue;
@@ -459,16 +513,16 @@ public sealed class DebugScene
     private void DrawCharacter(Tracked t, ulong player, DebugLayers layers, long now)
     {
         if (now >= t.NextLook) { t.NextLook = now + 1000; LookUpShapes(t); }
-        if (!World(t.Root, out var x)) return;
+        if (!Placed(t.Root, out var x)) return;
         var distance = Vector3.Distance(x.T, _eye);
         var mine = t.Address == player;
         if (distance < MaxDistance)
             foreach (var (comp, ink, _) in t.Shapes)
             {
                 if (ink == DebugInk.Collision) { if (layers.HasFlag(DebugLayers.Collision) && CollisionOn(comp)) DrawShape(comp, ink); }
-                else if (layers.HasFlag(DebugLayers.Hitboxes) && CollisionOn(comp)) DrawShape(comp, mine ? DebugInk.PlayerAttack : ink);
+                else if (layers.HasFlag(DebugLayers.Hitboxes) && CollisionOn(comp)) DrawShape(comp, ink);
             }
-        if (layers.HasFlag(DebugLayers.Hurtboxes) && distance < BodyDistance) DrawBody(Follow(t.Address, "Mesh", 0x240), mine ? DebugInk.PlayerBody : DebugInk.EnemyBody);
+        if (layers.HasFlag(DebugLayers.Hurtboxes) && distance < BodyDistance) DrawBody(Follow(t.Address, "Mesh", 0x240), DebugInk.Body);
         if (layers.HasFlag(DebugLayers.Sight) && !mine && distance < SightDistance && _ue.IsA(t.Class, Offsets.NpcClass)) DrawSight(t, x);
     }
 
@@ -511,7 +565,7 @@ public sealed class DebugScene
         if (physics == 0) physics = Follow(mesh, "PhysicsAsset", 0x168);
         if (physics == 0) { Once($"nophys:{mesh:X}", $"{_ue.ObjName(mesh)} has no physics asset: no hurtboxes"); return; }
         if (!_meshes.TryGetValue((mesh, physics), out var bodies)) _meshes[(mesh, physics)] = bodies = ReadBodies(mesh, physics);
-        if (bodies.Bodies.Count == 0 || !World(comp, out var world)) return;
+        if (bodies.Bodies.Count == 0 || !Placed(comp, out var world)) return;
 
         if (_boneArrays < 0 && !FindBones(comp, bodies.Bones)) return;
         var array = comp + (ulong)_boneArrays + (ulong)(ReadIndex(comp) * 0x10);
@@ -708,7 +762,7 @@ public sealed class DebugScene
             t.NextLook = now + 3000 + (long)(t.Address >> 4) % 1000; // spread out: there can be hundreds
             t.Fixed = null;
             t.Root = Follow(t.Address, "RootComponent", 0xF0);
-            if (!World(t.Root, out var x)) return;
+            if (!Placed(t.Root, out var x)) return;
             t.FixedCenter = x.T;
             if (ShapeOf(t.Root) == Shape.None)
             {
@@ -741,19 +795,25 @@ public sealed class DebugScene
 
     // ---------- Camera ----------
 
+    private ulong _player;
     private DebugFrame _frame = new();
     private Vector3 _eye, _fwd, _right, _up;
     private float _scaleX, _scaleY, _cx, _cy;
     private float _left, _top, _w, _h; // the part of the window the game draws in
 
-    private bool ReadCamera(ulong player, int width, int height)
+    private ulong _stampFrom;
+
+    private bool ReadCamera(ulong player, int width, int height, int leadMs)
     {
         var pc = Follow(player, "Controller", 0x218);
         var pcm = Follow(pc, "PlayerCameraManager", 0x278);
         if (pcm == 0) { Once("nocam", "no camera manager"); return false; }
         // FCameraCacheEntry.POV +0x10: Location, Rotation, FOV +0x18, AspectRatio +0x2C, bConstrainAspectRatio +0x30.
-        var b = new byte[0x34];
-        if (!_m.Read(pcm + (ulong)Off(pcm, "CameraCachePrivate", 0x1C20) + 0x10, b)) return false;
+        // The entry starts with the game time it was updated at.
+        var entry = new byte[0x44];
+        _stampFrom = pcm + (ulong)Off(pcm, "CameraCachePrivate", 0x1C20);
+        if (!_m.Read(_stampFrom, entry)) return false;
+        var b = entry[0x10..];
         var f = MemoryMarshal.Cast<byte, float>(b.AsSpan());
         var fov = f[6];
         if (!float.IsFinite(f[0] + f[1] + f[2] + f[3] + f[4] + f[5]) || !(fov is > 1 and < 175)) return false;
@@ -777,12 +837,14 @@ public sealed class DebugScene
         (_cx, _cy) = (_left + _w / 2, _top + _h / 2);
         Once("cam", $"camera: {width}x{height}, fov {fov:0.#}, axis setting {axis}, aspect {aspect:0.###}{((b[0x30] & 1) != 0 ? " (fixed)" : "")}");
         UseRenderedView(local, b, width, height);
+        LeadCamera(BitConverter.ToSingle(entry), new Vector3(f[3], f[4], f[5]), leadMs);
         return true;
     }
 
     // ---------- The view the picture was really drawn with ----------
     //
-    // The camera manager's view isn't always what ends up on screen (camera effects, for example).
+    // The zoom comes from the drawn picture rather than from the FOV setting. Where the camera is doesn't: the drawn view
+    // is a frame older than the camera manager's, which made the shapes trail behind camera movement (JeanSansTerre, 1.0.187).
     // The renderer keeps the matrices of the last frame it drew (FSceneViewState::PrevFrameViewInfo.ViewMatrices), reached
     // from the local player. None of it is reflected, so the matrices are recognised by their form, once.
 
@@ -893,7 +955,6 @@ public sealed class DebugScene
         if (w / h > aspect * 1.01f) w = h * aspect; else if (w / h < aspect / 1.01f) h = w / aspect;
         Compare(v, w, h, now);
         (_left, _top, _w, _h) = ((width - w) / 2, (height - h) / 2, w, h);
-        (_eye, _fwd, _right, _up) = (v.Eye, v.Fwd, v.Right, v.Up);
         (_scaleX, _scaleY) = (v.X * w / 2, v.Y * h / 2);
         (_cx, _cy) = (_left + w / 2 * (1 + v.OffX), _top + h / 2 * (1 - v.OffY));
     }
@@ -927,8 +988,11 @@ public sealed class DebugScene
         return s.X > _left && s.Y > _top && s.X < _left + _w && s.Y < _top + _h ? s : null;
     }
 
+    private bool _inWorld; // lines for the game to draw (GameLines), not for the overlay
+
     private void Line(Vector3 a, Vector3 b, DebugInk ink)
     {
+        if (_inWorld) { _frame.World[(int)ink].Add((a, b)); return; }
         Vector3 u = ToView(a), v = ToView(b);
         if (u.X < Near && v.X < Near) return;
         if (u.X < Near) u = Vector3.Lerp(u, v, (Near - u.X) / (v.X - u.X));
@@ -965,9 +1029,11 @@ public sealed class DebugScene
 
     /// <summary>Reads the game and returns what to draw in a window of this size, or null when there's nothing to read
     /// (loading, main menu).</summary>
-    public DebugFrame? Capture(ulong player, DebugLayers layers, int width, int height)
+    public DebugFrame? Capture(ulong player, DebugLayers layers, int width, int height, int leadMs = 0, bool inWorld = false)
     {
+        _inWorld = inWorld;
         if (player == 0 || layers == DebugLayers.None || width < 100 || height < 100) return null;
+        _player = player;
         var now = Environment.TickCount64;
         var level = _ue.Outer(player);
         var world = Follow(level, "OwningWorld", 0xB8);
@@ -982,7 +1048,29 @@ public sealed class DebugScene
         }
 
         ScanLevels(level, now);
-        if (!ReadCamera(player, width, height)) return null; // after the scan, right before drawing: as fresh as it gets
+        // The game may start its next frame while this one is read, which would mix the two: read it again then.
+        for (var attempt = 0; ; attempt++)
+        {
+            if (!ReadCamera(player, width, height, leadMs)) return null; // after the scan: as fresh as it gets
+            DrawAll(player, layers, now);
+            if (attempt == 1 || _ue.R<float>(_stampFrom) == _stamp) return _frame;
+        }
+    }
+
+    public ulong World => _world;
+
+    /// <summary>The game hasn't gone on to another frame since the last capture.</summary>
+    public bool SameFrame => _stampFrom != 0 && _ue.R<float>(_stampFrom) == _stamp;
+
+    /// <summary>Waits for the game to finish updating its next frame, 30 ms at most (it may be paused).</summary>
+    public void WaitForFrame()
+    {
+        var end = Environment.TickCount64 + 30;
+        while (SameFrame && Environment.TickCount64 < end) Thread.Sleep(1);
+    }
+
+    private void DrawAll(ulong player, DebugLayers layers, long now)
+    {
         _frame = new DebugFrame();
         _hands.Clear();
         foreach (var s in _levels.Values)
@@ -999,13 +1087,12 @@ public sealed class DebugScene
                 if (!wanted || _ue.ClassOf(t.Address) != t.Class) continue; // gone since the list was read
                 switch (t.Kind)
                 {
-                    case Kind.Hitbox: DrawHitbox(t, player, layers.HasFlag(DebugLayers.ActiveOnly)); break;
+                    case Kind.Hitbox: DrawHitbox(t, layers.HasFlag(DebugLayers.ActiveOnly)); break;
                     case Kind.Weapon: DrawWeapon(t, player, layers.HasFlag(DebugLayers.ActiveOnly)); break;
                     case Kind.Character: DrawCharacter(t, player, layers, now); break;
                     default: DrawVolume(t, now); break;
                 }
             }
-        return _frame;
     }
 }
 

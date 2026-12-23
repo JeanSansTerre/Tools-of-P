@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Windows.Media;
 using ToolsOfP.Game;
 using ToolsOfP.Settings;
@@ -35,7 +36,7 @@ public sealed class DebugViewsViewModel : ViewModelBase
             () => _game.IsHidden(g), on => { _game.SetHidden(g, on); say(name + (on ? " on." : " off.")); });
         Views = new[]
         {
-            Layer(DebugLayers.Hitboxes, "Hitboxes", "The shapes that deal damage. Yours are green, enemies' are red. A weapon that isn't attacking is grey."),
+            Layer(DebugLayers.Hitboxes, "Hitboxes", "The shapes that deal damage, yours and the enemies'. A weapon that isn't attacking is grey."),
             Layer(DebugLayers.Hurtboxes, "Hurtboxes", "The body parts of every character near you, as the game's physics sees them."),
             Layer(DebugLayers.Collision, "Character collision", "The capsule each character bumps into walls and other characters with."),
             Layer(DebugLayers.Sight, "Enemy sight", "The area an enemy sees when it hasn't noticed you, and the circle around it where it senses you moving."),
@@ -51,8 +52,8 @@ public sealed class DebugViewsViewModel : ViewModelBase
         };
         Legend = new[]
         {
-            L("Your hitbox", DebugInk.PlayerAttack), L("Enemy hitbox", DebugInk.EnemyAttack), L("Weapon, not attacking", DebugInk.Inactive),
-            L("Your hurtbox", DebugInk.PlayerBody), L("Enemy hurtbox", DebugInk.EnemyBody), L("Collision", DebugInk.Collision),
+            L("Hitbox", DebugInk.Attack), L("Hurtbox", DebugInk.Body), L("Weapon, not attacking", DebugInk.Inactive),
+            L("Collision", DebugInk.Collision),
             L("Sight", DebugInk.Sight), L("Senses movement", DebugInk.Hearing), L("Trigger zone", DebugInk.Trigger), L("Invisible wall", DebugInk.Wall),
         };
         game.HiddenChanged += () => App.Current?.Dispatcher.BeginInvoke(() => { foreach (var h in Hides) h.Refresh(); });
@@ -72,6 +73,32 @@ public sealed class DebugViewsViewModel : ViewModelBase
         set { _s.DebugLineThickness = Math.Clamp(value, 1, 6); _s.Save(); OnPropertyChanged(); }
     }
 
+    /// <summary>The game draws the shapes itself (GameLines).</summary>
+    public bool InGame
+    {
+        get => _s.DebugInGame;
+        set { if (_s.DebugInGame == value) return; _s.DebugInGame = value; _s.Save(); OnPropertyChanged(); }
+    }
+
+    public bool ThroughWalls
+    {
+        get => _s.DebugThroughWalls;
+        set { if (_s.DebugThroughWalls == value) return; _s.DebugThroughWalls = value; _s.Save(); OnPropertyChanged(); }
+    }
+
+    /// <summary>The game draws the shapes at the moment: the overlay has its own pace only otherwise.</summary>
+    public bool DrawsInGame => _s.DebugInGame && _game.DrawsInGame;
+
+    private static readonly Vector3[] LinearColors = Enum.GetValues<DebugInk>().Select(i => { var c = ColorOf(i); return new Vector3(c.ScR, c.ScG, c.ScB); }).ToArray();
+    private GameLineStyle Style() => new(LinearColors, _s.DebugLineThickness * 0.3f, _s.DebugThroughWalls);
+
+    /// <summary>In ms.</summary>
+    public int LagCorrection
+    {
+        get => _s.DebugLagCorrection;
+        set { _s.DebugLagCorrection = Math.Clamp(value, 0, 60); _s.Save(); OnPropertyChanged(); }
+    }
+
     /// <summary>Hitboxes are only drawn while they can hit.</summary>
     public bool ActiveOnly
     {
@@ -80,7 +107,7 @@ public sealed class DebugViewsViewModel : ViewModelBase
     }
 
     public DebugFrame? Read(int width, int height) =>
-        _game.ReadDebugFrame(_s.DebugActiveOnly && IsDrawing ? Layers | DebugLayers.ActiveOnly : Layers, width, height);
+        _game.ReadDebugFrame(_s.DebugActiveOnly && IsDrawing ? Layers | DebugLayers.ActiveOnly : Layers, width, height, _s.DebugLagCorrection, _s.DebugInGame && IsDrawing ? Style() : null);
     public int GameProcessId => _game.ProcessId;
 
     public void AllOff()
@@ -101,11 +128,9 @@ public sealed class DebugViewsViewModel : ViewModelBase
 
     public static Color ColorOf(DebugInk ink) => ink switch
     {
-        DebugInk.PlayerAttack => Color.FromRgb(0x3D, 0xF0, 0x6A),
-        DebugInk.EnemyAttack => Color.FromRgb(0xFF, 0x3B, 0x30),
+        DebugInk.Attack => Color.FromRgb(0xFF, 0xE0, 0x1A), // yellow and blue, as usual for hitboxes and hurtboxes (JeanSansTerre)
         DebugInk.Inactive => Color.FromArgb(0xA0, 0xB4, 0xB4, 0xB4),
-        DebugInk.PlayerBody => Color.FromArgb(0xC0, 0x4F, 0xC3, 0xF7),
-        DebugInk.EnemyBody => Color.FromArgb(0xC0, 0xFF, 0xD5, 0x4F),
+        DebugInk.Body => Color.FromRgb(0x2F, 0x8C, 0xFF),
         DebugInk.Collision => Color.FromRgb(0xFF, 0xFF, 0xFF),
         DebugInk.Sight => Color.FromRgb(0xFF, 0x98, 0x2E),
         DebugInk.Hearing => Color.FromArgb(0xA0, 0xC9, 0x8A, 0x4B),

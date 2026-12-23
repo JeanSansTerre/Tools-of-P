@@ -8,7 +8,8 @@ namespace ToolsOfP.Game;
 public enum HideGroup { Map, Characters, Effects, Fog }
 
 /// <summary>
-/// Debug views. Drawing over the game: <see cref="DebugScene"/> reads the shapes, on the overlay window's thread.
+/// Debug views. <see cref="DebugScene"/> reads the shapes, on the overlay window's thread. The game draws them itself
+/// (<see cref="GameLines"/>); the overlay window does it when that isn't possible or not wanted.
 ///
 /// Hiding things: the engine has a switch per kind of thing it draws (FEngineShowFlags, in the UGameViewportClient). The
 /// tool finds each switch by running the engine's own "show X" console command twice and looking for the one bit that
@@ -21,12 +22,69 @@ public sealed partial class GameConnection
     private readonly StringBuilder _debugLog = new();
 
     /// <summary>Called from the overlay's own thread: only reads the game.</summary>
-    public DebugFrame? ReadDebugFrame(DebugLayers layers, int width, int height)
+    public DebugFrame? ReadDebugFrame(DebugLayers layers, int width, int height, int leadMs, GameLineStyle? inGame)
     {
         var (m, ue, player) = (_memory, _ue, _player);
         if (m is null || ue is null || player == 0) return null;
+        if (inGame is not null) Volatile.Write(ref _linesAsked, Environment.TickCount64);
         if (_debugScene is not { } scene || scene.Source != ue) _debugScene = scene = new DebugScene(m, ue, DebugLog);
-        return scene.Capture(player, layers, width, height);
+        if (inGame is not null && _lines is { } lines && lines.World == scene.World)
+        {
+            scene.WaitForFrame();
+            var frame = scene.Capture(player, layers, width, height, 0, inWorld: true);
+            if (frame is null) return null;
+            if (scene.World == lines.World && lines.Fill(frame, inGame, () => scene.SameFrame || _linesLate >= 2)) { _linesLate = 0; return frame; } // only the names are left for the overlay
+            _linesLate++; // the game was faster: skip this one, but never several in a row
+            if (!lines.IsAlive) _lines = null;
+            return frame;
+        }
+        return scene.Capture(player, layers, width, height, leadMs);
+    }
+
+    // ---------- Drawing inside the game (GameLines) ----------
+
+    private volatile GameLines? _lines;
+    private long _linesAsked = -10_000;
+    private int _linesLate;
+    private ulong _linesTried;              // the world the last try was in
+    public bool DrawsInGame => _lines is not null;
+
+    /// <summary>On the worker: sets the lines up once per world, takes them away when the views are off.</summary>
+    private void StepGameLines()
+    {
+        var wanted = Environment.TickCount64 - Volatile.Read(ref _linesAsked) < 400;
+        if (_lines is { } lines)
+        {
+            if (!lines.IsAlive || (_debugScene is { World: not 0 } s && s.World != lines.World)) _lines = null;
+            else if (!wanted) lines.Clear();
+            return;
+        }
+        var ue = _ue!;
+        if (!wanted || _player == 0 || !Settled(_player)) return;
+        var world = _debugScene?.World ?? 0;
+        if (world == 0 || world == _linesTried || !ue.IsLive(world) || Gt() is not { } gt) return;
+        _linesTried = world;
+        var component = Property(ue.ClassOf(world), "LineBatcher") is (>= 0 and var at, _) ? ue.P(world + (ulong)at) : 0;
+        if (!ue.IsLive(component)) { DebugLog("lines in the game: the world has no line batcher"); return; }
+        var array = GameLines.FindArray(ue, component);
+        if (array == 0) { DebugLog("lines in the game: line list not recognised"); return; }
+
+        // A block from the game's own allocator: the text of LeftPad("", n), which the caller gets to keep.
+        var fn = gt.Function("KismetStringLibrary", "LeftPad");
+        var lib = ue.FindInstancesIncludingDefaults("KismetStringLibrary").FirstOrDefault(o => ue.ObjName(o).StartsWith("Default__"));
+        const int chars = GameLines.Bytes / 2;
+        var result = 0;
+        var text = gt.Call(lib, fn, (b, p) => { BitConverter.TryWriteBytes(b.AsSpan(p("ChCount").Offset), chars); result = p("ReturnValue").Offset; }, owner: component);
+        if (text is null) { DebugLog($"lines in the game: no memory ({gt.LastError})"); _linesTried = 0; return; }
+        var data = BitConverter.ToUInt64(text, result);
+        var (num, max) = (BitConverter.ToInt32(text, result + 8), BitConverter.ToInt32(text, result + 12));
+        if (data == 0 || num < chars || max < num) { DebugLog($"lines in the game: odd memory block (0x{data:X}, {num} of {max})"); return; }
+        if (!ue.IsLive(component) || GameLines.Install(_memory!, ue, world, component, array, data) is not { } made) { DebugLog("lines in the game: couldn't set the list"); return; }
+        for (var i = 0; i < 50 && !made.GameTookThem; i++) Thread.Sleep(10);
+        if (!made.GameTookThem) { DebugLog($"lines in the game: the game doesn't read them (count {ue.R<int>(array + 8)}), using the overlay"); return; }
+        _linesTried = 0; // the next world may get the same address
+        _lines = made;
+        DebugLog($"lines in the game: on (list at +0x{array - component:X}, {GameLines.Capacity} lines)");
     }
 
     private void DebugLog(string line)
@@ -180,6 +238,8 @@ public sealed partial class GameConnection
     /// <summary>Shows everything again before the tool lets go of the game.</summary>
     private void ReleaseHidden()
     {
+        Volatile.Write(ref _linesAsked, -10_000);
+        _lines?.Close();
         if (_ue is null || !_ue.IsLive(_viewport)) return;
         for (var i = 0; i < _hideApplied.Length; i++)
             if (_hideApplied[i])
@@ -193,5 +253,7 @@ public sealed partial class GameConnection
         _showBits.Clear();
         Array.Clear(_hideApplied);
         _debugScene = null;
+        _lines = null;
+        _linesTried = 0;
     }
 }

@@ -15,8 +15,8 @@ namespace ToolsOfP;
 /// Draws the debug views: a see-through window exactly over the game's picture that never takes the mouse or the focus
 /// (borderless or windowed mode; exclusive full screen draws over every other window).
 ///
-/// A background thread reads the game and prepares each picture; the window shows it with the next screen refresh and
-/// asks for a new one. So a slow read never freezes the tool.
+/// A background thread reads the game and prepares each picture. The window asks for one right before each screen refresh
+/// and waits a few milliseconds for it, so what it shows is as fresh as possible and a slow read never freezes the tool.
 /// </summary>
 public sealed class DebugOverlayWindow : Window
 {
@@ -34,10 +34,15 @@ public sealed class DebugOverlayWindow : Window
     [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr hWnd, ref POINT point);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
 
+    [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint ms);
+    [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint ms);
+
     private readonly DebugViewsViewModel _vm;
     private readonly Picture _picture = new();
     private readonly DispatcherTimer _follow = new() { Interval = TimeSpan.FromMilliseconds(250) };
-    private readonly AutoResetEvent _wanted = new(false);
+    private readonly AutoResetEvent _wanted = new(false), _ready = new(false);
+    private const int WaitMs = 6;           // for a fresh picture, per screen refresh
+    private TimeSpan _refresh;
     private readonly Pen[] _pens = new Pen[Enum.GetValues<DebugInk>().Length];
     private readonly Brush[] _brushes = new Brush[Enum.GetValues<DebugInk>().Length];
     private Thread? _reader;
@@ -75,8 +80,8 @@ public sealed class DebugOverlayWindow : Window
     {
         foreach (var ink in Enum.GetValues<DebugInk>())
         {
-            var strong = ink is DebugInk.PlayerAttack or DebugInk.EnemyAttack;
-            var pen = new Pen(_brushes[(int)ink], _vm.Thickness * (strong ? 1.25 : ink is DebugInk.PlayerBody or DebugInk.EnemyBody or DebugInk.Inactive ? 0.75 : 1));
+            var strong = ink == DebugInk.Attack;
+            var pen = new Pen(_brushes[(int)ink], _vm.Thickness * (strong ? 1.25 : ink is DebugInk.Body or DebugInk.Inactive ? 0.75 : 1));
             pen.Freeze();
             _pens[(int)ink] = pen;
         }
@@ -100,6 +105,7 @@ public sealed class DebugOverlayWindow : Window
             FollowGame();
             _follow.Start();
             CompositionTarget.Rendering += OnRendering;
+            timeBeginPeriod(1); // waits of 1 ms instead of 15
             _reader = new Thread(ReadLoop) { IsBackground = true, Name = "Debug views" };
             _reader.Start();
         }
@@ -109,6 +115,7 @@ public sealed class DebugOverlayWindow : Window
             _follow.Stop();
             _wanted.Set();
             _reader?.Join(500);
+            timeEndPeriod(1);
             _latest = _shown = null;
             _picture.Set(null);
             Hide();
@@ -161,10 +168,11 @@ public sealed class DebugOverlayWindow : Window
     {
         while (_running)
         {
-            _wanted.WaitOne(100);
+            if (_vm.DrawsInGame) Thread.Sleep(1); else _wanted.WaitOne(100); // else at the game's own pace, see DebugScene.WaitForFrame
             if (!_running) return;
             try { _latest = Prepare(); }
             catch (Exception ex) { Debug.WriteLine(ex); _latest = Nothing; Thread.Sleep(200); }
+            _ready.Set();
         }
     }
 
@@ -176,7 +184,9 @@ public sealed class DebugOverlayWindow : Window
     private Drawing Prepare()
     {
         int w = _width, h = _height;
-        var frame = w == 0 ? null : _vm.Read(w, h);
+        // The size doesn't matter to lines the game draws, which stay while another window is in front.
+        var frame = w == 0 && !_vm.DrawsInGame ? null : _vm.Read(Math.Max(w, 100), Math.Max(h, 100));
+        if (w == 0) return Nothing;
         if (frame is null || frame.IsEmpty) return Nothing;
         var dip = Volatile.Read(ref _dip);
         Point At(System.Numerics.Vector2 v) => new(v.X * dip, v.Y * dip);
@@ -209,12 +219,14 @@ public sealed class DebugOverlayWindow : Window
 
     private void OnRendering(object? sender, EventArgs e)
     {
+        if (e is RenderingEventArgs r) { if (r.RenderingTime == _refresh) return; _refresh = r.RenderingTime; } // raised twice for one refresh
+        _ready.Reset();
+        _wanted.Set();
+        if (_width != 0 && !_vm.DrawsInGame) _ready.WaitOne(WaitMs);
         var d = _latest;
-        if (d is null) { _wanted.Set(); return; }
-        if (ReferenceEquals(d, _shown)) { if (ReferenceEquals(d, Nothing)) _wanted.Set(); return; }
+        if (d is null || ReferenceEquals(d, _shown)) return;
         _shown = d;
         _picture.Set(d);
-        _wanted.Set();
     }
 
     private sealed class Picture : FrameworkElement

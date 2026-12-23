@@ -262,6 +262,7 @@ public sealed partial class GameConnection : IDisposable
         StepFreecam();
         StepGameSpeed();
         StepHide(now);
+        StepGameLines();
         FlushDebugLog(now);
         DropDeadCharacters(); // the calls above can take a while: a load may have started meanwhile
         NoteCheats();

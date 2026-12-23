@@ -1,5 +1,7 @@
 Test build: special weapons.
 
+- Debug tab: the game now draws the shapes itself (Draw in the game, on by default), so walls, characters and menus cover them and they don't trail behind the camera. Show through walls keeps them visible. If the game can't do it, the overlay takes over, with less lag than before (Lag correction slider). Hitboxes are yellow and hurtboxes blue, for you and the enemies.
+
 - Debug tab: shapes have the right size and place (the tool misread the camera's zoom, so they looked too small and far behind the characters). They now also follow the view the game really drew its last picture with. Active hitboxes only (on by default) shows a hitbox only while it can hit, read from the attack animation.
 
 - Debug tab: views drawn over the game. Hitboxes (yours green, enemies' red, a weapon that isn't attacking grey), hurtboxes, character collision, enemy sight, trigger zones and invisible walls. Hide map, characters, effects or fog so they stand out. Each has a hotkey. Needs the game in borderless or windowed mode. Test builds write ToolsOfP-debugviews.txt.

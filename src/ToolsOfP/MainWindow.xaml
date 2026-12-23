@@ -593,6 +593,10 @@
                         </ItemsControl>
                         <CheckBox Content="Active hitboxes only" IsChecked="{Binding ActiveOnly}" Margin="0,0,0,8" HorizontalAlignment="Left"
                                   ToolTip="Shows a hitbox only while it can hit. Turn it off to also see idle weapons in grey."/>
+                        <CheckBox Content="Draw in the game" IsChecked="{Binding InGame}" Margin="0,-4,0,8" HorizontalAlignment="Left"
+                                  ToolTip="The game draws the shapes in its world: walls, characters and menus can cover them. Turn it off to draw them over the game instead."/>
+                        <CheckBox Content="Show through walls" IsChecked="{Binding ThroughWalls}" IsEnabled="{Binding InGame}" Margin="0,-4,0,8" HorizontalAlignment="Left"
+                                  ToolTip="Draws the shapes in front of walls and characters, still behind the menus."/>
                         <Grid Margin="0,0,0,12">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="100"/><ColumnDefinition Width="*" MaxWidth="260"/><ColumnDefinition Width="50"/>
@@ -600,6 +604,16 @@
                             <TextBlock Text="Line thickness" VerticalAlignment="Center"/>
                             <Slider Grid.Column="1" Minimum="1" Maximum="6" Value="{Binding Thickness}" SmallChange="1" LargeChange="1" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"/>
                             <TextBlock Grid.Column="2" Text="{Binding Thickness}" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="100"/><ColumnDefinition Width="*" MaxWidth="260"/><ColumnDefinition Width="50"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Lag correction" VerticalAlignment="Center"
+                                       ToolTip="Only without Draw in the game. Raise it if the shapes trail behind when the camera turns, lower it if they run ahead."/>
+                            <Slider Grid.Column="1" Minimum="0" Maximum="60" Value="{Binding LagCorrection}" SmallChange="5" LargeChange="5" IsSnapToTickEnabled="True" TickFrequency="5" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="2" Text="{Binding LagCorrection, StringFormat={}{0} ms}" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
                         </Grid>
 
                         <TextBlock Text="Hide" Foreground="{StaticResource Accent}" Margin="0,0,0,6"/>
