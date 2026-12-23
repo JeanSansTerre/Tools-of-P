@@ -844,8 +844,15 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             if (string.IsNullOrWhiteSpace(RunCodeText)) return "";
             if (RunCode.Decode(RunCodeText, out var error) is not { } code) return error;
-            return $"Valid code\nOn at that moment: {RunCode.Names(code.On)}\nUsed earlier, off by then: {RunCode.Names(code.Used & ~code.On)}\n"
-                   + $"Shown: {code.TimeUtc.ToLocalTime():g} (your time)\nTool version: 1.0.{code.Build}";
+            var shown = code.TimeUtc.ToLocalTime();
+            var last = code.MinutesSince switch
+            {
+                null => "",
+                RunCode.MaxMinutesSince => "Last cheat active: more than 17 hours before this screen\n",
+                { } m => $"Last cheat active: {shown.AddMinutes(-m):g}, {(m < 60 ? $"{m} min" : $"{m / 60} h {m % 60:00} min")} before this screen\n",
+            };
+            return $"Valid code\nOn at that moment: {RunCode.Names(code.On)}\n{last}Used before, off by then: {RunCode.Names(code.Used & ~code.On)}\n"
+                   + $"Shown: {shown:g} (your time)\nTool version: 1.0.{code.Build}";
         }
     }
 

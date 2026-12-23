@@ -31,6 +31,7 @@ public sealed partial class GameConnection
     private int _usedGame;                                // process id of the game _usedCheats is about
     private ulong _usedCheats;                            // RunCheat bits: everything used since that game started
     public volatile bool DebugViewsOn;                    // a view of the Debug tab is on
+    private DateTime _lastCheatAt;                        // when something other than No Death was last active
     private bool _bossShown;                              // the overlay had a boss to show before the load
     private bool _loadingTinted;                          // the stored images may have the tool's colour
     private readonly Dictionary<string, float[]> _loadingColours = new(); // each image's own colour
@@ -54,6 +55,7 @@ public sealed partial class GameConnection
     private void NoteUsed(ulong cheats)
     {
         if (ProcessId == 0) return;
+        if (RunCode.AnyActive(cheats)) _lastCheatAt = DateTime.UtcNow;
         if (_usedGame != ProcessId) { _usedGame = ProcessId; _usedCheats = 0; }
         if ((_usedCheats | cheats) == _usedCheats) return;
         _usedCheats |= cheats;
@@ -88,7 +90,7 @@ public sealed partial class GameConnection
         _nextLoadingCheck = now.AddMilliseconds(100);
         var on = CheatsOnNow();
         NoteUsed(on);
-        var mark = (on & ~RunCode.Bit(RunCheat.NoDeath)) != 0;
+        var mark = RunCode.AnyActive(on);
 
         if (!_loadingSearched)
         {
@@ -96,7 +98,7 @@ public sealed partial class GameConnection
             // A tool that was closed the hard way left its colour there.
             if (_loadingStored.Any(HasLoadingTint)) { _loadingTinted = true; NoteUsed(RunCode.Bit(RunCheat.EarlierToolRun)); }
         }
-        var code = (_usedCheats & ~RunCode.Bit(RunCheat.NoDeath)) != 0;
+        var code = RunCode.AnyActive(_usedCheats);
         if (!mark && !code && !_loadingTinted) return;
 
         // Look the functions up now, one at a time: each takes a moment, and a loading screen may not last long.
@@ -237,7 +239,7 @@ public sealed partial class GameConnection
         if (_loadingText is null)
         {
             // One code per loading screen, so that it can be read from a video.
-            var code = RunCode.Encode(Updates.Updater.CurrentVersion.Build, DateTime.UtcNow, CheatsOnNow(), _usedCheats);
+            var code = RunCode.Encode(Updates.Updater.CurrentVersion.Build, DateTime.UtcNow, CheatsOnNow(), _usedCheats, (int)Math.Min((DateTime.UtcNow - _lastCheatAt).TotalMinutes, RunCode.MaxMinutesSince));
             LoadingLog("code " + code);
             _loadingText = MakeText(gt, code);
             if (_loadingText is null) { LoadingLog("code: no text"); _loadingTextTries = 20; return; }

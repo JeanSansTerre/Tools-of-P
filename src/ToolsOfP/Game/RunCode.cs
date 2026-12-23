@@ -19,21 +19,25 @@ public enum RunCheat
 /// The code on marked loading screens (see GameConnection.LoadingScreen.cs), such as "K7QF-2M9X-41TB": which cheats are
 /// on, which were used earlier since the game started, the tool's version and the time. The Settings tab reads it back.
 ///
-/// Format 1, in bits: check (15); then, scrambled with the check: format (3), version (12, the N of 1.0.N), minutes since
+/// Format 2, in bits: check (15); then, scrambled with the check: format (3), version (12, the N of 1.0.N), minutes since
 /// 1 December 2026 UTC (21, nearly 4 years), number of 4-cheat groups (4), one bit per cheat used, one bit per used cheat that
-/// is still on. Written in base 32 without I, L, O and U, which look like other characters in a video.
+/// is still on, then, when nothing is on (No Death aside), the minutes since a cheat was last active (10, at most 1023), so
+/// that practising before a run doesn't look like cheating in it. Format 1 (builds 1.0.214 to 1.0.216) had no such minutes.
+/// Written in base 32 without I, L, O and U, which look like other characters in a video.
 ///
 /// The check catches misread or made-up codes, not someone who studies this file: the source is public.
 /// </summary>
-public sealed record RunCode(int Build, DateTime TimeUtc, ulong On, ulong Used)
+public sealed record RunCode(int Build, DateTime TimeUtc, ulong On, ulong Used, int? MinutesSince = null)
 {
+    public const int MaxMinutesSince = 1023;
+
     private const string Alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-    private const int Format = 1, CheckBits = 15, HeadBits = 3 + 12 + 21 + 4, MaxGroups = 15;
+    private const int Format = 2, CheckBits = 15, HeadBits = 3 + 12 + 21 + 4, MaxGroups = 15;
     private static readonly DateTime Epoch = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
 
     public static ulong Bit(RunCheat c) => 1UL << (int)c;
 
-    public static string Encode(int build, DateTime timeUtc, ulong on, ulong used)
+    public static string Encode(int build, DateTime timeUtc, ulong on, ulong used, int minutesSince)
     {
         used |= on;
         var groups = 0;
@@ -46,6 +50,7 @@ public sealed record RunCode(int Build, DateTime TimeUtc, ulong On, ulong Used)
         Put(groups, 4);
         for (var i = 0; i < groups * 4; i++) Put((long)(used >> i & 1), 1);
         for (var i = 0; i < groups * 4; i++) if ((used >> i & 1) != 0) Put((long)(on >> i & 1), 1);
+        if (!AnyActive(on)) Put(Math.Clamp(minutesSince, 0, MaxMinutesSince), 10);
         while ((bits.Count + CheckBits) % 5 != 0) bits.Add(false);
 
         var check = Check(bits);
@@ -85,15 +90,19 @@ public sealed record RunCode(int Build, DateTime TimeUtc, ulong On, ulong Used)
 
         var at = 0;
         long Take(int count) { long v = 0; for (var i = 0; i < count; i++) v = v * 2 + (at < bits.Count && bits[at++] ? 1 : 0); return v; }
-        if (Take(3) != Format) { error = "This code comes from a newer version of the tool. Update to read it."; return null; }
+        var format = Take(3);
+        if (format is < 1 or > Format) { error = "This code comes from a newer version of the tool. Update to read it."; return null; }
         var build = (int)Take(12);
         var time = Epoch.AddMinutes(Take(21));
         var groups = (int)Take(4);
         ulong used = 0, on = 0;
         for (var i = 0; i < groups * 4; i++) used |= (ulong)Take(1) << i;
         for (var i = 0; i < groups * 4; i++) if ((used >> i & 1) != 0) on |= (ulong)Take(1) << i;
-        return new RunCode(build, time, on, used);
+        return new RunCode(build, time, on, used, format >= 2 && !AnyActive(on) ? (int)Take(10) : null);
     }
+
+    /// <summary>Something other than No Death.</summary>
+    public static bool AnyActive(ulong set) => (set & ~Bit(RunCheat.NoDeath)) != 0;
 
     /// <summary>The cheats of a set, by name.</summary>
     public static string Names(ulong set)
