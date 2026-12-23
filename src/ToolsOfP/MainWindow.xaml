@@ -217,7 +217,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <ContentControl Content="New game" Style="{StaticResource Heading}" Margin="0,6,0,0"/>
+                            <ContentControl Content="New game" Style="{StaticResource Heading}" Margin="0,10,0,5"/>
                             <WrapPanel>
                                 <Button Content="{Binding NgButtonText}" Command="{Binding NgPlusCommand}" MinWidth="110"
                                         ToolTip="Puts this save at NG+7, where enemies are the strongest: later playthroughs aren't harder. Enemies already around you change after you rest at a Stargazer or warp. The game keeps it in the save. Press again to go back to the level you had."/>
