@@ -279,6 +279,7 @@ public sealed partial class GameConnection : IDisposable
         StepBossPhase(now);
         StepBossRepeat(now);
         LogNgPlus(now);
+        StepNewGameWeapon(now);
 
         if (_player != 0)
         {
@@ -1996,13 +1997,16 @@ public sealed partial class GameConnection : IDisposable
     }
 
     /// <summary>Gives the player an item: ULItemSystem::CreateItem, ULItem::SetCount, ULPlayerInventory::AddItem.</summary>
-    public void GiveItem(Item item, int count, int upgrade = 0, int crank = 0) => Enqueue(() =>
+    public void GiveItem(Item item, int count, int upgrade = 0, int crank = 0) => Enqueue(() => GiveNow(item, count, upgrade, crank));
+
+    /// <summary>Worker thread: gives the item now. Returns how many were given (a stack counts as one).</summary>
+    private int GiveNow(Item item, int count, int upgrade, int crank)
     {
         ToolUsed(RunCheat.Items);
-        if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
-        if ((uint)item.Code == 0) { Message?.Invoke("The item list is still loading from the game. Try again in a moment."); return; }
+        if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return 0; }
+        if ((uint)item.Code == 0) { Message?.Invoke("The item list is still loading from the game. Try again in a moment."); return 0; }
         var gt = Gt();
-        if (gt is null) { Message?.Invoke("Items: " + _gameThreadInfo); return; }
+        if (gt is null) { Message?.Invoke("Items: " + _gameThreadInfo); return 0; }
         var ue = _ue!;
         var system = ue.FindInstances("LItemSystem").FirstOrDefault();
         var create = gt.Function("LItemSystem", "CreateItem");
@@ -2010,7 +2014,7 @@ public sealed partial class GameConnection : IDisposable
         var setCount = gt.Function("LItem", "SetCount");
         var inventory = system == 0 ? 0 : ue.P(system + 0x180);   // ULItemSystem::PlayerInventory
         var createRet = create == 0 ? null : gt.Parameters(create).Params.FirstOrDefault(p => p.Name == "ReturnValue");
-        if (system == 0 || inventory == 0 || createRet is null || add == 0) { Message?.Invoke("Items: the game's item system wasn't found."); return; }
+        if (system == 0 || inventory == 0 || createRet is null || add == 0) { Message?.Invoke("Items: the game's item system wasn't found."); return 0; }
         count = Math.Clamp(count, 1, item.MaxStack > 1 ? item.MaxStack : 99);
         upgrade = item.CanUpgrade ? Math.Clamp(upgrade, 0, item.MaxLevel) : 0;
         if (!item.CanCrank) crank = 0;
@@ -2071,7 +2075,8 @@ public sealed partial class GameConnection : IDisposable
             given++;
         }
         Message?.Invoke(given == 0 ? $"Couldn't give {item.Name}: {gt.LastError}" : $"Gave {(copies == 1 ? count : given)} × {item.Name}{(upgrade > 0 ? $" +{upgrade}" : "")}.");
-    });
+        return given;
+    }
 
     private void UpgradeLegionArm(GameThread gt, ulong armCode, int depth)
     {

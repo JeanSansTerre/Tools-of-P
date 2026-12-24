@@ -84,6 +84,11 @@ public sealed class AppSettings
 
     /// <summary>The NG+ round each character had before the tool set NG+7, by character name, to undo it.</summary>
     public Dictionary<string, int> NgRoundBefore { get; set; } = new();
+    /// <summary>Cheats tab, New game: the weapon to give (Item.CodeName), its upgrade level and its crank.</summary>
+    public string NewGameWeapon { get; set; } = "";
+    public int NewGameWeaponLevel { get; set; }
+    public int NewGameWeaponCrank { get; set; }
+
     public List<CustomWarp> CustomWarps { get; set; } = new();
     /// <summary>Kept between sessions.</summary>
     public SavedPosition? Position { get; set; }

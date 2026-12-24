@@ -38,7 +38,7 @@ public sealed partial class GameConnection
         if (old is < 1 or > 1000 || round is < 1 or > 1000) { Message?.Invoke("The NG+ level of this save can't be read."); return; }
         var style = ue.FNameAt(save + SaveGame_DefaultStat);
         // The table where a new character picks a combat style and weapon isn't offered in NG+ (Fextralife wiki, unchecked).
-        if (round > old && !ue.FindInstances("LWeaponItem").Any(ue.IsLive))
+        if (round > old && CarriedWeapons(out _) <= 0)
         {
             Note($"NG+ refused: no weapon yet, style {style}");
             Message?.Invoke("Pick your starting weapon first: in NG+ the game may not offer one.");

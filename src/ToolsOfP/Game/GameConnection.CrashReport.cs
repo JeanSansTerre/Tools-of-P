@@ -44,6 +44,7 @@ public sealed partial class GameConnection
         Add(Camera != CameraMode.Normal, "Freecam " + Camera);
         for (var i = 0; i < _hide.Length; i++) Add(_hide[i], HideNames[i]);
         Add(GameSpeedOn, $"Game Speed {GameSpeed}%");
+        Add(NewGameWeapon is not null, "New game weapon");
         Add(CharacterSpeedOn, $"Character Speed {CharacterSpeed}%");
         for (var i = 0; i < AilmentImmune.Length; i++) Add(AilmentImmune[i], "No " + AilmentLabels[i]);
         return list.Count == 0 ? "none" : string.Join(", ", list);

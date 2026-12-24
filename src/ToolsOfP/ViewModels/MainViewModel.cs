@@ -71,9 +71,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _game.Message += m => App.Current?.Dispatcher.BeginInvoke(() => LastAction = m);
         _game.StargazersChanged += () => App.Current?.Dispatcher.BeginInvoke(RefreshWarpCategories);
         _game.LoadWarpCache();
-        _game.ItemsChanged += () => App.Current?.Dispatcher.BeginInvoke(() => ItemList.Load(_game.Items));
+        _game.ItemsChanged += () => App.Current?.Dispatcher.BeginInvoke(() => { ItemList.Load(_game.Items); NewGameWeapon.Load(_game.Items); });
         _game.LoadItemCache();
         ItemList.Load(_game.Items);
+        NewGameWeapon = new NewGameWeaponViewModel(Settings, _game, m => LastAction = m);
         GiveItemCommand = new RelayCommand(() => { if (ItemList.Selected is { } i) _game.GiveItem(i, ItemList.Count, i.CanUpgrade ? ItemList.Upgrade : 0, i.CanCrank ? ItemList.Crank : 0); }, () => InGame && ItemList.Selected is not null);
         RefreshWarpCategories();
         OpenMenuCommand = new RelayCommand(OpenSelectedMenu, () => InGame && SelectedMenu is not null);
@@ -301,6 +302,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         NoDamage = NoDeath = BossesNoDamage = BossesCantDie = HoldBossPhase = RepeatBossAttack = false;
         InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = NoAilments = false;
         OneShotKill = DisableAi = AllNoDeath = AllNoDamage = NoRoll = NoClip = GameSpeedOn = CharacterSpeedOn = false;
+        NewGameWeapon.IsOn = false;
         _game.ResetCamera();
         DebugViews.AllOff();
         LastAction = "All cheats off.";
@@ -513,6 +515,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     // ---------- Items ----------
     public ItemGroup ItemList { get; } = new();
+    public NewGameWeaponViewModel NewGameWeapon { get; }
 
     // ---------- Menu tab ----------
 
