@@ -26,30 +26,48 @@ public sealed partial class GameConnection
     public const int NgPlus7Round = 8;
 
     /// <summary>
-    /// Sets the save's NG+ round (1 = first playthrough). The game writes it into the save file at its next save.
-    /// Only for the character the button was pressed for; <paramref name="done"/> runs on the worker thread after the write.
+    /// Puts every new game at NG+7 (JeanSansTerre). Only a character that this toggle saw picking its first weapon: a save that
+    /// already has one stays as it is, however young. Not before the pick, because the table where a new character picks
+    /// its combat style and weapon isn't offered in NG+ (Fextralife wiki, unchecked).
     /// </summary>
-    public void SetNgRound(int round, string character, Action done) => Enqueue(() =>
+    public bool NgPlus7OnNewGames { get => _ngPlus7; set => _ngPlus7 = value; }
+    private volatile bool _ngPlus7;
+
+    private DateTime _nextNgCheck, _noWeaponSince, _pickedAt;
+    private ulong _noWeaponPlayer; // the character seen without a weapon; a load makes another one
+    private bool _awaitingPick;
+
+    private void StepNgPlus7(DateTime now)
     {
-        if (_player == 0 || !Alive(_player) || SaveAddress() is not (var save and not 0)) { Message?.Invoke("Load a save first."); return; }
-        var ue = _ue!;
-        var old = ue.R<int>(save + SaveGame_NgpRound);
-        if (SaveCharacter(save) != character) { Message?.Invoke("The character changed: press the button again."); return; }
-        if (old is < 1 or > 1000 || round is < 1 or > 1000) { Message?.Invoke("The NG+ level of this save can't be read."); return; }
-        var style = ue.FNameAt(save + SaveGame_DefaultStat);
-        // The table where a new character picks a combat style and weapon isn't offered in NG+ (Fextralife wiki, unchecked).
-        if (round > old && CarriedWeapons(out _) <= 0)
+        if (now < _nextNgCheck) return;
+        _nextNgCheck = now.AddMilliseconds(500);
+        if (_noWeaponPlayer != 0 && _noWeaponPlayer != _player) { _noWeaponPlayer = 0; _awaitingPick = false; }
+        if (NewGamePlayTime() is not { } time || CarriedWeapons(out _) is not (var weapons and >= 0)) return;
+
+        if (weapons == 0)
         {
-            Note($"NG+ refused: no weapon yet, style {style}");
-            Message?.Invoke("Pick your starting weapon first: in NG+ the game may not offer one.");
+            // For 5 s in a row: the inventory of an existing save could be empty for a moment while it loads.
+            if (_noWeaponPlayer == 0) { _noWeaponPlayer = _player; _noWeaponSince = now; }
+            _awaitingPick = now - _noWeaponSince >= TimeSpan.FromSeconds(5);
+            _pickedAt = default;
             return;
         }
-        if (!ue.W(save + SaveGame_NgpRound, round)) { Message?.Invoke("The NG+ level couldn't be changed."); return; }
+        if (!_awaitingPick) { _noWeaponPlayer = 0; return; }
+        if (_pickedAt == default) _pickedAt = now;
+        if (now - _pickedAt < TimeSpan.FromSeconds(2)) return; // let the game finish the pick
+        _awaitingPick = false;
+        _noWeaponPlayer = 0;
+        if (!_ngPlus7) return;
+
+        var ue = _ue!;
+        var save = SaveAddress();
+        var old = ue.R<int>(save + SaveGame_NgpRound);
+        if (old != 1 || !Alive(_player)) { LogNewGame($"NG+7 not set: round {old}", time); return; }
+        if (!ue.W(save + SaveGame_NgpRound, NgPlus7Round)) { Message?.Invoke("New game: NG+7 couldn't be set."); return; }
         ToolUsed(RunCheat.NgPlus);
-        Note($"NG+ round {old} -> {round}, style {style}");
-        done();
-        Message?.Invoke($"{NgName(round)} set. Rest at a Stargazer or warp: enemies already here keep their strength.");
-    });
+        LogNewGame($"NG+7 set, style {ue.FNameAt(save + SaveGame_DefaultStat)}", time);
+        Message?.Invoke("New game: NG+7 set. Enemies already here keep their strength until you rest at a Stargazer.");
+    }
 
     /// <summary>FLCharacterSaveData::CharacterName, to tell saves apart.</summary>
     private string SaveCharacter(ulong save) => save == 0 ? "" : ReadFString(_ue!.P(save + 0x60), _ue.R<int>(save + 0x68));

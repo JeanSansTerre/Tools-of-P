@@ -15,7 +15,6 @@ public sealed record GameSnapshot(
     public int Level { get; init; }
     /// <summary>1 on a first playthrough, 2 in NG+1...; 0 = unknown.</summary>
     public int NgRound { get; init; }
-    public string Character { get; init; } = "";
     /// <summary>Character (levelled) value of each ELFirstStat, indexed by the enum; -1 = unknown.</summary>
     public int[] FirstStats { get; init; } = Array.Empty<int>();
     /// <summary>Lowest value of each ELFirstStat: the starting class value (DefaultStat); 1 = unknown.</summary>
@@ -279,6 +278,7 @@ public sealed partial class GameConnection : IDisposable
         StepBossPhase(now);
         StepBossRepeat(now);
         LogNgPlus(now);
+        StepNgPlus7(now);
         StepNewGameWeapon(now);
 
         if (_player != 0)
@@ -363,7 +363,6 @@ public sealed partial class GameConnection : IDisposable
         {
             Level = _ue!.R<int>(SaveAddress() + Offsets.SaveGame_Level),
             NgRound = _ue.R<int>(SaveAddress() + SaveGame_NgpRound),
-            Character = SaveCharacter(SaveAddress()),
             FirstStats = Enumerable.Range(0, 8).Select(i => FirstStatValue((FirstStat)i)).ToArray(),
             FirstStatMins = Enumerable.Range(0, 8).Select(i => FirstStatEntry((FirstStat)i) is var e and not 0 ? Math.Max(1, ue.R<int>(e + 4)) : 1).ToArray(),
         };

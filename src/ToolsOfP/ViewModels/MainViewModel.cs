@@ -49,7 +49,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         Hp = new SpinValue(() => Settings.HpStep, v => _game.SetPlayerHp((int)v), 1, () => _game.Snapshot.HpMax > 0 ? _game.Snapshot.HpMax : 999_999, () => InGame);
         DisableAllCommand = new RelayCommand(DisableAll);
         RepairWeaponCommand = new RelayCommand(() => _game.RepairWeapon(true), () => InGame);
-        NgPlusCommand = new RelayCommand(ToggleNgPlus7, () => InGame && (_ngRound is >= 1 and < GameConnection.NgPlus7Round || CanUndoNg));
+        _game.NgPlus7OnNewGames = Settings.NgPlus7OnNewGames;
         BreakWeaponCommand = new RelayCommand(() => _game.RepairWeapon(false), () => InGame);
         Stats = new[]
         {
@@ -234,37 +234,22 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand BreakWeaponCommand { get; }
 
     public IReadOnlyList<StatRow> Stats { get; }
-    public RelayCommand NgPlusCommand { get; }
-    private int _ngRound;
-    private string _ngCharacter = "";
-    private string _ngText = "-", _ngButtonText = "Set NG+7";
-    public string NgText { get => _ngText; private set => Set(ref _ngText, value); }
-    public string NgButtonText { get => _ngButtonText; private set => Set(ref _ngButtonText, value); }
 
-    /// <summary>The tool put this character at NG+7 (a save that got there by itself has nothing to undo).</summary>
-    private bool CanUndoNg => _ngRound >= GameConnection.NgPlus7Round && Settings.NgRoundBefore.ContainsKey(_ngCharacter);
-
-    private void ToggleNgPlus7()
+    /// <summary>Stays on between sessions (JeanSansTerre).</summary>
+    public bool NgPlus7
     {
-        var (character, old, undo) = (_ngCharacter, _ngRound, CanUndoNg);
-        var round = undo ? Settings.NgRoundBefore[character] : GameConnection.NgPlus7Round;
-        _game.SetNgRound(round, character, () => App.Current?.Dispatcher.BeginInvoke(() =>
+        get => _game.NgPlus7OnNewGames;
+        set
         {
-            if (undo) Settings.NgRoundBefore.Remove(character);
-            else Settings.NgRoundBefore[character] = old;
+            _game.NgPlus7OnNewGames = Settings.NgPlus7OnNewGames = Toggle(value, "NG+7 on new games");
             Settings.Save();
-            ShowNg(round, character);
-        }));
+            OnPropertyChanged();
+        }
     }
 
-    private void ShowNg(int round, string character)
-    {
-        var before = (_ngRound, CanUndoNg);
-        (_ngRound, _ngCharacter) = (round, character);
-        NgText = round is >= 1 and <= 1000 ? GameConnection.NgName(round) : "-";
-        NgButtonText = CanUndoNg ? $"Back to {GameConnection.NgName(Settings.NgRoundBefore[character])}" : "Set NG+7";
-        if (before != (_ngRound, CanUndoNg)) System.Windows.Input.CommandManager.InvalidateRequerySuggested();
-    }
+    private string _ngText = "-";
+    /// <summary>The NG+ level of the loaded save.</summary>
+    public string NgText { get => _ngText; private set => Set(ref _ngText, value); }
 
     private string _levelText = "-";
     public string LevelText { get => _levelText; private set => Set(ref _levelText, value); }
@@ -302,7 +287,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         NoDamage = NoDeath = BossesNoDamage = BossesCantDie = HoldBossPhase = RepeatBossAttack = false;
         InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = NoAilments = false;
         OneShotKill = DisableAi = AllNoDeath = AllNoDamage = NoRoll = NoClip = GameSpeedOn = CharacterSpeedOn = false;
-        NewGameWeapon.IsOn = false;
+        NewGameWeapon.IsOn = false; // NG+7 on new games stays on: it isn't a cheat
         _game.ResetCamera();
         DebugViews.AllOff();
         LastAction = "All cheats off.";
@@ -751,7 +736,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             Ergo.Show(null);
             Hp.Show(null);
             LevelText = "-";
-            ShowNg(0, "");
+            NgText = "-";
             foreach (var r in Stats) { r.Value = -1; if (!r.Editing) r.Box = ""; }
             BossText = "No boss nearby";
             BossPhaseText = "";
@@ -765,7 +750,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         Ergo.Show(s.Ergo);
         Hp.Show(s.Hp);
         LevelText = s.Level > 0 ? s.Level.ToString() : "-";
-        ShowNg(s.NgRound, s.Character);
+        NgText = s.NgRound is >= 1 and <= 1000 ? GameConnection.NgName(s.NgRound) : "-";
         foreach (var r in Stats)
         {
             if (r.Editing || r.Pending || DateTime.UtcNow - r.LastStep < TimeSpan.FromMilliseconds(800)) continue;
