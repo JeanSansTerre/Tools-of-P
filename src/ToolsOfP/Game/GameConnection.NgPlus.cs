@@ -46,18 +46,24 @@ public sealed partial class GameConnection
 
         if (weapons == 0)
         {
-            // For 5 s in a row: the inventory of an existing save could be empty for a moment while it loads.
+            // Twice in a row: the inventory of an existing save could be empty for a moment while it loads. NewGamePlayTime
+            // already waits 3 s after a load. No longer than that: JeanSansTerre picked 4.5 s after the first check (1.0.228).
             if (_noWeaponPlayer == 0) { _noWeaponPlayer = _player; _noWeaponSince = now; }
-            _awaitingPick = now - _noWeaponSince >= TimeSpan.FromSeconds(5);
+            _awaitingPick = now - _noWeaponSince >= TimeSpan.FromMilliseconds(400);
             _pickedAt = default;
             return;
         }
-        if (!_awaitingPick) { _noWeaponPlayer = 0; return; }
+        if (!_awaitingPick)
+        {
+            if (_noWeaponPlayer != 0) LogNewGame("NG+7: seen without a weapon too briefly", time);
+            _noWeaponPlayer = 0;
+            return;
+        }
         if (_pickedAt == default) _pickedAt = now;
         if (now - _pickedAt < TimeSpan.FromSeconds(2)) return; // let the game finish the pick
         _awaitingPick = false;
         _noWeaponPlayer = 0;
-        if (!_ngPlus7) return;
+        if (!_ngPlus7) { LogNewGame("NG+7: off at the pick", time); return; }
 
         var ue = _ue!;
         var save = SaveAddress();
