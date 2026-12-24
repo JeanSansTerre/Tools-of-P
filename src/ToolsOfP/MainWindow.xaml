@@ -219,10 +219,10 @@
                             </ItemsControl>
                             <ContentControl Content="New game" Style="{StaticResource Heading}" Margin="0,10,0,5"/>
                             <WrapPanel>
-                                <Button Content="{Binding NgButtonText}" Command="{Binding NgPlusCommand}" MinWidth="110"
-                                        ToolTip="Puts this save at NG+7, where enemies are the strongest: later playthroughs aren't harder. On a new character, pick your starting weapon first. Enemies already around you change after you rest at a Stargazer or warp. The game keeps it in the save. Press again to go back to the level you had."/>
+                                <CheckBox Content="NG+7" IsChecked="{Binding NgPlus7}" VerticalAlignment="Center"
+                                          ToolTip="Every new game becomes NG+7, where enemies are the strongest, right after you pick your starting weapon. Stays on between sessions. Existing saves are never changed. The game keeps the level in the new save: turning this off doesn't bring it back to NG."/>
                                 <TextBlock VerticalAlignment="Center" Margin="12,0,0,0">
-                                    <Run Text="Now" Foreground="{StaticResource Muted}"/> <Run Text="{Binding NgText, Mode=OneWay}" FontWeight="SemiBold"/>
+                                    <Run Text="This save" Foreground="{StaticResource Muted}"/> <Run Text="{Binding NgText, Mode=OneWay}" FontWeight="SemiBold"/>
                                 </TextBlock>
                             </WrapPanel>
                             <Grid DataContext="{Binding NewGameWeapon}" Margin="0,8,0,0">

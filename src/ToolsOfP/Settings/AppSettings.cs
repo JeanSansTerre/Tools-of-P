@@ -82,8 +82,8 @@ public sealed class AppSettings
     public double? WindowWidth { get; set; }
     public double? WindowHeight { get; set; }
 
-    /// <summary>The NG+ round each character had before the tool set NG+7, by character name, to undo it.</summary>
-    public Dictionary<string, int> NgRoundBefore { get; set; } = new();
+    /// <summary>Cheats tab, New game: every new game starts at NG+7.</summary>
+    public bool NgPlus7OnNewGames { get; set; }
     /// <summary>Cheats tab, New game: the weapon to give (Item.CodeName).</summary>
     public string NewGameWeapon { get; set; } = "";
 
