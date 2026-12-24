@@ -12,22 +12,19 @@ namespace ToolsOfP.Game;
 /// </summary>
 public sealed partial class GameConnection
 {
-    /// <param name="CodeName">Item.CodeName of a whole weapon.</param>
-    public sealed record NewGameGift(string CodeName, int Upgrade, int Crank);
-
-    /// <summary>What new games get; null = nothing.</summary>
-    public NewGameGift? NewGameWeapon { get => _newGameWeapon; set => _newGameWeapon = value; }
-    private volatile NewGameGift? _newGameWeapon;
+    /// <summary>What new games get (Item.CodeName of a whole weapon); null = nothing. Always unupgraded and uncranked: it's
+    /// for runs with a single weapon (JeanSansTerre).</summary>
+    public string? NewGameWeapon { get => _newGameWeapon; set => _newGameWeapon = value; }
+    private volatile string? _newGameWeapon;
 
     private const double NewGameSeconds = 600;
     private const int SaveGame_PlayTime = 0x60 + 0x10;       // FLCharacterSaveData::CharacterPlayTime (double, seconds)
     private const int Inventory_WeaponItemList = 0x01D8;     // ULPlayerInventory::WeaponItemList (TArray<ULWeaponItem*>)
 
     private DateTime _nextNewGameCheck, _firstWeaponSeen, _giftChosen;
-    private NewGameGift? _giftSeen;
+    private string? _giftSeen;
     private ulong _itemSystem;
     private string _newGameLogged = "";
-    private string? _sawNoWeapon; // the character last seen before it had any weapon
     private int _giftFailures;
     /// <summary>Character -> its play time when it got its weapon. Less play time than that is a new game again.</summary>
     private readonly Dictionary<string, double> _gifted = new();
@@ -57,23 +54,21 @@ public sealed partial class GameConnection
         LogNewGame($"{character}: new game, {weapons} weapons", time);
 
         // Followed with the option off too, so that it can still be turned on after the pick.
-        if (weapons <= 0) { _gifted.Remove(character); _sawNoWeapon = character; _firstWeaponSeen = default; return; }
+        if (weapons <= 0) { _gifted.Remove(character); _firstWeaponSeen = default; return; }
         if (_gifted.TryGetValue(character, out var givenAt) && time >= givenAt) return;
         if (_firstWeaponSeen == default) _firstWeaponSeen = now;
         if (now - _firstWeaponSeen < TimeSpan.FromSeconds(2)) return;
         if (gift is null || now - _giftChosen < TimeSpan.FromSeconds(3) || _giftFailures >= 3) return;
 
         // The names behind an item list from an earlier run of the game are someone else's now: wait for the new list.
-        var item = Items.FirstOrDefault(i => i.IsWeapon && i.CodeName == gift.CodeName);
+        var item = Items.FirstOrDefault(i => i.IsWeapon && i.CodeName == gift);
         if (item is null || (uint)item.Code == 0 || (uint)item.HandleCode == 0 || NameOf(item.HandleCode) != item.HandleCodeName
             || NameOf(item.Code) != "WP_PC_BLD_" + item.CodeName["Weapon_".Length..])
         {
-            LogNewGame($"{gift.CodeName}: not in the item list yet", time);
+            LogNewGame($"{gift}: not in the item list yet", time);
             return;
         }
-        // Seen before its starting weapon: nothing can have been given yet, and owning the chosen weapon only means that
-        // it is the starting one (wanted with an upgrade, say).
-        var owned = _sawNoWeapon == character ? 0 : OwnedWeapons(inventory, item);
+        var owned = OwnedWeapons(inventory, item); // the starting weapon can be the chosen one
         if (owned < 0) { _giftFailures++; LogNewGame("couldn't count the weapons: " + _gt?.LastError, time); return; }
         if (owned > 0)
         {
@@ -84,10 +79,10 @@ public sealed partial class GameConnection
         }
         if (!Alive(_player)) return; // a load started meanwhile
 
-        if (GiveNow(item, 1, gift.Upgrade, gift.Crank) == 0) { _giftFailures++; LogNewGame("giving failed: " + _gt?.LastError, time); return; }
+        if (GiveNow(item, 1, upgrade: 0, crank: 0) == 0) { _giftFailures++; LogNewGame("giving failed: " + _gt?.LastError, time); return; }
         _gifted[character] = time;
-        LogNewGame($"gave {item.Name} +{gift.Upgrade}, crank {gift.Crank}", time);
-        Message?.Invoke($"New game: gave {item.Name}{(gift.Upgrade > 0 ? $" +{gift.Upgrade}" : "")}.");
+        LogNewGame($"gave {item.Name}", time);
+        Message?.Invoke($"New game: gave {item.Name}.");
     }
 
     /// <summary>How many weapons the player's inventory holds; 0 before the starting weapon is picked; -1 = unknown.</summary>

@@ -11,7 +11,6 @@ public sealed class NewGameWeaponViewModel : ViewModelBase
     private readonly GameConnection _game;
     private readonly Action<string> _say;
     private IReadOnlyList<GameConnection.Item> _weapons = Array.Empty<GameConnection.Item>();
-    private IReadOnlyList<int> _levels = Array.Empty<int>();
     private bool _isOn;
 
     public NewGameWeaponViewModel(AppSettings settings, GameConnection game, Action<string> say)
@@ -40,45 +39,19 @@ public sealed class NewGameWeaponViewModel : ViewModelBase
         {
             if (value is null || value.CodeName == _settings.NewGameWeapon) return; // null: the list is being swapped
             _settings.NewGameWeapon = value.CodeName;
-            Refresh();
-            Save();
+            OnPropertyChanged();
+            _settings.Save();
+            Apply();
         }
-    }
-
-    /// <summary>Upgrade levels of the selected weapon (special weapons stop at +5).</summary>
-    public IReadOnlyList<int> Levels { get => _levels; private set => Set(ref _levels, value); }
-
-    public int? Level
-    {
-        get => Math.Clamp(_settings.NewGameWeaponLevel, 0, Selected?.MaxLevel ?? 10);
-        set { if (value is not { } v || v == _settings.NewGameWeaponLevel) return; _settings.NewGameWeaponLevel = v; OnPropertyChanged(); Save(); }
-    }
-
-    public IReadOnlyList<string> Cranks { get; } = new[] { "None", "Motivity", "Technique", "Advance" };
-
-    public int Crank
-    {
-        get => Math.Clamp(_settings.NewGameWeaponCrank, 0, 3);
-        set { if (value < 0 || value == _settings.NewGameWeaponCrank) return; _settings.NewGameWeaponCrank = value; OnPropertyChanged(); Save(); }
     }
 
     public void Load(IReadOnlyList<GameConnection.Item> items)
     {
         Weapons = items.Where(i => i.IsWeapon).ToList();
-        Refresh();
+        OnPropertyChanged(nameof(Selected));
         Apply();
     }
 
-    private void Refresh()
-    {
-        var max = Selected?.MaxLevel ?? 10;
-        if (_levels.Count != max + 1) Levels = Enumerable.Range(0, max + 1).ToList();
-        OnPropertyChanged(nameof(Selected));
-        OnPropertyChanged(nameof(Level));
-    }
-
-    private void Save() { _settings.Save(); Apply(); }
-
     private void Apply() =>
-        _game.NewGameWeapon = IsOn && Selected is { } w ? new GameConnection.NewGameGift(w.CodeName, Level ?? 0, Crank) : null;
+        _game.NewGameWeapon = IsOn ? Selected?.CodeName : null;
 }
