@@ -228,7 +228,7 @@
                             <Grid DataContext="{Binding NewGameWeapon}" Margin="0,8,0,0">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <CheckBox Content="Weapon" IsChecked="{Binding IsOn}" VerticalAlignment="Center" Margin="0,0,8,0"
-                                          ToolTip="Gives you this weapon on every new game, right after you pick your starting weapon. It comes unupgraded and uncranked, in your inventory. Once per save, and only in the first 10 minutes of play time."/>
+                                          ToolTip="Gives you this weapon on every new game, right after you pick your starting weapon. It comes unupgraded and uncranked, in your inventory. Stays on between sessions. Once per save, and only in the first 10 minutes of play time."/>
                                 <ComboBox Grid.Column="1" ItemsSource="{Binding Weapons}" SelectedItem="{Binding Selected}" MaxDropDownHeight="300"
                                           ToolTip="The weapon to give. Kept between sessions. The list fills once you've loaded a save with the tool open.">
                                     <ComboBox.ItemTemplate>

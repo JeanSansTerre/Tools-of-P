@@ -287,7 +287,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         NoDamage = NoDeath = BossesNoDamage = BossesCantDie = HoldBossPhase = RepeatBossAttack = false;
         InfiniteStamina = InfiniteFable = InfiniteLegion = InfiniteDurability = InfiniteItems = InfinitePoise = NoAilments = false;
         OneShotKill = DisableAi = AllNoDeath = AllNoDamage = NoRoll = NoClip = GameSpeedOn = CharacterSpeedOn = false;
-        NewGameWeapon.IsOn = false; // NG+7 on new games stays on: it isn't a cheat
+        // The New game section stays as it is: NG+7 and the weapon aren't cheats (JeanSansTerre).
         _game.ResetCamera();
         DebugViews.AllOff();
         LastAction = "All cheats off.";

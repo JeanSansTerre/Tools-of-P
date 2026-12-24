@@ -3,15 +3,14 @@ using ToolsOfP.Settings;
 
 namespace ToolsOfP.ViewModels;
 
-/// <summary>Cheats tab, New game: the weapon every new game gets. The choice is kept between sessions; the checkbox
-/// isn't, like every cheat, so that a real run never gets a weapon by surprise.</summary>
+/// <summary>Cheats tab, New game: the weapon every new game gets. The checkbox and the choice are kept between
+/// sessions, like NG+7 next to it: neither is a cheat (JeanSansTerre).</summary>
 public sealed class NewGameWeaponViewModel : ViewModelBase
 {
     private readonly AppSettings _settings;
     private readonly GameConnection _game;
     private readonly Action<string> _say;
     private IReadOnlyList<GameConnection.Item> _weapons = Array.Empty<GameConnection.Item>();
-    private bool _isOn;
 
     public NewGameWeaponViewModel(AppSettings settings, GameConnection game, Action<string> say)
     {
@@ -21,10 +20,13 @@ public sealed class NewGameWeaponViewModel : ViewModelBase
 
     public bool IsOn
     {
-        get => _isOn;
+        get => _settings.NewGameWeaponOn;
         set
         {
-            if (!Set(ref _isOn, value)) return;
+            if (value == IsOn) return;
+            _settings.NewGameWeaponOn = value;
+            _settings.Save();
+            OnPropertyChanged();
             Apply();
             _say(!value ? "New games: no weapon given." : Selected is { } w ? $"New games start with {w.Name}." : "New games: pick a weapon.");
         }

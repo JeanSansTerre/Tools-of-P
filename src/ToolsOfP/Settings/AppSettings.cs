@@ -84,6 +84,7 @@ public sealed class AppSettings
 
     /// <summary>Cheats tab, New game: every new game starts at NG+7.</summary>
     public bool NgPlus7OnNewGames { get; set; }
+    public bool NewGameWeaponOn { get; set; }
     /// <summary>Cheats tab, New game: the weapon to give (Item.CodeName).</summary>
     public string NewGameWeapon { get; set; } = "";
 
