@@ -6,7 +6,8 @@ namespace ToolsOfP.Game;
 /// <summary>
 /// Code on the loading screens: once a cheat has been used, the game's loading screens show a small code in the corner
 /// (<see cref="RunCode"/>) until the game is restarted, even with everything off again, so a recording of a run shows what
-/// was used. Nothing else about them changes (JeanSansTerre: no colour). No Death and No Roll alone don't show it.
+/// was used. Nothing else about them changes (JeanSansTerre: no colour). What RunCode allows (No Death,
+/// No Roll, NG+7, the new game weapon) doesn't show it by itself.
 ///
 /// How: the loading screen is the widget UIW_Loading_C, which ULUISystem points to while it is up. The code goes in a text
 /// block the widget already has, with the game's own functions.

@@ -2000,9 +2000,9 @@ public sealed partial class GameConnection : IDisposable
     public void GiveItem(Item item, int count, int upgrade = 0, int crank = 0) => Enqueue(() => GiveNow(item, count, upgrade, crank));
 
     /// <summary>Worker thread: gives the item now. Returns how many were given (a stack counts as one).</summary>
-    private int GiveNow(Item item, int count, int upgrade, int crank)
+    private int GiveNow(Item item, int count, int upgrade, int crank, RunCheat countsAs = RunCheat.Items)
     {
-        ToolUsed(RunCheat.Items);
+        ToolUsed(countsAs);
         if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return 0; }
         if ((uint)item.Code == 0) { Message?.Invoke("The item list is still loading from the game. Try again in a moment."); return 0; }
         var gt = Gt();

@@ -13,7 +13,7 @@ public enum RunCheat
     BossesNoDamage = 18, BossHpOrPhase = 19, StayInPhase = 20, RepeatAttack = 21, GameSpeed = 22, CharacterSpeed = 23,
     NoClip = 24, Freecam = 25, NoRoll = 26, InfiniteDurability = 27, Menus = 28, WeaponDurability = 29, LoadPosition = 30,
     HiddenScenery = 31, EarlierToolRun = 32, // only in codes from builds 1.0.214 to 1.0.217
-    NgPlus = 33,
+    NgPlus = 33, NewGameWeapon = 34,
 }
 
 /// <summary>
@@ -22,7 +22,7 @@ public enum RunCheat
 ///
 /// Format 3, in bits: check (15); then, scrambled with the check: format (3), version (12, the N of 1.0.N), minutes since
 /// 1 December 2026 UTC (21, nearly 4 years), number of 4-cheat groups (4), one bit per cheat used, one bit per used cheat that
-/// is still on, then, when nothing is on (No Death and No Roll aside), the minutes since a cheat was last active (10, at most 1023), so
+/// is still on, then, when nothing is on (what is allowed aside, see Allowed), the minutes since a cheat was last active (10, at most 1023), so
 /// that practising before a run doesn't look like cheating in it. Format 1 (builds 1.0.214 to 1.0.216) had no such minutes; in format 2 (to 1.0.220)
 /// No Roll counted as something on.
 /// Written in base 32 without I, L, O and U, which look like other characters in a video.
@@ -103,11 +103,15 @@ public sealed record RunCode(int Build, DateTime TimeUtc, ulong On, ulong Used, 
         return new RunCode(build, time, on, used, format >= 2 && !AnyActive(on, format) ? (int)Take(10) : null);
     }
 
-    /// <summary>Something that counts: anything but No Death and No Roll, which are allowed (JeanSansTerre).</summary>
+    /// <summary>Allowed in runs, so no code for these alone (JeanSansTerre). NG+ and the new game weapon are for weapon-only
+    /// runs; they are only ever "used", never "on", so exempting them changed nothing in how format 3 is read.</summary>
+    private static readonly ulong Allowed = Bit(RunCheat.NoDeath) | Bit(RunCheat.NoRoll) | Bit(RunCheat.NgPlus) | Bit(RunCheat.NewGameWeapon);
+
+    /// <summary>Something that counts: anything but what is <see cref="Allowed"/>.</summary>
     public static bool AnyActive(ulong set) => AnyActive(set, Format);
 
     private static bool AnyActive(ulong set, int format) =>
-        (set & ~(Bit(RunCheat.NoDeath) | (format >= 3 ? Bit(RunCheat.NoRoll) : 0))) != 0;
+        (set & ~(format >= 3 ? Allowed : Bit(RunCheat.NoDeath))) != 0;
 
     /// <summary>The cheats of a set, by name.</summary>
     public static string Names(ulong set)
@@ -153,6 +157,7 @@ public sealed record RunCode(int Build, DateTime TimeUtc, ulong On, ulong Used, 
         RunCheat.HiddenScenery => "Parts of the game hidden",
         RunCheat.EarlierToolRun => "Tool closed abruptly and reopened (what was used before isn't known)",
         RunCheat.NgPlus => "NG+ level changed",
+        RunCheat.NewGameWeapon => "New game weapon",
         _ => $"Cheat {id} (added in a newer version)",
     };
 

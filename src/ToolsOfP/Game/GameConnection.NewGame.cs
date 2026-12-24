@@ -79,7 +79,7 @@ public sealed partial class GameConnection
         }
         if (!Alive(_player)) return; // a load started meanwhile
 
-        if (GiveNow(item, 1, upgrade: 0, crank: 0) == 0) { _giftFailures++; LogNewGame("giving failed: " + _gt?.LastError, time); return; }
+        if (GiveNow(item, 1, upgrade: 0, crank: 0, RunCheat.NewGameWeapon) == 0) { _giftFailures++; LogNewGame("giving failed: " + _gt?.LastError, time); return; }
         _gifted[character] = time;
         LogNewGame($"gave {item.Name}", time);
         Message?.Invoke($"New game: gave {item.Name}.");
