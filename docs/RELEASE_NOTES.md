@@ -7,6 +7,7 @@ Tools of P now works like Hunter's Practice Tool and Demon's Tools Classic, so t
 - **Speeds are multipliers:** 2 is double, 0.5 is half. Your saved speeds are kept.
 - **Always on top** starts unticked on a new install, and is remembered.
 - **One-shot kill** is now with your own cheats, under **You**.
+- **Hotkeys tab:** evenly spaced rows, and keys show the character on your keyboard.
 - **New names:** Start game, Repeat last action.
 
 **To update:** click **Check for updates** at the top right of the tool.
