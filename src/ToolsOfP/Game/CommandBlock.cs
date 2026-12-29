@@ -138,7 +138,7 @@ public sealed class CommandBlock
 
     private bool Fail(StringBuilder sb, string why)
     {
-        Info = "No Roll: " + why + ".";
+        Info = "No roll: " + why + ".";
         sb.AppendLine("FAILED: " + why);
         Report = sb.ToString();
         return false;

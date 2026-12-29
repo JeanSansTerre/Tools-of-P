@@ -3,7 +3,7 @@ using System.Text;
 namespace ToolsOfP.Game;
 
 /// <summary>
-/// Boss phases at will (Bosses tab): "Stay in phase" and "Next phase".
+/// Boss phases at will (Enemies tab): "Stay in phase" and "Next phase".
 ///
 /// A boss's AI data (ULBTreeStateMachineData) says at which HP it changes phase, in one of these places:
 ///  - SpecConditionActivators: "when HP is at PercentHP or below, use this skill / go to this AI state"
@@ -22,7 +22,7 @@ namespace ToolsOfP.Game;
 public sealed partial class GameConnection
 {
     public volatile bool HoldBossPhase;     // Stay in phase
-    /// <summary>One line for the Bosses tab: the nearest boss's phase and its next trigger.</summary>
+    /// <summary>One line for the Enemies tab: the nearest boss's phase and its next trigger.</summary>
     public volatile string BossPhaseText = "";
 
     private const int Pawn_Controller = 0x0218;             // APawn::Controller
@@ -153,7 +153,7 @@ public sealed partial class GameConnection
             SetBossHp(boss, 1);
             PhaseLog($"{code}: next phase asked, next body {NameOf(SwapTarget(boss))}: HP set to 1");
             Message?.Invoke(AllNoDeath || AllNoDamage
-                ? $"{name}: turn off All: No Death and All: No Damage, then hit it once to start the next phase."
+                ? $"{name}: turn off All: no death and All: no damage, then hit it once to start the next phase."
                 : $"{name}: hit it once to start the next phase.");
             return;
         }
@@ -220,7 +220,7 @@ public sealed partial class GameConnection
         c.KillUntil = DateTime.UtcNow.AddSeconds(60);
         SetBossHp(boss, 1);
         Message?.Invoke(AllNoDeath || AllNoDamage
-            ? $"{name} is at 1 HP: turn off All: No Death and All: No Damage, then hit it once."
+            ? $"{name} is at 1 HP: turn off All: no death and All: no damage, then hit it once."
             : $"{name} is at 1 HP: hit it once.");
     });
 

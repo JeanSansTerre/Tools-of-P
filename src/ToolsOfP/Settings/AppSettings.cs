@@ -40,11 +40,12 @@ public sealed class AppSettings
     public bool CheckUpdatesAtStartup { get; set; } = true;
     /// <summary>Update from the rolling "latest-test" pre-release instead of the latest release.</summary>
     public bool TestBuilds { get; set; }
-    public bool AlwaysOnTop { get; set; } = true;
+    public bool AlwaysOnTop { get; set; }
     public string? GameExe { get; set; }
     public string? GameAumid { get; set; }
     public bool HotkeysEnabled { get; set; } = true;
-    public bool HotkeysOnlyWhenGameFocused { get; set; } = true;
+    /// <summary>Off unless the user ticks it (JeanSansTerre). A new name, so that the old setting, on by default, is dropped.</summary>
+    public bool HotkeysOnlyInGame { get; set; }
     /// <summary>Ergo added by the "Add ergo" button and hotkey.</summary>
     public int ErgoAmount { get; set; } = 100_000;
     public int HpStep { get; set; } = 10;
@@ -61,7 +62,7 @@ public sealed class AppSettings
     public bool DebugThroughWalls { get; set; }
     /// <summary>Debug tab: hitboxes only while they can hit (JeanSansTerre).</summary>
     public bool DebugActiveOnly { get; set; } = true;
-    /// <summary>Boss overlay (Bosses tab): opacity of the whole window and of its backdrop, in %.</summary>
+    /// <summary>Boss overlay (Enemies tab): opacity of the whole window and of its backdrop, in %.</summary>
     public int BossOverlayOpacity { get; set; } = 100;
     public int BossOverlayBackground { get; set; } = 60;
     public bool BossOverlayHp { get; set; } = true;
@@ -73,7 +74,7 @@ public sealed class AppSettings
     public bool BossOverlayElectric { get; set; } = true;
     public bool BossOverlayDecay { get; set; } = true;
     public bool BossOverlayClickThrough { get; set; }
-    /// <summary>The Bosses tab's overlay button, kept between sessions (JeanSansTerre).</summary>
+    /// <summary>The Enemies tab's overlay button, kept between sessions (JeanSansTerre).</summary>
     public bool BossOverlayOn { get; set; }
     public double? BossOverlayLeft { get; set; }
     public double? BossOverlayTop { get; set; }

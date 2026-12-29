@@ -34,18 +34,18 @@ public sealed partial class GameConnection
     {
         var list = new List<string>();
         void Add(bool on, string name) { if (on) list.Add(name); }
-        Add(NoDamage, "No Damage"); Add(NoDeath, "No Death");
-        Add(BossesNoDamage, "Bosses: No Damage"); Add(BossesCantDie, "Bosses: No Death");
-        Add(AllNoDamage, "All: No Damage"); Add(AllNoDeath, "All: No Death");
-        Add(InfiniteStamina, "Infinite Stamina"); Add(InfiniteFable, "Infinite Fable"); Add(InfiniteLegion, "Infinite Legion");
-        Add(InfiniteDurability, "Infinite Durability"); Add(InfiniteItems, "Infinite Items"); Add(InfinitePoise, "Infinite Poise");
-        Add(OneShotKill, "One-Shot Kill"); Add(NoRoll, "No Roll"); Add(DisableAi, "Disable AI"); Add(NoClip, "No Clip");
-        Add(HoldBossPhase, "Stay in phase"); Add(RepeatBossAttack, "Repeat attack"); Add(BossInfoWanted, "Boss overlay");
+        Add(NoDamage, "No damage"); Add(NoDeath, "No death");
+        Add(BossesNoDamage, "Bosses: no damage"); Add(BossesCantDie, "Bosses: no death");
+        Add(AllNoDamage, "All: no damage"); Add(AllNoDeath, "All: no death");
+        Add(InfiniteStamina, "Infinite stamina"); Add(InfiniteFable, "Infinite Fable"); Add(InfiniteLegion, "Infinite Legion");
+        Add(InfiniteDurability, "Infinite durability"); Add(InfiniteItems, "Infinite items"); Add(InfinitePoise, "Infinite poise");
+        Add(OneShotKill, "One-shot kill"); Add(NoRoll, "No roll"); Add(DisableAi, "Disable AI"); Add(NoClip, "No clip");
+        Add(HoldBossPhase, "Stay in phase"); Add(RepeatBossAttack, "Repeat last action"); Add(BossInfoWanted, "Boss overlay");
         Add(Camera != CameraMode.Normal, "Freecam " + Camera);
         for (var i = 0; i < _hide.Length; i++) Add(_hide[i], HideNames[i]);
-        Add(GameSpeedOn, $"Game Speed {GameSpeed}%");
+        Add(GameSpeedOn, $"Game speed {GameSpeed}%");
         Add(NewGameWeapon is not null, "New game weapon");
-        Add(CharacterSpeedOn, $"Character Speed {CharacterSpeed}%");
+        Add(CharacterSpeedOn, $"Character speed {CharacterSpeed}%");
         for (var i = 0; i < AilmentImmune.Length; i++) Add(AilmentImmune[i], "No " + AilmentLabels[i]);
         return list.Count == 0 ? "none" : string.Join(", ", list);
     }

@@ -36,7 +36,7 @@ public sealed partial class GameConnection
         if (on && !_charSpeeds.ContainsKey(_player) && !FindCharacterSpeed())
         {
             _charFailedFor = _player;
-            Message?.Invoke("Character Speed isn't available: the character's time setting wasn't found.");
+            Message?.Invoke("Character speed isn't available: the character's time setting wasn't found.");
             on = false;
         }
         if (!on) { ResetCharacterSpeed(); return; }

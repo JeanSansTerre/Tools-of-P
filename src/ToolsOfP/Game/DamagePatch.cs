@@ -93,17 +93,17 @@ public sealed class DamagePatch
                 // A stub from an older version of the tool doesn't know One-Shot Kill: leave it alone.
                 var old = new byte[Stub.Length];
                 SupportsOneShotKill = _m.Read(_block, old) && old.AsSpan().SequenceEqual(Stub);
-                Info = "No Death patch: reusing the one from an earlier run.";
+                Info = "No death patch: reusing the one from an earlier run.";
                 return true;
             }
-            Info = "No Death patch: damage code not found in this game version.";
+            Info = "No death patch: damage code not found in this game version.";
             return false;
         }
-        if (hits.Count > 1) { Info = "No Death patch: damage code found twice, not patching."; return false; }
+        if (hits.Count > 1) { Info = "No death patch: damage code found twice, not patching."; return false; }
 
         _site = hits[0] + SiteOffset;
         var block = _m.AllocExecutableNear(_site, BlockSize);
-        if (block == 0) { Info = "No Death patch: no memory near the game code."; return false; }
+        if (block == 0) { Info = "No death patch: no memory near the game code."; return false; }
 
         _m.Write(block, Stub);
         _m.Write(block + ListOff, new byte[(ListMax + 1) * 8]);
@@ -116,11 +116,11 @@ public sealed class DamagePatch
         jmp[0] = 0xE9;
         BitConverter.TryWriteBytes(jmp.AsSpan(1), rel32);
         jmp[5] = 0x90;
-        if (!_m.Write(_site, jmp)) { Info = "No Death patch: couldn't write the game code."; return false; }
+        if (!_m.Write(_site, jmp)) { Info = "No death patch: couldn't write the game code."; return false; }
         _m.FlushCode(_site, 6);
         _block = block;
         SupportsOneShotKill = true;
-        Info = "No Death patch on.";
+        Info = "No death patch on.";
         return true;
     }
 

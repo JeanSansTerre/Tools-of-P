@@ -15,7 +15,7 @@ It runs next to the game as its own window and finds the game by itself.
 A single exe: nothing to install or unzip. Put it in its own folder, because it keeps its settings and lists in small `ToolsOfP` `.json` files next to itself.
 Windows SmartScreen may warn that the exe isn't signed: click **More info**, then **Run anyway**.
 
-The tool updates itself: **Check for updates** at the top right. Tick **Settings > Get test builds** for the newest test build instead of the latest release.
+The tool updates itself: it looks for a new version when it starts (you can turn that off in **Settings**), or click **Check for updates** at the top right. Tick **Settings > Get test builds** for the newest test build instead of the latest release.
 
 ## Requirements
 
@@ -24,27 +24,27 @@ The tool updates itself: **Check for updates** at the top right. Tick **Settings
 
 ## How to use it
 
-1. Start `ToolsOfP.exe`, then the game (or click **Launch game**). Most features need a loaded save.
-2. Tick what you need. **Disable all** turns every cheat off at once.
-3. Set your keys in the **Hotkeys** tab. None are set at first.
+1. Start `ToolsOfP.exe`, then the game (or click **Start game**). Most features need a loaded save.
+2. Tick what you need. **Disable all**, at the top right, turns every cheat off at once.
+3. Set your keys in the **Hotkeys** tab. None are set at first: click a key to change it. They work whatever window is in front, unless you tick **Only in the game**.
 
 Hover any option for details on what it does.
 
 ## Features
 
-- **Cheats:** no death, no damage, no roll, one-shot kill; infinite stamina, Fable, Legion, durability, items and poise; immunity to each status ailment; no death or no damage for everyone; disable enemy AI; No Clip, freecam, game speed and character speed.
+- **Cheats:** no death, no damage, no roll, one-shot kill; infinite stamina, Fable, Legion, durability, items and poise; immunity to each status ailment; no death or no damage for everyone; disable enemy AI; no clip, freecam, game speed and character speed.
 - **New games:** start every new game at NG+7, the hardest level enemies reach, and get a weapon of your choice on every new game, for weapon-only runs. Both take effect once you've picked your starting weapon, stay on between sessions, and never change your existing saves.
-- **Character:** HP, ergo and stats; repair or break your weapon; save your position and load it back.
+- **Player:** HP, ergo and stats; repair or break your weapon; save your position and load it back.
+- **Enemies:** for bosses, no death, no damage, set their HP, stay in a phase or skip to the next, repeat their last action, and an overlay with HP, phase, stagger, damage reduction and ailments (needs the game in borderless or windowed mode).
 - **Warps:** Stargazers (DLC included), boss entrances, and your own saved spots.
 - **Items:** give yourself items, with the upgrade level and crank of weapons.
 - **Menus:** open the game's menus and shops from anywhere: level up, P-Organ, weapon upgrade, storage, Legion arms, merchants and more.
-- **Bosses:** no death, no damage, set their HP, stay in a phase or skip to the next, repeat one attack, and an overlay with HP, phase, stagger, damage reduction and ailments (needs the game in borderless or windowed mode).
 - **Debug:** see hitboxes, hurtboxes, collision, enemy sight, trigger zones, invisible walls and the navmesh; hide the map, characters, effects or fog.
 - **Hotkeys:** for nearly everything, sorted by tab.
 
 ## Fair runs
 
-Once the tool has been used, the game's loading screens show a small code in the bottom right corner until the game is restarted, even with everything off again. A recording then shows that the tool was used. No Death, No Roll, NG+7, the new game weapon, Quitout and saving a position don't count.
+Once the tool has been used, the game's loading screens show a small code in the bottom right corner until the game is restarted, even with everything off again. A recording then shows that the tool was used. No death, No roll, NG+7, the new game weapon, Quitout and saving a position don't count.
 
 Type the code in **Settings > Read a run code** to see which cheats were on, which were used earlier since the game started, how long before a cheat was last active, and the tool's version. That way, practice before a run can be told apart from cheating in it.
 

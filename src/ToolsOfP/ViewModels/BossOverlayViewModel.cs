@@ -83,7 +83,7 @@ public sealed record AilmentBar(string Label, double Ratio, string Text, Brush F
     public override int GetHashCode() => Label.GetHashCode();
 }
 
-/// <summary>The boss overlay's settings (Bosses tab) and the bosses it shows.</summary>
+/// <summary>The boss overlay's settings (Enemies tab) and the bosses it shows.</summary>
 public sealed class BossOverlayViewModel : ViewModelBase
 {
     private readonly AppSettings _s;
@@ -94,7 +94,7 @@ public sealed class BossOverlayViewModel : ViewModelBase
 
     public ObservableCollection<BossCard> Cards { get; } = new();
 
-    /// <summary>The overlay window is shown (the Bosses tab button and its hotkey).</summary>
+    /// <summary>The overlay window is shown (the Enemies tab button and its hotkey).</summary>
     public bool IsOpen
     {
         get => _isOpen;
