@@ -145,6 +145,8 @@
                                       ToolTip="Your HP goes down but stops at 1."/>
                             <CheckBox Content="No damage" IsChecked="{Binding NoDamage}" Margin="0,0,0,4"
                                       ToolTip="Your HP bar never moves."/>
+                            <CheckBox Content="One-shot kill" IsChecked="{Binding OneShotKill}" Margin="0,0,0,4"
+                                      ToolTip="Any hit kills any enemy, bosses included. Bosses: no death still keeps a boss at 1 HP."/>
                             <CheckBox Content="No roll" IsChecked="{Binding NoRoll}" Margin="0,0,0,4"
                                       ToolTip="You can't dodge. Holding the button still makes you run."/>
                             <CheckBox Content="Infinite stamina" IsChecked="{Binding InfiniteStamina}" Margin="0,0,0,4"
@@ -167,10 +169,8 @@
                                       ToolTip="Nobody loses HP, you and every enemy."/>
 
                             <ContentControl Content="Enemies" Style="{StaticResource Heading}"/>
-                            <CheckBox Content="Disable AI" IsChecked="{Binding DisableAi}" Margin="0,0,0,4"
+                            <CheckBox Content="Disable AI" IsChecked="{Binding DisableAi}" Margin="0,0,0,10"
                                       ToolTip="Enemies stop acting. Uses the game's own AI switch."/>
-                            <CheckBox Content="One-shot kill" IsChecked="{Binding OneShotKill}" Margin="0,0,0,10"
-                                      ToolTip="Any hit kills any enemy, bosses included. Bosses: no death still keeps a boss at 1 HP."/>
 
                         </StackPanel>
                         <StackPanel Grid.Column="2">

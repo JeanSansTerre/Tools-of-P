@@ -32,7 +32,7 @@ Hover any option for details on what it does.
 
 ## Features
 
-- **Cheats:** no death, no damage, no roll, one-shot kill; infinite stamina, Fable, Legion, durability, items and poise; immunity to each status ailment; no death or no damage for everyone; disable enemy AI; no clip, freecam, game speed and character speed.
+- **Cheats:** no death, no damage, one-shot kill, no roll; infinite stamina, Fable, Legion, durability, items and poise; immunity to each status ailment; no death or no damage for everyone; disable enemy AI; no clip, freecam, game speed and character speed.
 - **New games:** start every new game at NG+7, the hardest level enemies reach, and get a weapon of your choice on every new game, for weapon-only runs. Both take effect once you've picked your starting weapon, stay on between sessions, and never change your existing saves.
 - **Player:** HP, ergo and stats; repair or break your weapon; save your position and load it back.
 - **Enemies:** for bosses, no death, no damage, set their HP, stay in a phase or skip to the next, repeat their last action, and an overlay with HP, phase, stagger, damage reduction and ailments (needs the game in borderless or windowed mode).

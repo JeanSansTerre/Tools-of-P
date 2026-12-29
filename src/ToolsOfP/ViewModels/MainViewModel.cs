@@ -134,6 +134,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             {
                 new("Toggle.NoDeath", "No death", () => NoDeath = !NoDeath),
                 new("Toggle.NoDamage", "No damage", () => NoDamage = !NoDamage),
+                new("Toggle.OneShotKill", "One-shot kill", () => OneShotKill = !OneShotKill),
                 new("Toggle.NoRoll", "No roll", () => NoRoll = !NoRoll),
                 new("Toggle.InfiniteStamina", "Infinite stamina", () => InfiniteStamina = !InfiniteStamina),
                 new("Toggle.InfiniteFable", "Infinite Fable", () => InfiniteFable = !InfiniteFable),
@@ -144,7 +145,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 new("Toggle.AllNoDeath", "All: no death", () => AllNoDeath = !AllNoDeath),
                 new("Toggle.AllNoDamage", "All: no damage", () => AllNoDamage = !AllNoDamage),
                 new("Toggle.DisableAi", "Disable AI", () => DisableAi = !DisableAi),
-                new("Toggle.OneShotKill", "One-shot kill", () => OneShotKill = !OneShotKill),
                 new("Toggle.NoClip", "No clip", () => NoClip = !NoClip),
                 new("NoClip.Up", "No clip: rise", () => _game.NoClipMove(+1), needsGame: true),
                 new("NoClip.Down", "No clip: sink", () => _game.NoClipMove(-1), needsGame: true),
