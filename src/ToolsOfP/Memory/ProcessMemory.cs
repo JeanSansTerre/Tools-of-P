@@ -37,8 +37,8 @@ public sealed unsafe class ProcessMemory : IDisposable
     {
         get
         {
-            try { return Process.HasExited; }
-            catch { return true; }
+            // Asked many times a second: through the handle that is open already. Process.HasExited opens a new one each time.
+            return _handle == IntPtr.Zero || !GetExitCodeProcess(_handle, out var code) || code != STILL_ACTIVE;
         }
     }
 

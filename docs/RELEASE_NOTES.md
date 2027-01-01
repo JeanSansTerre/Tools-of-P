@@ -9,6 +9,7 @@ Tools of P now works like Hunter's Practice Tool and Demon's Tools Classic, so t
 - **One-shot kill** is now with your own cheats, under **You**.
 - **Hotkeys tab:** evenly spaced rows, and keys show the character on your keyboard.
 - **New names:** Start game, Repeat last action.
+- **Lighter on the game:** the tool remembers what it has already looked at, instead of going through everything in the game every 3 seconds.
 
 **To update:** click **Check for updates** at the top right of the tool.
 

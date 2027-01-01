@@ -54,6 +54,8 @@ internal static unsafe class NativeMethods
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
 
+    public const uint STILL_ACTIVE = 259;
+
     public const uint MEM_RESERVE = 0x2000;
 
     // Keyboard hook

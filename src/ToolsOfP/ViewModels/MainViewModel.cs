@@ -633,6 +633,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     }
 
     private string _bossPhaseText = "";
+    public bool EnemiesTabShown { set => _game.BossTabShown = value; }
     public string BossPhaseText { get => _bossPhaseText; private set => Set(ref _bossPhaseText, value); }
 
     /// <summary>Repeat attack: each boss keeps doing the same attack.</summary>
