@@ -57,6 +57,9 @@ public sealed partial class GameConnection
     private readonly StringBuilder _phaseLog = new();
     private int _phaseSkillLines;
     private DateTime _nextPhaseStep;
+    private bool _phaseWasHeld;
+    /// <summary>Set while the Enemies tab is in view: its lines then follow the boss 10 times a second, else twice.</summary>
+    public volatile bool BossTabShown;
 
     private void ResetBossPhase()
     {
@@ -66,12 +69,13 @@ public sealed partial class GameConnection
         BossPhaseText = "";
     }
 
-    /// <summary>Worker thread, every step: at most 10 times a second, keeps each boss's triggers as asked.</summary>
+    /// <summary>Worker thread, every step: at most 10 times a second (twice when it's neither on nor shown), keeps each boss's triggers as asked.</summary>
     private void StepBossPhase(DateTime now)
     {
-        if (now < _nextPhaseStep) return;
-        _nextPhaseStep = now.AddMilliseconds(100);
         var hold = HoldBossPhase;
+        if (now < _nextPhaseStep && hold == _phaseWasHeld) return;
+        _phaseWasHeld = hold;
+        _nextPhaseStep = now.AddMilliseconds(hold || BossTabShown ? 100 : 500);
         if (!hold && _movedConditions.Count > 0) RestoreConditions();
         if (_player == 0) { BossPhaseText = ""; return; }
 

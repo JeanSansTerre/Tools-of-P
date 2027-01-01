@@ -76,12 +76,12 @@ public sealed partial class GameConnection
         RepeatedBossAttack = "";
     }
 
-    /// <summary>Worker thread, every step: at most 10 times a second.</summary>
+    /// <summary>Worker thread, every step: at most 10 times a second, twice when it's neither on nor shown.</summary>
     private void StepBossRepeat(DateTime now)
     {
-        if (now < _nextRepeatStep) return;
-        _nextRepeatStep = now.AddMilliseconds(100);
         var on = RepeatBossAttack;
+        if (now < _nextRepeatStep && on == _repeatWasOn) return;
+        _nextRepeatStep = now.AddMilliseconds(on || BossTabShown ? 100 : 500);
         var turnedOn = on && !_repeatWasOn;
         if (!on && _repeatWasOn)
         {

@@ -6,7 +6,7 @@ It runs next to the game as its own window and finds the game by itself.
 
 > **Offline practice only.** Don't use it while playing online.
 
-![Tools of P, Cheats tab](docs/screenshot.png)
+<img src="docs/cheats-tab-compact.png" alt="Tools of P, Cheats tab" width="620">
 
 ## Download
 

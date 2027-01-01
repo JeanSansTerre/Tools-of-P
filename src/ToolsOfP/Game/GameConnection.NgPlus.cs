@@ -115,7 +115,7 @@ public sealed partial class GameConnection
 
         var save = SaveAddress();
         var round = save == 0 ? -1 : ue.R<int>(save + SaveGame_NgpRound);
-        foreach (var n in ue.FindInstances(Offsets.NpcClass))
+        foreach (var n in _objects!.Find(Offsets.NpcClass))
         {
             if (!ue.IsLive(n) || ue.P(n + Offsets.Npc_NPCInfo) is not (var info and not 0)) continue;
             var code = NameOf(ue.R<ulong>(info + Offsets.NpcInfo_CodeName));

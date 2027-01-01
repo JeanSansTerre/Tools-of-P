@@ -152,8 +152,21 @@ public partial class MainWindow : Window
     private void Maximize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
     // A maximized chrome-less window hangs a few pixels past the screen edges; pad it back in.
-    private void Window_StateChanged(object? sender, EventArgs e) =>
+    private void Window_StateChanged(object? sender, EventArgs e)
+    {
         BorderThickness = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(1);
+        ShownTabChanged();
+    }
+
+    // Also raised by the lists and tabs inside: harmless, the result is the same.
+    private void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e) => ShownTabChanged();
+
+    /// <summary>Tells the tool whether the Enemies tab is in view, so the boss lines are only read quickly then.</summary>
+    private void ShownTabChanged()
+    {
+        if (_vm is null) return; // raised once while the window is being built
+        _vm.EnemiesTabShown = WindowState != WindowState.Minimized && (Tabs.SelectedItem as TabItem)?.Header as string == "Enemies";
+    }
 
     protected override void OnClosing(CancelEventArgs e)
     {

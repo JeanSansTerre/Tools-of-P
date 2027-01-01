@@ -204,6 +204,22 @@ public sealed class Unreal
         return result;
     }
 
+    /// <summary>Calls back with every slot of GUObjectArray in order: its index and the object in it (0 when empty).</summary>
+    public void EachSlot(Action<int, ulong> slot)
+    {
+        var chunks = P(ObjectArray + 0x10);
+        var num = NumObjects;
+        _slotBuffer ??= new byte[ChunkElems * ItemSize];
+        for (var c = 0; c * ChunkElems < num; c++)
+        {
+            var chunk = P(chunks + (ulong)c * 8);
+            var count = Math.Min(ChunkElems, num - c * ChunkElems);
+            if (chunk == 0 || !_m.Read(chunk, _slotBuffer.AsSpan(0, count * ItemSize))) continue;
+            for (var i = 0; i < count; i++) slot(c * ChunkElems + i, U64(_slotBuffer, i * ItemSize));
+        }
+    }
+    private byte[]? _slotBuffer;
+
     public IEnumerable<ulong> Objects()
     {
         var chunks = P(ObjectArray + 0x10);

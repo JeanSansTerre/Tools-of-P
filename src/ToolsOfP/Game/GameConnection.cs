@@ -80,7 +80,16 @@ public sealed partial class GameConnection : IDisposable
         _thread.Start();
     }
 
-    public void Enqueue(Action command) => _commands.Enqueue(command);
+    public void Enqueue(Action command) { _commands.Enqueue(command); _wake.Set(); }
+
+    private readonly AutoResetEvent _wake = new(false);
+    private InstanceTracker? _objects;  // the player, the NPCs...: found without going through every object each time
+
+    /// <summary>
+    /// How long the worker rests between two steps. The cheats keep their values with quick steps; with none on there is
+    /// only the display to fill, five times a second. A command ends the rest at once.
+    /// </summary>
+    private int RestMs => _ue is null || CheatsOnNow() is var on && (on & ~RunCode.Bit(RunCheat.BossOverlay)) != 0 ? 5 : 30;
 
     /// <summary>How the attached game was started, so the Launch button can start it the same way next time.</summary>
     public string? GameExe { get; private set; }
@@ -108,7 +117,7 @@ public sealed partial class GameConnection : IDisposable
             }
             catch (OperationCanceledException) { return; }
             catch (Exception ex) { _status = "Error: " + ex.Message; Detach(); Thread.Sleep(1500); }
-            Thread.Sleep(5);
+            _wake.WaitOne(RestMs);
         }
     }
 
@@ -139,6 +148,7 @@ public sealed partial class GameConnection : IDisposable
             return false;
         }
         _ue = ue;
+        _objects = new InstanceTracker(ue, Offsets.PlayerClass, Offsets.NpcClass, "LWorldSystem", "LWeaponItem");
         ProcessId = game.Id;
         try { (GameExe, GameAumid) = GameLauncher.Describe(game); } catch { }
         _status = $"Attached: {game.ProcessName}.exe ({store})";
@@ -198,6 +208,9 @@ public sealed partial class GameConnection : IDisposable
         _aiDisabled = false;
         _memory = null;
         _ue = null;
+        _objects = null;
+        _playerClass = 0;
+        _statIndex.Clear();
         ProcessId = 0; _noClipPlayer = 0;
         ForgetLoadingScreen();
         _player = 0;
@@ -216,20 +229,25 @@ public sealed partial class GameConnection : IDisposable
 
         DropDeadCharacters();
         if (now < _pauseUntil) _player = 0; // quitting: leave the old world alone until it's gone
-        else if (_player == 0 || !ue.IsA(ue.ClassOf(_player), Offsets.PlayerClass))
+        else if (_player == 0 || !IsPlayer(_player))
         {
             _player = 0;
             if (now >= _nextPlayerSearch)
             {
                 _nextPlayerSearch = now.AddSeconds(2);
-                _player = ue.FindInstances(Offsets.PlayerClass).FirstOrDefault(ue.IsLive);
-                if (_player != 0) Note($"player found {_player:X}");
+                _player = _objects!.Find(Offsets.PlayerClass).FirstOrDefault(ue.IsLive);
+                if (_player != 0)
+                {
+                    Note($"player found {_player:X}");
+                    _objects.Forget(); // an area has loaded
+                    _playerClass = 0;
+                }
             }
         }
         if (_player != 0 && now >= _nextBossSearch)
         {
             _nextBossSearch = now.AddSeconds(3);
-            _bosses = ue.FindInstances(Offsets.NpcClass).Where(n => ue.IsLive(n) && Grade(n) == NpcGrade.Boss).ToList();
+            _bosses = _objects!.Find(Offsets.NpcClass).Where(n => ue.IsLive(n) && Grade(n) == NpcGrade.Boss).ToList();
         }
 
         // A custom warp from another area: once the new world has a player (and a moment to settle), move there.
@@ -241,9 +259,9 @@ public sealed partial class GameConnection : IDisposable
             if (now > _pendingCustomUntil) { _pendingCustom = null; Message?.Invoke($"{pending.Name}: the area took too long to load."); }
             else
             {
-                var w = ue.FindInstances("LWorldSystem").FirstOrDefault();
+                var w = _objects!.Find("LWorldSystem").FirstOrDefault();
                 var p = w != 0 && NameOf(ue.R<ulong>(w + WorldCurrentLevelName)).Equals(pending.Level, StringComparison.OrdinalIgnoreCase)
-                    ? ue.FindInstances(Offsets.PlayerClass).FirstOrDefault(x => x != _pendingOldPlayer) : 0;
+                    ? _objects.Find(Offsets.PlayerClass).FirstOrDefault(x => x != _pendingOldPlayer) : 0;
                 // Move once the game has finished placing the new character (its arrival has played): moving it any
                 // earlier left JeanSansTerre in a blank area, then the game put him back at the Stargazer (Puppet of the
                 // Future, 1.0.97). At most 12 s after the character appears.
@@ -305,8 +323,8 @@ public sealed partial class GameConnection : IDisposable
             var settled = Settled(_player);
             Freeze(_player, Stat.Stamina, Stat.StaminaMax, InfiniteStamina && settled);
             if (InfiniteFable && settled && !_frozen.ContainsKey((_player, Stat.Fable))) FillFable();
-            var fableFull = FableFull();
-            Freeze(_player, Stat.Fable, Stat.FableMax, InfiniteFable && settled, highWater: fableFull <= 0);
+            var fable = InfiniteFable && settled;
+            Freeze(_player, Stat.Fable, Stat.FableMax, fable, highWater: fable && FableFull() <= 0);
             Freeze(_player, Stat.Legion, Stat.LegionMax, InfiniteLegion && settled);
             Freeze(_player, Stat.Poise, Stat.PoiseMax, InfinitePoise && settled);
             HoldResists(settled);
@@ -373,17 +391,40 @@ public sealed partial class GameConnection : IDisposable
     /// <summary>Address of a stat entry's Value in a character's stat table, or 0.</summary>
     private ulong StatAddress(ulong character, Stat stat) => StatEntry(character, stat) is var e and not 0 ? e + Offsets.StatData_Value : 0;
 
+    private ulong _playerClass; // the class the player had last time, so that its name isn't read at every step
+
+    private bool IsPlayer(ulong character)
+    {
+        var cls = _ue!.ClassOf(character);
+        if (cls != 0 && cls == _playerClass) return true;
+        if (!_ue.IsA(cls, Offsets.PlayerClass)) return false;
+        _playerClass = cls;
+        return true;
+    }
+
+    private readonly Dictionary<(ulong Table, Stat Stat), int> _statIndex = new(); // where a stat was last time
+
     private ulong StatEntry(ulong character, Stat stat)
     {
         var ue = _ue!;
         if (!Alive(character)) return 0; // every stat write goes through here: never write into a deleted character
         var list = ue.P(ue.P(character + Offsets.Character_StatComponent) + Offsets.StatComponent_StatDataList);
         var data = ue.P(list + Offsets.StatList_StatList);
-        var count = ue.R<int>(list + Offsets.StatList_StatList + 8);
-        for (var i = 0; data != 0 && i < Math.Min(count, 512); i++)
+        var count = Math.Min(ue.R<int>(list + Offsets.StatList_StatList + 8), 512);
+        if (data == 0 || count <= 0) return 0;
+        ulong At(int i) => data + (ulong)(i * Offsets.StatData_Size);
+        if (_statIndex.TryGetValue((data, stat), out var known) && known < count
+            && ue.R<byte>(At(known) + Offsets.StatData_Type) == (byte)stat) return At(known);
+
+        // The whole table in one read, instead of one read per entry.
+        var table = new byte[count * Offsets.StatData_Size];
+        if (!_memory!.Read(data, table)) return 0;
+        for (var i = 0; i < count; i++)
         {
-            var e = data + (ulong)(i * Offsets.StatData_Size);
-            if (ue.R<byte>(e + Offsets.StatData_Type) == (byte)stat) return e;
+            if (table[i * Offsets.StatData_Size + Offsets.StatData_Type] != (byte)stat) continue;
+            if (_statIndex.Count > 2000) _statIndex.Clear(); // tables of characters long gone
+            _statIndex[(data, stat)] = i;
+            return At(i);
         }
         return 0;
     }
@@ -821,6 +862,7 @@ public sealed partial class GameConnection : IDisposable
             Note($"player gone {_player:X}");
             Forget(_player);
             _player = 0;
+            _objects?.Forget();
         }
         if (_bosses.All(Alive)) return;
         foreach (var b in _bosses.Where(b => !Alive(b))) { Note($"boss gone {b:X}"); Forget(b); }
@@ -1130,7 +1172,7 @@ public sealed partial class GameConnection : IDisposable
         if (now >= _nextWeaponSearch)
         {
             _nextWeaponSearch = now.AddSeconds(2);
-            _weapons = ue.FindInstances("LWeaponItem");
+            _weapons = _objects!.Find("LWeaponItem");
             foreach (var gone in _durabilityHeld.Keys.Except(_weapons).ToList()) { _durabilityHeld.Remove(gone); _items.Remove(gone); }
         }
         foreach (var w in _weapons)
@@ -1642,7 +1684,7 @@ public sealed partial class GameConnection : IDisposable
         if (now > _arrivalUntil) { UnlockArrival(); _arrivalUntil = default; return; }
         if (!_arrivalSwitched)
         {
-            var p = ue.FindInstances(Offsets.PlayerClass).FirstOrDefault(x => x != _arrivalOldPlayer);
+            var p = _objects!.Find(Offsets.PlayerClass).FirstOrDefault(x => x != _arrivalOldPlayer);
             if (p != 0 && _arrivalFirstSeen == default) { _arrivalFirstSeen = now; ArrivalLog($"new character {p:X}"); }
             // Only once the new character is fully set up (stats loaded, 0.5 s old): calling into it earlier may have
             // crashed the game (JeanSansTerre, 1.0.87 at Coolant Control Room).
