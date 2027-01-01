@@ -132,35 +132,35 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             new("Cheats", new HotkeyActionViewModel[]
             {
-                new("Toggle.NoDeath", "No Death", () => NoDeath = !NoDeath),
-                new("Toggle.NoDamage", "No Damage", () => NoDamage = !NoDamage),
-                new("Toggle.NoRoll", "No Roll", () => NoRoll = !NoRoll),
-                new("Toggle.InfiniteStamina", "Infinite Stamina", () => InfiniteStamina = !InfiniteStamina),
+                new("Toggle.NoDeath", "No death", () => NoDeath = !NoDeath),
+                new("Toggle.NoDamage", "No damage", () => NoDamage = !NoDamage),
+                new("Toggle.OneShotKill", "One-shot kill", () => OneShotKill = !OneShotKill),
+                new("Toggle.NoRoll", "No roll", () => NoRoll = !NoRoll),
+                new("Toggle.InfiniteStamina", "Infinite stamina", () => InfiniteStamina = !InfiniteStamina),
                 new("Toggle.InfiniteFable", "Infinite Fable", () => InfiniteFable = !InfiniteFable),
                 new("Toggle.InfiniteLegion", "Infinite Legion", () => InfiniteLegion = !InfiniteLegion),
-                new("Toggle.InfiniteDurability", "Infinite Durability", () => InfiniteDurability = !InfiniteDurability),
-                new("Toggle.InfiniteItems", "Infinite Items", () => InfiniteItems = !InfiniteItems),
-                new("Toggle.InfinitePoise", "Infinite Poise", () => InfinitePoise = !InfinitePoise),
-                new("Toggle.AllNoDeath", "All: No Death", () => AllNoDeath = !AllNoDeath),
-                new("Toggle.AllNoDamage", "All: No Damage", () => AllNoDamage = !AllNoDamage),
+                new("Toggle.InfiniteDurability", "Infinite durability", () => InfiniteDurability = !InfiniteDurability),
+                new("Toggle.InfiniteItems", "Infinite items", () => InfiniteItems = !InfiniteItems),
+                new("Toggle.InfinitePoise", "Infinite poise", () => InfinitePoise = !InfinitePoise),
+                new("Toggle.AllNoDeath", "All: no death", () => AllNoDeath = !AllNoDeath),
+                new("Toggle.AllNoDamage", "All: no damage", () => AllNoDamage = !AllNoDamage),
                 new("Toggle.DisableAi", "Disable AI", () => DisableAi = !DisableAi),
-                new("Toggle.OneShotKill", "One-Shot Kill", () => OneShotKill = !OneShotKill),
-                new("Toggle.NoClip", "No Clip", () => NoClip = !NoClip),
-                new("NoClip.Up", "No Clip: rise", () => _game.NoClipMove(+1), needsGame: true),
-                new("NoClip.Down", "No Clip: sink", () => _game.NoClipMove(-1), needsGame: true),
-                new("NoClip.Faster", "No Clip: faster", () => { NoClipSpeed += 1; LastAction = $"No Clip speed: {NoClipSpeed} m/s"; }),
-                new("NoClip.Slower", "No Clip: slower", () => { NoClipSpeed -= 1; LastAction = $"No Clip speed: {NoClipSpeed} m/s"; }),
+                new("Toggle.NoClip", "No clip", () => NoClip = !NoClip),
+                new("NoClip.Up", "No clip: rise", () => _game.NoClipMove(+1), needsGame: true),
+                new("NoClip.Down", "No clip: sink", () => _game.NoClipMove(-1), needsGame: true),
+                new("NoClip.Faster", "No clip: faster", () => { NoClipSpeed += 1; LastAction = $"No clip speed: {NoClipSpeed} m/s"; }),
+                new("NoClip.Slower", "No clip: slower", () => { NoClipSpeed -= 1; LastAction = $"No clip speed: {NoClipSpeed} m/s"; }),
                 new("Freecam", "Freecam", () => _game.CycleCamera(), needsGame: true),
                 new("Freecam.Faster", "Freecam: faster", () => { FreecamSpeed += 1; LastAction = $"Freecam speed: {FreecamSpeed} m/s"; }),
                 new("Freecam.Slower", "Freecam: slower", () => { FreecamSpeed -= 1; LastAction = $"Freecam speed: {FreecamSpeed} m/s"; }),
-                new("Toggle.GameSpeed", "Game Speed", () => GameSpeedOn = !GameSpeedOn),
-                new("GameSpeed.Faster", "Game Speed: faster", () => { GameSpeed += 10; LastAction = $"Game Speed: {GameSpeed}%"; }),
-                new("GameSpeed.Slower", "Game Speed: slower", () => { GameSpeed -= 10; LastAction = $"Game Speed: {GameSpeed}%"; }),
-                new("Toggle.CharacterSpeed", "Character Speed", () => CharacterSpeedOn = !CharacterSpeedOn),
-                new("CharacterSpeed.Faster", "Character Speed: faster", () => { CharacterSpeed += 10; LastAction = $"Character Speed: {CharacterSpeed}%"; }),
-                new("CharacterSpeed.Slower", "Character Speed: slower", () => { CharacterSpeed -= 10; LastAction = $"Character Speed: {CharacterSpeed}%"; }),
+                new("Toggle.GameSpeed", "Game speed", () => GameSpeedOn = !GameSpeedOn),
+                new("GameSpeed.Faster", "Game speed: faster", () => { GameSpeed += 10; LastAction = $"Game speed: {Times(GameSpeed)}"; }),
+                new("GameSpeed.Slower", "Game speed: slower", () => { GameSpeed -= 10; LastAction = $"Game speed: {Times(GameSpeed)}"; }),
+                new("Toggle.CharacterSpeed", "Character speed", () => CharacterSpeedOn = !CharacterSpeedOn),
+                new("CharacterSpeed.Faster", "Character speed: faster", () => { CharacterSpeed += 10; LastAction = $"Character speed: {Times(CharacterSpeed)}"; }),
+                new("CharacterSpeed.Slower", "Character speed: slower", () => { CharacterSpeed -= 10; LastAction = $"Character speed: {Times(CharacterSpeed)}"; }),
             }),
-            new("Character", new HotkeyActionViewModel[]
+            new("Player", new HotkeyActionViewModel[]
             {
                 new("PlayerHp.100", "Refill your HP", () => _game.RefillHp(), needsGame: true),
                 new("AddErgo", "Ergo up", () => _game.AddErgo(Settings.ErgoAmount), needsGame: true),
@@ -168,10 +168,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 new("Position.Save", "Save position", SavePosition, needsGame: true),
                 new("Position.Load", "Load position", LoadPosition, needsGame: true),
             }),
-            new("Bosses", new HotkeyActionViewModel[]
+            new("Enemies", new HotkeyActionViewModel[]
             {
-                new("Toggle.BossesCantDie", "Bosses: No Death", () => BossesCantDie = !BossesCantDie),
-                new("Toggle.BossesNoDamage", "Bosses: No Damage", () => BossesNoDamage = !BossesNoDamage),
+                new("Toggle.BossesCantDie", "Bosses: no death", () => BossesCantDie = !BossesCantDie),
+                new("Toggle.BossesNoDamage", "Bosses: no damage", () => BossesNoDamage = !BossesNoDamage),
                 new("BossHp.100", "Boss HP: full", () => _game.SetBossHpPercent(100), needsGame: true),
                 new("BossHp.75", "Boss HP: 75%", () => _game.SetBossHpPercent(75), needsGame: true),
                 new("BossHp.50", "Boss HP: 50%", () => _game.SetBossHpPercent(50), needsGame: true),
@@ -180,12 +180,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 new("BossHp.Kill", "Boss: kill", () => _game.KillBoss(), needsGame: true),
                 new("Toggle.HoldBossPhase", "Boss: stay in phase", () => HoldBossPhase = !HoldBossPhase),
                 new("NextBossPhase", "Boss: next phase", () => _game.NextBossPhase(), needsGame: true),
-                new("Toggle.RepeatBossAttack", "Boss: repeat attack", () => RepeatBossAttack = !RepeatBossAttack),
-                new("RepeatBossAttack.Next", "Boss: repeat the next attack", () => { if (InGame) _game.PickNextBossAttack(); }, needsGame: true),
+                new("Toggle.RepeatBossAttack", "Repeat last action", () => RepeatBossAttack = !RepeatBossAttack),
+                new("RepeatBossAttack.Next", "Pick next attack", () => { if (InGame) _game.PickNextBossAttack(); }, needsGame: true),
                 new("BossOverlay", "Boss overlay", ToggleBossOverlay),
             }),
             new("Debug", DebugViews.Views.Concat(DebugViews.Hides).Select(t => new HotkeyActionViewModel(t.Id, t.Name, () => t.IsOn = !t.IsOn)).ToArray()),
-            new("General", new HotkeyActionViewModel[]
+            new("Game", new HotkeyActionViewModel[]
             {
                 new("Quitout", "Quitout", () => _game.Quitout(), needsGame: true),
                 new("DisableAll", "Disable all", DisableAll),
@@ -302,7 +302,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public bool InfiniteStamina
     {
         get => _game.InfiniteStamina;
-        set { _game.InfiniteStamina = Toggle(value, "Infinite Stamina"); OnPropertyChanged(); }
+        set { _game.InfiniteStamina = Toggle(value, "Infinite stamina"); OnPropertyChanged(); }
     }
 
     public bool InfiniteFable
@@ -314,7 +314,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public bool NoClip
     {
         get => _game.NoClip;
-        set { _game.NoClip = Toggle(value, "No Clip"); OnPropertyChanged(); }
+        set { _game.NoClip = Toggle(value, "No clip"); OnPropertyChanged(); }
     }
 
     /// <summary>No Clip flying speed, kept in the settings (JeanSansTerre).</summary>
@@ -344,7 +344,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public bool GameSpeedOn
     {
         get => _game.GameSpeedOn;
-        set { _game.GameSpeedOn = Toggle(value, "Game Speed"); OnPropertyChanged(); }
+        set { _game.GameSpeedOn = Toggle(value, "Game speed"); OnPropertyChanged(); }
     }
 
     /// <summary>Game Speed in % of the normal speed, kept in the settings.</summary>
@@ -357,7 +357,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public bool CharacterSpeedOn
     {
         get => _game.CharacterSpeedOn;
-        set { _game.CharacterSpeedOn = Toggle(value, "Character Speed"); OnPropertyChanged(); }
+        set { _game.CharacterSpeedOn = Toggle(value, "Character speed"); OnPropertyChanged(); }
     }
 
     /// <summary>Character Speed in % of the normal speed, kept in the settings.</summary>
@@ -366,6 +366,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         get => Settings.CharacterSpeed;
         set { Settings.CharacterSpeed = _game.CharacterSpeed = Math.Clamp(value, GameConnection.MinCharacterSpeed, GameConnection.MaxCharacterSpeed); Settings.Save(); OnPropertyChanged(); }
     }
+
+    /// <summary>A speed as the app shows it: 2 is double (JeanSansTerre).</summary>
+    private static string Times(int percent) => NumberBox.Times(percent) + "x";
 
     /// <summary>One toggle per status ailment (JeanSansTerre).</summary>
     public sealed class AilmentToggle(MainViewModel vm, int index, string name, string tip) : ViewModelBase
@@ -393,25 +396,25 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public bool InfiniteDurability
     {
         get => _game.InfiniteDurability;
-        set { _game.InfiniteDurability = Toggle(value, "Infinite Durability"); OnPropertyChanged(); }
+        set { _game.InfiniteDurability = Toggle(value, "Infinite durability"); OnPropertyChanged(); }
     }
 
     public bool InfiniteItems
     {
         get => _game.InfiniteItems;
-        set { _game.InfiniteItems = Toggle(value, "Infinite Items"); OnPropertyChanged(); }
+        set { _game.InfiniteItems = Toggle(value, "Infinite items"); OnPropertyChanged(); }
     }
 
     public bool InfinitePoise
     {
         get => _game.InfinitePoise;
-        set { _game.InfinitePoise = Toggle(value, "Infinite Poise"); OnPropertyChanged(); }
+        set { _game.InfinitePoise = Toggle(value, "Infinite poise"); OnPropertyChanged(); }
     }
 
     public bool NoRoll
     {
         get => _game.NoRoll;
-        set { _game.NoRoll = Toggle(value, "No Roll"); OnPropertyChanged(); }
+        set { _game.NoRoll = Toggle(value, "No roll"); OnPropertyChanged(); }
     }
 
     public bool DisableAi
@@ -423,19 +426,19 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public bool AllNoDeath
     {
         get => _game.AllNoDeath;
-        set { _game.AllNoDeath = Toggle(value, "All: No Death"); OnPropertyChanged(); }
+        set { _game.AllNoDeath = Toggle(value, "All: no death"); OnPropertyChanged(); }
     }
 
     public bool AllNoDamage
     {
         get => _game.AllNoDamage;
-        set { _game.AllNoDamage = Toggle(value, "All: No Damage"); OnPropertyChanged(); }
+        set { _game.AllNoDamage = Toggle(value, "All: no damage"); OnPropertyChanged(); }
     }
 
     public bool OneShotKill
     {
         get => _game.OneShotKill;
-        set { _game.OneShotKill = Toggle(value, "One-Shot Kill"); OnPropertyChanged(); }
+        set { _game.OneShotKill = Toggle(value, "One-shot kill"); OnPropertyChanged(); }
     }
     public RelayCommand QuitoutCommand { get; }
 
@@ -636,7 +639,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public bool RepeatBossAttack
     {
         get => _game.RepeatBossAttack;
-        set { _game.RepeatBossAttack = _shownRepeat = value; OnPropertyChanged(); LastAction = value ? "Repeat attack on." : "Repeat attack off."; }
+        set { _game.RepeatBossAttack = _shownRepeat = value; OnPropertyChanged(); LastAction = value ? "Repeat last action on." : "Repeat last action off."; }
     }
     private bool _shownRepeat;
 
@@ -682,7 +685,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public bool BossesCantDie
     {
         get => _game.BossesCantDie;
-        set { _game.BossesCantDie = value; OnPropertyChanged(); LastAction = value ? "Bosses: No Death on (HP stops at 1)." : "Bosses: No Death off."; }
+        set { _game.BossesCantDie = value; OnPropertyChanged(); LastAction = value ? "Bosses: no death on (HP stops at 1)." : "Bosses: no death off."; }
     }
 
     public int ErgoAmount
@@ -694,19 +697,19 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public bool NoDamage
     {
         get => _game.NoDamage;
-        set { _game.NoDamage = value; OnPropertyChanged(); LastAction = value ? "No Damage on." : "No Damage off."; }
+        set { _game.NoDamage = value; OnPropertyChanged(); LastAction = value ? "No damage on." : "No damage off."; }
     }
 
     public bool BossesNoDamage
     {
         get => _game.BossesNoDamage;
-        set { _game.BossesNoDamage = value; OnPropertyChanged(); LastAction = value ? "Bosses: No Damage on." : "Bosses: No Damage off."; }
+        set { _game.BossesNoDamage = value; OnPropertyChanged(); LastAction = value ? "Bosses: no damage on." : "Bosses: no damage off."; }
     }
 
     public bool NoDeath
     {
         get => _game.NoDeath;
-        set { _game.NoDeath = value; OnPropertyChanged(); LastAction = value ? "No Death on. Your HP stops at 1." : "No Death off."; }
+        set { _game.NoDeath = value; OnPropertyChanged(); LastAction = value ? "No death on. Your HP stops at 1." : "No death off."; }
     }
 
     // ---------- Game loop ----------
@@ -778,10 +781,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         set { Settings.HotkeysEnabled = value; Settings.Save(); OnPropertyChanged(); }
     }
 
-    public bool HotkeysOnlyWhenGameFocused
+    public bool HotkeysOnlyInGame
     {
-        get => Settings.HotkeysOnlyWhenGameFocused;
-        set { Settings.HotkeysOnlyWhenGameFocused = value; Settings.Save(); OnPropertyChanged(); }
+        get => Settings.HotkeysOnlyInGame;
+        set { Settings.HotkeysOnlyInGame = value; Settings.Save(); OnPropertyChanged(); }
     }
 
     private void StartRecording(HotkeyActionViewModel? action)
@@ -830,9 +833,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
 
         if (!HotkeysEnabled) return;
-        // Before the game runs, the tool's own window takes the game's place, so cheats can be set up in advance.
-        if (HotkeysOnlyWhenGameFocused && !IsFocused(IsAttached ? _game.ProcessId : Environment.ProcessId)) return;
-        if (!IsAttached && IsTyping(chord)) return;
+        if (HotkeysOnlyInGame && !(IsAttached && IsFocused(_game.ProcessId)) && !IsFocused(Environment.ProcessId)) return;
+        if (IsTyping(chord)) return;
         foreach (var a in HotkeyActions.Where(a => a.Matches(chord)))
         {
             if (a.NeedsGame && !IsAttached) LastAction = $"{a.Name}: the tool isn't connected to the game.";

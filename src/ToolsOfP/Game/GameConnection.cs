@@ -322,10 +322,10 @@ public sealed partial class GameConnection : IDisposable
         else { _patch?.SetOneShotKill(false, 0); _patch?.SetKeep(0); }
 
         // Code patches work with or without a loaded save.
-        Detour(InfiniteDurability, "Infinite Durability", DurabilityDetour);
-        Detour(InfiniteDurability, "Infinite Durability (use)", SharpnessUseDetour);
+        Detour(InfiniteDurability, "Infinite durability", DurabilityDetour);
+        Detour(InfiniteDurability, "Infinite durability (use)", SharpnessUseDetour);
         HoldDurability(InfiniteDurability && _player != 0, now);
-        Detour(InfiniteItems, "Infinite Items", ItemsDetour);
+        Detour(InfiniteItems, "Infinite items", ItemsDetour);
 
 
         if (_redrawHpAt != default && now >= _redrawHpAt)
@@ -914,7 +914,7 @@ public sealed partial class GameConnection : IDisposable
     }
 
     // Infinite Poise: refilling the poise stat alone didn't stop staggers (JeanSansTerre, 1.0.18).
-    private readonly StateCheat _superArmor = new("Infinite Poise",
+    private readonly StateCheat _superArmor = new("Infinite poise",
         "ActionState_SuperArmor", "ActionState_Immune_Tough",
         // The hit reactions themselves (flinch, knockback, knockdown, stamp, stagger), so an attack still lands and
         // deals damage but doesn't interrupt what you're doing (JeanSansTerre, 1.0.43). Grabs are left alone.
@@ -970,7 +970,7 @@ public sealed partial class GameConnection : IDisposable
             else
             {
                 sb.AppendLine(pc == 0 ? "ProcessCommand not found" : "no dodge command names");
-                Message?.Invoke("No Roll: the game's dodge command wasn't found. Cancelling dodges instead.");
+                Message?.Invoke("No roll: the game's dodge command wasn't found. Cancelling dodges instead.");
             }
             try { File.WriteAllText(ToolsOfP.Diag.File("ToolsOfP-noroll.txt"), sb.ToString()); } catch { }
         }
@@ -1159,7 +1159,7 @@ public sealed partial class GameConnection : IDisposable
 
     /// <summary>Weapon durability (ULWeaponItem::SharpnessPoint, +0xDC) may go up but never down.
     /// Site from the community CE table "Freeze Weapons Durability": mov [rbx+DC],eax.</summary>
-    private CodeDetour DurabilityDetour() => new(_memory!, "Infinite Durability", "89 83 DC 00 00 00 45", 0,
+    private CodeDetour DurabilityDetour() => new(_memory!, "Infinite durability", "89 83 DC 00 00 00 45", 0,
         new byte[] { 0x89, 0x83, 0xDC, 0x00, 0x00, 0x00 },
         new byte[]
         {
@@ -1175,7 +1175,7 @@ public sealed partial class GameConnection : IDisposable
     /// <summary>The durability cost of a hit: "sub eax,r14d / cmovns edi,eax" (eax = durability, r14d = cost).
     /// The first patch alone still let the HUD drain (JeanSansTerre, 1.0.18). Same fix as the community CE table
     /// "Infinite Weapon Sharpness", minus its 999999: the cost is zeroed and the durability kept as it was.</summary>
-    private CodeDetour SharpnessUseDetour() => new(_memory!, "Infinite Durability", "41 2B C6 0F 49 F8", 0,
+    private CodeDetour SharpnessUseDetour() => new(_memory!, "Infinite durability", "41 2B C6 0F 49 F8", 0,
         new byte[] { 0x41, 0x2B, 0xC6, 0x0F, 0x49, 0xF8 },
         new byte[]
         {
@@ -1187,7 +1187,7 @@ public sealed partial class GameConnection : IDisposable
 
     /// <summary>Item counts (count at item+0x40, new count in edx) may go up but never down. Site from the
     /// community CE table "No Items Decrease" (start of the count setter). See ItemStub.asm.</summary>
-    private CodeDetour ItemsDetour() => new(_memory!, "Infinite Items", "40 53 48 83 EC 20 33 C0 48 8B D9 85 D2 0F 4E", 0,
+    private CodeDetour ItemsDetour() => new(_memory!, "Infinite items", "40 53 48 83 EC 20 33 C0 48 8B D9 85 D2 0F 4E", 0,
         new byte[] { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x20 },
         new byte[] { 0x3B, 0x51, 0x40, 0x7D, 0x03, 0x8B, 0x51, 0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0xFF, 0x25, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
 
@@ -1456,7 +1456,7 @@ public sealed partial class GameConnection : IDisposable
             diag.AppendLine($"{codeName}\tname '{localText}' / {NameOf(ue.R<ulong>(e + 0x40))} -> '{gameName}'\tcategory {category}\tset {set}\tchapter '{chapterText}'\tdlc {dlc}\tactive {activated.Contains(code)}");
             if (StargazerNames.Bosses.TryGetValue(codeName, out var boss))
             {
-                // Boss Challenge entrances: the game's own spot in front of each boss (Bosses tab).
+                // Boss Challenge entrances: the game's own spot in front of each boss (Enemies tab).
                 bossRows.Add((StargazerNames.BossOrder(codeName, i), new Warp(code, codeName, boss.Name, boss.Dlc ? 1 : 0, false, boss.Dlc ? "DLC" : "Main Game")));
                 continue;
             }
@@ -2412,7 +2412,7 @@ public sealed partial class GameConnection : IDisposable
     {
         ToolUsed(RunCheat.WeaponDurability);
         if (_player == 0) { Message?.Invoke(DateTime.UtcNow < _pauseUntil ? "Still loading from the last warp: try again in a few seconds." : "Load a save first."); return; }
-        if (!repair && InfiniteDurability) { Message?.Invoke("Turn Infinite Durability off to break your weapon."); return; }
+        if (!repair && InfiniteDurability) { Message?.Invoke("Turn Infinite durability off to break your weapon."); return; }
         var gt = Gt();
         if (gt is null) { Message?.Invoke("Weapons: " + _gameThreadInfo); return; }
         var ue = _ue!;

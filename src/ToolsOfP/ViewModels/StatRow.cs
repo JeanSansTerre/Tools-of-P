@@ -2,7 +2,7 @@ using ToolsOfP.Game;
 
 namespace ToolsOfP.ViewModels;
 
-/// <summary>One level-up stat (Character tab). Steps only change the box; the game gets one change once the steps
+/// <summary>One level-up stat (Player tab). Steps only change the box; the game gets one change once the steps
 /// stop for half a second (JeanSansTerre: one update, not one per step).</summary>
 public sealed class StatRow(string name, FirstStat stat) : ViewModelBase
 {

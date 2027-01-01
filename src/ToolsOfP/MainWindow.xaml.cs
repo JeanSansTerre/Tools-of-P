@@ -76,7 +76,7 @@ public partial class MainWindow : Window
             if (box.IsKeyboardFocusWithin && !IsInside(src, box)) Keyboard.ClearFocus();
     }
 
-    // ---------- Stat boxes (Character tab), Hunter's Practice Tool style ----------
+    // ---------- Stat boxes (Player tab), Hunter's Practice Tool style ----------
 
     private static StatRow? RowOf(object sender) => (sender as FrameworkElement)?.DataContext as StatRow;
     private void WarpList_DoubleClick(object sender, MouseButtonEventArgs e)
@@ -126,7 +126,7 @@ public partial class MainWindow : Window
         return false;
     }
 
-    // ---------- Boss overlay (Bosses tab) ----------
+    // ---------- Boss overlay (Enemies tab) ----------
 
     private BossOverlayWindow? _overlay;
     private DebugOverlayWindow? _debugOverlay;

@@ -52,7 +52,7 @@ public sealed partial class GameConnection
             if (!FindGameSpeed())
             {
                 _speedFailedFor = _player;
-                Message?.Invoke("Game Speed isn't available: the world's time settings weren't found.");
+                Message?.Invoke("Game speed isn't available: the world's time settings weren't found.");
                 return;
             }
         }

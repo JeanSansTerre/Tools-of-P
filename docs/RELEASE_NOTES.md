@@ -1,10 +1,14 @@
 **New in this release**
 
-- **NG+7 on new games:** tick **NG+7** on the Cheats tab and every new game becomes NG+7, the hardest level enemies reach, right after you pick your starting weapon. Enemies near the start can keep their normal strength until you rest at a Stargazer. The new save stays at NG+7, even if you turn the option off. Your existing saves are never changed.
-- **A weapon on new games:** tick **Weapon**, choose one, and every new game gives it to you after you pick your starting weapon. It comes unupgraded and uncranked, for weapon-only runs.
-- **Fair runs:** No Roll no longer puts a code on the loading screens by itself, like No Death. The two new options don't either.
+Tools of P now works like Hunter's Practice Tool and Demon's Tools Classic, so that you find the same things in the same places.
 
-Both new options are in the **New game** section of the Cheats tab, and stay on between sessions until you untick them.
+- **Tabs:** Character is now **Player**, and Bosses is now **Enemies**, right after it. **Disable all** is at the top right.
+- **Hotkeys work whatever window is in front.** Tick **Only in the game** on the Hotkeys tab if you don't want that, even if you had it ticked before.
+- **Speeds are multipliers:** 2 is double, 0.5 is half. Your saved speeds are kept.
+- **Always on top** starts unticked on a new install, and is remembered.
+- **One-shot kill** is now with your own cheats, under **You**.
+- **Hotkeys tab:** evenly spaced rows, and keys show the character on your keyboard.
+- **New names:** Start game, Repeat last action.
 
 **To update:** click **Check for updates** at the top right of the tool.
 

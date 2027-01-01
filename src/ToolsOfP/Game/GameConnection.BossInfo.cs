@@ -15,7 +15,7 @@ public sealed record BossInfo(
     IReadOnlyList<BossStatLine> Reductions, IReadOnlyList<BossStatLine> Resists, IReadOnlyList<BossAilment> Ailments);
 
 /// <summary>
-/// Boss overlay data (Bosses tab). Everything is read from memory except the English name, which comes once per
+/// Boss overlay data (Enemies tab). Everything is read from memory except the English name, which comes once per
 /// boss from the game's own NPCInfoPtrFuncLibrary.GetLocalTextNameLocalize.
 /// Phase: bosses change phase either with ALNPCCharacter::ChangePhase (their action group becomes
 /// Phase_ActionGroupCodeName) or by swapping to another NPC (FNPCInfo::_swap_npc_code_name, e.g. a new body).

@@ -9,7 +9,7 @@ public sealed record BossAttack(string Code, string Label)
 }
 
 /// <summary>
-/// Repeat attack (Bosses tab), as in Hunter's Practice Tool: a boss keeps doing one of its attacks.
+/// Repeat attack (Enemies tab), as in Hunter's Practice Tool: a boss keeps doing one of its attacks.
 ///
 /// How a boss chooses (JeanSansTerre's log of Parade Master's behavior trees): on entering a phase, BTask_SetSkillList gives its
 /// AI controller a list of attacks with weights (ALNPCController::SkillLauncher, OriginalSkillList and
@@ -26,7 +26,7 @@ public sealed record BossAttack(string Code, string Label)
 public sealed partial class GameConnection
 {
     public volatile bool RepeatBossAttack;
-    /// <summary>One line for the Bosses tab: what the nearest boss repeats.</summary>
+    /// <summary>One line for the Enemies tab: what the nearest boss repeats.</summary>
     public volatile string BossRepeatText = "";
     /// <summary>The nearest boss's attacks, and the code name of the one it repeats ("" for none).</summary>
     public volatile IReadOnlyList<BossAttack> BossAttacks = Array.Empty<BossAttack>();
